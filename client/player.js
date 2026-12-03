@@ -62,9 +62,15 @@ window.OmonkNativePlayback = window.Capacitor?.registerPlugin
 function getOmonkApiPrefix() {
     if (typeof window === 'undefined') return '';
     if (window.API_PREFIX) return window.API_PREFIX;
-    const configuredOrigin = (window.OMONK_API_ORIGIN || localStorage.getItem('omonk_api_origin') || '').trim().replace(/\/$/, '');
-    const isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
-    if (isNative && configuredOrigin) return configuredOrigin;
+    const DEFAULT_NATIVE_API_ORIGIN = 'https://omonk-gold.vercel.app';
+    const configuredOrigin = (window.OMONK_API_ORIGIN || localStorage.getItem('omonk_api_origin') || DEFAULT_NATIVE_API_ORIGIN).trim().replace(/\/$/, '');
+    const isNative = Boolean(
+        (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+        window.location.protocol === 'capacitor:' ||
+        window.location.protocol === 'file:' ||
+        (window.location.protocol === 'https:' && window.location.hostname === 'localhost' && !window.location.port)
+    );
+    if (isNative) return configuredOrigin || DEFAULT_NATIVE_API_ORIGIN;
     const isCatalyst =
         window.location.hostname.includes('catalystserverless') ||
         window.location.hostname.includes('zohocatalyst') ||
