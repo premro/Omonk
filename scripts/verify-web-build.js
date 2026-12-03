@@ -13,6 +13,7 @@ const requiredFiles = [
     'client/chartsData.json',
     'client/manifest.json',
     'client/sw.js',
+    'server.js',
     'api/index.js',
     'vercel.json',
     'capacitor.config.json'
@@ -23,6 +24,22 @@ for (const relativePath of requiredFiles) {
     if (!fs.existsSync(filePath)) {
         throw new Error('Missing required deployment file: ' + relativePath);
     }
+}
+
+// Guard against root client/entry files shadowing server.js in Vercel's Node entrypoint detection
+const forbiddenRootEntries = ['app.js', 'app.cjs', 'app.mjs', 'index.js', 'index.cjs', 'index.mjs'];
+for (const entry of forbiddenRootEntries) {
+    const entryPath = path.join(root, entry);
+    if (fs.existsSync(entryPath)) {
+        throw new Error(`Root entrypoint "${entry}" shadows server.js on Vercel; keep client scripts under client/`);
+    }
+}
+
+// Ensure server and API entrypoints load cleanly in Node without browser globals (e.g. document)
+const serverModule = require(path.join(root, 'server.js'));
+const apiHandler = require(path.join(root, 'api/index.js'));
+if (!serverModule || typeof apiHandler !== 'function') {
+    throw new Error('Invalid server.js or api/index.js export');
 }
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'client/manifest.json'), 'utf8'));
