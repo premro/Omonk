@@ -33,16 +33,24 @@
                 window.location.hostname.includes('catalystserverless') ||
                 window.location.hostname.includes('zohocatalyst') 
             );
-            const nativeCapacitor = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
-            const configuredApiOrigin = (window.OMONK_API_ORIGIN || localStorage.getItem('omonk_api_origin') || '').trim().replace(/\/$/, '');
-            // Set OMONK_API_ORIGIN (or localStorage.omonk_api_origin) to this deployment's HTTPS origin for packaged APKs.
-            window.API_PREFIX = window.IS_CATALYST ? '/server/music_api' : (nativeCapacitor ? configuredApiOrigin : '');
+            const nativeCapacitor = Boolean(
+                (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+                window.location.protocol === 'capacitor:' ||
+                window.location.protocol === 'file:' ||
+                (window.location.protocol === 'https:' && window.location.hostname === 'localhost' && !window.location.port)
+            );
+            const DEFAULT_NATIVE_API_ORIGIN = 'https://omonk-gold.vercel.app';
+            const configuredApiOrigin = (window.OMONK_API_ORIGIN || localStorage.getItem('omonk_api_origin') || DEFAULT_NATIVE_API_ORIGIN).trim().replace(/\/$/, '');
+            // Packaged APKs default to the live Vercel API origin unless overridden via OMONK_API_ORIGIN / localStorage.
+            window.API_PREFIX = window.IS_CATALYST ? '/server/music_api' : (nativeCapacitor ? (configuredApiOrigin || DEFAULT_NATIVE_API_ORIGIN) : '');
             if (window.API_PREFIX) {
                 const _origFetch = window.fetch;
                 window.fetch = function(url, options) {
                     if (typeof url === 'string') {
                         if (url.startsWith('/api/')) {
                             url = window.API_PREFIX + url;
+                        } else if (url.startsWith('api/')) {
+                            url = window.API_PREFIX + '/' + url;
                         } else if (url.startsWith('/server/') && !url.startsWith(window.API_PREFIX)) {
                             url = window.API_PREFIX + url.replace(/^\/server\/[^\/]+/, '');
                         }
@@ -177,7 +185,13 @@
                             <span class="mobile-brand-tagline">Feel every note..</span>
                         </div>
                     </div>
-                    <button type="button" class="mobile-tools-toggle" id="mobileToolsToggleBtn" aria-expanded="false" aria-controls="headerActions" title="Open app tools">☰ <span>Tools</span></button>
+                    <div class="mobile-brand-actions">
+                        <button type="button" class="mobile-sync-btn" id="mobileSyncBtn" title="Sync charts & updates">
+                            <span id="mobileSyncIcon">🔄</span>
+                            <span id="mobileSyncText">Sync</span>
+                        </button>
+                        <button type="button" class="mobile-tools-toggle" id="mobileToolsToggleBtn" aria-expanded="false" aria-controls="headerActions" title="Open app tools">☰ <span>Tools</span></button>
+                    </div>
                 </div>
                 <div class="search-box" style="position: relative;">
                     <span class="search-icon">🔍</span>

@@ -1,8 +1,15 @@
+const DEFAULT_NATIVE_API_ORIGIN = 'https://omonk-gold.vercel.app';
+const IS_NATIVE_CAPACITOR = typeof window !== 'undefined' && Boolean(
+    (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+    window.location.protocol === 'capacitor:' ||
+    window.location.protocol === 'file:' ||
+    (window.location.protocol === 'https:' && window.location.hostname === 'localhost' && !window.location.port)
+);
 const GLOBAL_API_PREFIX = (typeof window !== 'undefined' && (
     window.location.hostname.includes('catalystserverless') ||
     window.location.hostname.includes('zohocatalyst') ||
     window.location.pathname.startsWith('/app')
-)) ? '/server/music_api' : '';
+)) ? '/server/music_api' : (IS_NATIVE_CAPACITOR ? ((window.OMONK_API_ORIGIN || localStorage.getItem('omonk_api_origin') || DEFAULT_NATIVE_API_ORIGIN).trim().replace(/\/$/, '') || DEFAULT_NATIVE_API_ORIGIN) : '');
 if (typeof window !== 'undefined' && !window.API_PREFIX) {
     window.API_PREFIX = GLOBAL_API_PREFIX;
 }
@@ -48,7 +55,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.location.hostname.includes('zohocatalyst') ||
         window.location.pathname.startsWith('/app')
     );
-    const API_PREFIX = window.API_PREFIX || (isCatalyst ? '/server/music_api' : '');
+    const API_PREFIX = window.API_PREFIX || GLOBAL_API_PREFIX || (isCatalyst ? '/server/music_api' : '');
 
     // Official Curated Latest Tamil Playlist (Kollywood Fresh Hits)
     const LATEST_TAMIL_PLAYLIST = {
@@ -875,9 +882,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             _activeManualChartSyncPromise = null;
             if (buttonEl) {
                 buttonEl.disabled = false;
-                if (buttonEl.id === 'syncRefreshBtn') {
+                if (buttonEl.id === 'syncRefreshBtn' || buttonEl.id === 'mobileSyncBtn') {
                     const hasUpdate = buttonEl.classList.contains('has-update');
-                    buttonEl.innerHTML = `<span id="syncRefreshIcon">🔄</span><span id="syncRefreshText">${hasUpdate ? 'Update' : 'Sync'}</span>`;
+                    const iconId = buttonEl.id === 'mobileSyncBtn' ? 'mobileSyncIcon' : 'syncRefreshIcon';
+                    const textId = buttonEl.id === 'mobileSyncBtn' ? 'mobileSyncText' : 'syncRefreshText';
+                    buttonEl.innerHTML = `<span id="${iconId}">🔄</span><span id="${textId}">${hasUpdate ? 'Update' : 'Sync'}</span>`;
                 } else {
                     buttonEl.innerHTML = prevHtml;
                 }
@@ -4041,7 +4050,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const searchUrl = `${API_PREFIX}/api/search?q=${encodeURIComponent(query)}&limit=30&lang=${encodeURIComponent(activeLang)}`;
             const res = await fetch(searchUrl, { signal: searchSignal });
             if (thisToken !== searchTokenSeq) return; // Stale response, ignore
-            if (!res.ok) return;
+            if (!res.ok) throw new Error(`Search HTTP ${res.status}`);
             const data = await res.json();
             if (thisToken !== searchTokenSeq) return;
 
@@ -7097,6 +7106,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (e) {}
 
     const syncRefreshBtn = document.getElementById('syncRefreshBtn');
+    const mobileSyncBtn = document.getElementById('mobileSyncBtn');
     const updateBanner = document.getElementById('updateAvailableBanner');
     const updateNowBtn = document.getElementById('updateNowBtn');
     const dismissUpdateBtn = document.getElementById('dismissUpdateBtn');
@@ -7131,28 +7141,34 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
         if (updateBanner) updateBanner.style.display = 'flex';
-        if (syncRefreshBtn) {
-            syncRefreshBtn.classList.add('has-update');
-            const txt = document.getElementById('syncRefreshText');
-            if (txt) txt.textContent = 'Update';
+        for (const [btn, textId] of [[syncRefreshBtn, 'syncRefreshText'], [mobileSyncBtn, 'mobileSyncText']]) {
+            if (btn) {
+                btn.classList.add('has-update');
+                const txt = document.getElementById(textId);
+                if (txt) txt.textContent = 'Update';
+            }
         }
     }
     window.showUpdateAvailableUI = showUpdateAvailableUI;
 
     function hideUpdateUI() {
         if (updateBanner) updateBanner.style.display = 'none';
-        if (syncRefreshBtn) {
-            syncRefreshBtn.classList.remove('has-update');
-            const txt = document.getElementById('syncRefreshText');
-            if (txt) txt.textContent = 'Sync';
+        for (const [btn, textId] of [[syncRefreshBtn, 'syncRefreshText'], [mobileSyncBtn, 'mobileSyncText']]) {
+            if (btn) {
+                btn.classList.remove('has-update');
+                const txt = document.getElementById(textId);
+                if (txt) txt.textContent = 'Sync';
+            }
         }
     }
 
     async function triggerInstantRefresh() {
         hideUpdateUI();
-        if (syncRefreshBtn) {
-            syncRefreshBtn.innerHTML = '<span>⏳ Syncing...</span>';
-            syncRefreshBtn.disabled = true;
+        for (const btn of [syncRefreshBtn, mobileSyncBtn]) {
+            if (btn) {
+                btn.innerHTML = '<span>⏳ Syncing...</span>';
+                btn.disabled = true;
+            }
         }
         showToast('Refreshing app state & clearing cache...', '🔄');
 
@@ -7188,8 +7204,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             sessionStorage.clear();
         } catch (e) {}
 
-        if (syncRefreshBtn) {
-            syncRefreshBtn.innerHTML = '<span>✅ Synced!</span>';
+        for (const btn of [syncRefreshBtn, mobileSyncBtn]) {
+            if (btn) btn.innerHTML = '<span>✅ Synced!</span>';
         }
         showToast('App refreshed successfully!', '✅');
 
@@ -7203,23 +7219,26 @@ document.addEventListener('DOMContentLoaded', async () => {
         }, 400);
     }
 
-    syncRefreshBtn?.addEventListener('click', () => {
+    function handleSyncButtonClick(btn, iconId, textId) {
         const isAudioPlayingNow = Boolean(
             typeof AudioPlayer !== 'undefined' &&
             (AudioPlayer.isPlaying || (AudioPlayer.audio && !AudioPlayer.audio.paused))
         );
-        if (syncRefreshBtn.classList.contains('has-update') && !isAudioPlayingNow) {
+        if (btn?.classList.contains('has-update') && !isAudioPlayingNow) {
             triggerInstantRefresh();
             return;
         }
         performManualChartSync({
             timeframe: 'all',
             lang: getActiveLanguage(),
-            buttonEl: syncRefreshBtn,
+            buttonEl: btn,
             loadingHtml: '<span>⏳ Syncing...</span>',
-            restoreHtml: `<span id="syncRefreshIcon">🔄</span><span id="syncRefreshText">${syncRefreshBtn.classList.contains('has-update') ? 'Update' : 'Sync'}</span>`
+            restoreHtml: `<span id="${iconId}">🔄</span><span id="${textId}">${btn?.classList.contains('has-update') ? 'Update' : 'Sync'}</span>`
         });
-    });
+    }
+
+    syncRefreshBtn?.addEventListener('click', () => handleSyncButtonClick(syncRefreshBtn, 'syncRefreshIcon', 'syncRefreshText'));
+    mobileSyncBtn?.addEventListener('click', () => handleSyncButtonClick(mobileSyncBtn, 'mobileSyncIcon', 'mobileSyncText'));
 
     updateNowBtn?.addEventListener('click', () => {
         triggerInstantRefresh();
