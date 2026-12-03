@@ -509,21 +509,32 @@ class LyricsManager {
     }
 
     updateActiveLineDOM() {
+        const lyricsModal = typeof document !== 'undefined' ? document.getElementById('lyricsModal') : null;
+        const isLyricsModalOpen = Boolean(lyricsModal && lyricsModal.classList.contains('active'));
+
         if (this.container) {
             const lines = this.container.querySelectorAll('.lyric-line');
+            let activeEl = null;
             lines.forEach((el, idx) => {
-                if (idx === this.activeLineIndex) {
-                    el.classList.add('active');
-                    if (this.isAutoScrollEnabled) {
-                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }
-                } else {
-                    el.classList.remove('active');
+                const isActive = idx === this.activeLineIndex;
+                if (el.classList.contains('active') !== isActive) {
+                    el.classList.toggle('active', isActive);
                 }
+                if (isActive) activeEl = el;
             });
+
+            if (activeEl && this.isAutoScrollEnabled && isLyricsModalOpen) {
+                const targetTop = Math.max(
+                    0,
+                    activeEl.offsetTop - (this.container.clientHeight / 2) + (activeEl.clientHeight / 2)
+                );
+                this.container.scrollTo({ top: targetTop, behavior: 'smooth' });
+            }
         }
 
-        const sideSnippet = document.getElementById('sideLyricsSnippet');
+        const sidePanel = typeof document !== 'undefined' ? document.getElementById('sidePanel') : null;
+        const isSidePanelVisible = Boolean(sidePanel && !sidePanel.classList.contains('collapsed'));
+        const sideSnippet = isSidePanelVisible ? document.getElementById('sideLyricsSnippet') : null;
         if (sideSnippet && this.currentLyrics && this.currentLyrics.length > 0) {
             const idx = this.activeLineIndex >= 0 ? this.activeLineIndex : 0;
             const currentLine = this.currentLyrics[idx];
@@ -531,7 +542,11 @@ class LyricsManager {
             if (currentLine) {
                 const l1 = escapeHtml(currentLine.text);
                 const l2 = nextLine ? escapeHtml(nextLine.text) : '';
-                sideSnippet.innerHTML = `<span style="color: #fff; font-weight: 800;">${l1}</span>${l2 ? `<br><span style="opacity: 0.65; font-size: 14.5px; font-weight: 500;">${l2}</span>` : ''}`;
+                const nextHtml = `<span style="color: #fff; font-weight: 800;">${l1}</span>${l2 ? `<br><span style="opacity: 0.65; font-size: 14.5px; font-weight: 500;">${l2}</span>` : ''}`;
+                if (sideSnippet._lastLyricsHtml !== nextHtml) {
+                    sideSnippet._lastLyricsHtml = nextHtml;
+                    sideSnippet.innerHTML = nextHtml;
+                }
             }
         }
     }

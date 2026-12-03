@@ -7847,3 +7847,519 @@ html, body {
     }
 }
 
+
+/* Viewport and safe-area fixes for mobile browsers and installed PWAs */
+html, body { width: 100%; max-width: 100%; min-height: 100%; overflow-x: hidden; }
+body { height: 100vh; height: 100dvh; }
+.app-container {
+    height: calc(100vh - var(--player-height));
+    height: calc(100dvh - var(--player-height) - env(safe-area-inset-bottom, 0px));
+    min-height: 0; min-width: 0;
+}
+.top-header { padding-top: max(10px, env(safe-area-inset-top, 0px)); }
+.player-bar { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.mobile-bottom-nav { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.android-apk-download {
+    color: #00d2ff !important; border-color: rgba(0, 210, 255, 0.4) !important;
+    text-decoration: none; white-space: nowrap;
+}
+.android-install-help { display: none; }
+@media (max-width: 768px) {
+    .app-container, .main-viewport, .viewport-body, .content-scroll {
+        min-width: 0 !important; max-width: 100% !important; overflow-x: hidden !important;
+    }
+    .app-container {
+        height: calc(100dvh - var(--player-height) - env(safe-area-inset-bottom, 0px)) !important;
+    }
+    .top-header {
+        height: auto !important; min-height: 0 !important;
+        padding: max(8px, env(safe-area-inset-top, 0px)) 12px 8px !important;
+        flex-wrap: wrap !important; gap: 8px !important;
+    }
+    .header-actions {
+        width: 100% !important; max-width: 100% !important; min-width: 0 !important;
+        flex-wrap: nowrap !important; overflow-x: auto !important; overflow-y: hidden !important;
+        -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 2px 0 6px !important;
+    }
+    .header-actions::-webkit-scrollbar { display: none; }
+    .header-actions > * { flex: 0 0 auto; }
+    .header-pill, .header-actions button, .header-actions a,
+    .action-icon-btn, .ctrl-btn, .mobile-nav-item { min-width: 44px; min-height: 44px; }
+    .android-install-help {
+        display: block; flex: 0 0 100%; color: var(--text-muted);
+        font-size: 11px; line-height: 1.35; white-space: normal;
+    }
+    .side-panel, .side-panel.collapsed { display: none !important; }
+    .side-panel:not(.collapsed) {
+        display: flex !important; position: fixed !important; z-index: 1200 !important;
+        top: env(safe-area-inset-top, 0px) !important; right: 0 !important;
+        bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+        left: 0 !important; width: 100% !important; max-width: 100vw !important;
+        height: auto !important; overflow-y: auto !important;
+        border-radius: 16px 16px 0 0 !important;
+    }
+    .player-bar { padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)) !important; }
+    .mobile-bottom-nav { padding-bottom: env(safe-area-inset-bottom, 0px) !important; }
+
+    button,
+    [role="button"],
+    input[type="button"],
+    input[type="submit"] {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+/* Final phone-only layout refinements. Desktop selectors remain unchanged. */
+@media (max-width: 768px) {
+    .search-box {
+        position: relative !important;
+        min-width: 0 !important;
+        width: 100% !important;
+    }
+    .search-box .search-icon {
+        left: 14px !important;
+        top: 50% !important;
+        transform: translateY(-50%) !important;
+    }
+    .search-box .search-input {
+        box-sizing: border-box !important;
+        width: 100% !important;
+        padding-left: 42px !important;
+    }
+
+    .card-grid,
+    .spotify-search-top-grid {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        align-items: start !important;
+        gap: 10px !important;
+        margin-bottom: 16px !important;
+    }
+    .card-grid { gap: 10px !important; }
+    .spotify-top-result-col,
+    .spotify-top-songs-col {
+        min-width: 0 !important;
+    }
+    .spotify-section-heading {
+        font-size: 15px !important;
+        margin-bottom: 8px !important;
+    }
+    .spotify-top-result-card {
+        min-height: 0 !important;
+        flex: 0 0 auto !important;
+        padding: 12px !important;
+    }
+    .spotify-top-result-art {
+        width: 64px !important;
+        height: 64px !important;
+        margin-bottom: 10px !important;
+    }
+    .spotify-top-result-title {
+        font-size: 16px !important;
+        line-height: 1.25 !important;
+        overflow-wrap: anywhere;
+    }
+    .spotify-top-songs-col > div:first-child {
+        gap: 6px !important;
+        margin-bottom: 8px !important;
+    }
+    .spotify-song-row {
+        min-width: 0 !important;
+        padding: 6px 2px !important;
+        gap: 7px !important;
+    }
+    .spotify-search-top-grid .spotify-top-result-card,
+    .spotify-search-top-grid .spotify-song-row {
+        margin-bottom: 0 !important;
+    }
+
+    .content-scroll {
+        padding-bottom: 140px !important;
+    }
+    .player-bar {
+        bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+        padding: 6px 8px !important;
+    }
+    .player-main-row {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) auto !important;
+        gap: 6px !important;
+        min-width: 0 !important;
+    }
+    .player-now-playing {
+        min-width: 0 !important;
+        gap: 5px !important;
+    }
+    .player-art-wrap,
+    .player-art {
+        width: 32px !important;
+        height: 32px !important;
+        min-width: 32px !important;
+    }
+    .player-track-info,
+    .player-track-title-row {
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+    .player-track-title,
+    .player-track-artist {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow: hidden !important;
+        white-space: nowrap !important;
+        text-overflow: ellipsis !important;
+    }
+    #playerLikeBtn,
+    #playerShareBtn {
+        box-sizing: border-box !important;
+        flex: 0 0 44px !important;
+        width: 44px !important;
+        min-width: 44px !important;
+        min-height: 44px !important;
+        padding: 0 !important;
+    }
+    #playerAddToPlaylistBtn,
+    #playerMobileDownloadBtn {
+        display: none !important;
+    }
+    .player-center {
+        min-width: 0 !important;
+    }
+}
+
+@media (min-width: 769px) {
+    .mobile-tools-toggle { display: none !important; }
+}
+
+/* Mobile UI & Lock-Screen Visual Polish (<= 768px only) */
+@media (max-width: 768px) {
+    html, body, .app-container, .main-viewport, .viewport-body, .content-scroll {
+        max-width: 100% !important;
+        overflow-x: hidden !important;
+    }
+
+    .app-container {
+        height: 100vh !important;
+        height: 100dvh !important;
+        min-height: 100dvh !important;
+    }
+
+    .content-scroll {
+        padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    .top-header {
+        height: auto !important;
+        min-height: 0 !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+        padding: max(8px, env(safe-area-inset-top, 0px)) 12px 10px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        flex-wrap: nowrap !important;
+        gap: 8px !important;
+    }
+
+    .mobile-brand-bar {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        gap: 8px !important;
+        margin-bottom: 0 !important;
+    }
+
+    .mobile-brand-logo-wrap {
+        display: flex !important;
+        align-items: center !important;
+        gap: 9px !important;
+        min-width: 0 !important;
+        flex: 1 1 auto !important;
+        overflow: hidden !important;
+    }
+
+    .mobile-brand-info {
+        display: flex !important;
+        flex-direction: column !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+    }
+
+    .mobile-brand-title,
+    .mobile-brand-tagline {
+        display: block !important;
+        max-width: 100% !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+
+    .mobile-brand-tagline {
+        font-size: 11px !important;
+        color: var(--text-muted, #94a3b8) !important;
+        line-height: 1.2 !important;
+    }
+
+    .mobile-tools-toggle {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 6px !important;
+        flex: 0 0 auto !important;
+        margin-left: auto !important;
+        min-height: 36px !important;
+        min-width: 44px !important;
+        padding: 6px 12px !important;
+        border-radius: 999px !important;
+        background: rgba(255, 255, 255, 0.08) !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        color: #f8fafc !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        cursor: pointer !important;
+    }
+
+    .header-actions {
+        display: none !important;
+        width: 100% !important;
+        max-height: min(48dvh, 380px) !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        flex-wrap: wrap !important;
+        align-items: stretch !important;
+        gap: 6px !important;
+        padding: 8px !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        border-radius: 14px !important;
+        background: rgba(15, 18, 28, 0.98) !important;
+    }
+
+    .header-actions.mobile-tools-open {
+        display: flex !important;
+        position: relative !important;
+        z-index: 1002 !important;
+    }
+
+    .header-actions #openDeviceProfileBtn,
+    .header-actions #installAppBtn,
+    .header-actions #exportBtn,
+    .header-actions #importBtn,
+    .header-actions #downloadAndroidApkBtn,
+    .header-actions > button,
+    .header-actions > a,
+    .header-actions .offline-toggle-container {
+        display: inline-flex !important;
+        min-height: 44px !important;
+        flex: 1 1 auto !important;
+        justify-content: center !important;
+        align-items: center !important;
+    }
+
+    .android-install-help {
+        display: none !important;
+    }
+
+    .header-actions.mobile-tools-open + .android-install-help {
+        display: block !important;
+    }
+
+    .top-header .search-box {
+        position: relative !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        flex: 0 0 auto !important;
+    }
+
+    .top-header .search-box .search-icon {
+        position: absolute !important;
+        left: 14px !important;
+        top: 50% !important;
+        transform: translateY(-50%) !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 18px !important;
+        height: 18px !important;
+        line-height: 1 !important;
+        margin: 0 !important;
+        pointer-events: none !important;
+        z-index: 2 !important;
+    }
+
+    .top-header .search-box .search-input {
+        box-sizing: border-box !important;
+        width: 100% !important;
+        height: 40px !important;
+        padding: 0 38px 0 40px !important;
+        line-height: 40px !important;
+    }
+
+    .top-header .search-box .search-clear-btn {
+        width: 26px !important;
+        height: 26px !important;
+        min-width: 26px !important;
+        min-height: 26px !important;
+        right: 8px !important;
+        top: 50% !important;
+        transform: translateY(-50%) !important;
+    }
+
+    #sidePanel {
+        display: flex !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        position: fixed !important;
+        z-index: 1200 !important;
+        top: env(safe-area-inset-top, 0px) !important;
+        right: 0 !important;
+        left: auto !important;
+        bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+        width: min(92vw, 390px) !important;
+        max-width: 100vw !important;
+        height: auto !important;
+        transform: translate3d(105%, 0, 0) !important;
+        transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease !important;
+        will-change: transform, opacity;
+        border-radius: 18px 0 0 18px !important;
+        box-shadow: -18px 0 50px rgba(0, 0, 0, 0.6) !important;
+        overscroll-behavior: contain !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+
+    #sidePanel.mobile-open:not(.collapsed) {
+        visibility: visible !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        transform: translate3d(0, 0, 0) !important;
+    }
+
+    #sidePanel.collapsed {
+        visibility: hidden !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        transform: translate3d(105%, 0, 0) !important;
+    }
+
+    #sidePanel .side-panel-tab-body,
+    #sidePanel .side-queue-list {
+        overscroll-behavior: contain !important;
+        -webkit-overflow-scrolling: touch !important;
+        contain: layout style;
+    }
+
+    #sidePanel .side-tab-btn,
+    #sidePanel .side-panel-close-btn,
+    #sidePanel .side-queue-item,
+    .lyrics-modal .btn-chip,
+    .lyrics-modal .script-toggle-btn {
+        transition: transform 0.16s ease, opacity 0.16s ease, background-color 0.16s ease, color 0.16s ease !important;
+        touch-action: manipulation;
+    }
+
+    .modal-overlay {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: rgba(6, 6, 14, 0.88) !important;
+        visibility: hidden;
+        transition: opacity 0.2s ease !important;
+        will-change: opacity;
+        overscroll-behavior: contain !important;
+    }
+
+    .modal-overlay.active {
+        visibility: visible;
+    }
+
+    .modal-overlay .modal-card {
+        transform: translate3d(0, 12px, 0) scale(0.98);
+        transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease !important;
+        will-change: transform, opacity;
+        overscroll-behavior: contain !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+
+    .modal-overlay.active .modal-card {
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+
+    .lyrics-modal {
+        max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+        padding: 20px 16px !important;
+    }
+
+    #lyricsContainer,
+    .synced-lyrics-list,
+    #lrclibSearchResults {
+        overscroll-behavior: contain !important;
+        -webkit-overflow-scrolling: touch !important;
+        contain: layout style;
+    }
+
+    .synced-lyrics-list {
+        gap: 14px !important;
+        padding: 12px 4px !important;
+    }
+
+    .lyric-line {
+        font-size: 18px !important;
+        line-height: 1.45 !important;
+        transform-origin: left center;
+        transform: translateZ(0) scale(1);
+        transition: transform 0.2s ease, opacity 0.2s ease, color 0.2s ease !important;
+        will-change: transform, opacity;
+    }
+
+    .lyric-line.active {
+        font-size: 18px !important;
+        color: #fff !important;
+        transform: translateZ(0) scale(1.04) !important;
+    }
+
+    .player-bar,
+    .mobile-bottom-nav {
+        transform: translateZ(0);
+        touch-action: manipulation;
+    }
+
+    .player-bar {
+        position: fixed !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+        width: 100% !important;
+        height: 60px !important;
+        min-height: 60px !important;
+        border-radius: 0 !important;
+        border-left: none !important;
+        border-right: none !important;
+        border-top: 1px solid rgba(0, 242, 254, 0.22) !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+        padding: 6px 10px !important;
+        z-index: 101 !important;
+    }
+
+    .mobile-bottom-nav {
+        height: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+        padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+        z-index: 100 !important;
+    }
+
+    .toast-container {
+        right: 12px !important;
+        left: 12px !important;
+        bottom: calc(128px + env(safe-area-inset-bottom, 0px)) !important;
+        align-items: flex-end !important;
+        max-width: calc(100vw - 24px) !important;
+        pointer-events: none !important;
+    }
+
+    .toast {
+        pointer-events: auto !important;
+        max-width: 100% !important;
+    }
+}

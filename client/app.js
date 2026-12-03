@@ -21,6 +21,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.addEventListener('pointerdown', unlockAudioOnce, { once: true });
     document.addEventListener('touchstart', unlockAudioOnce, { once: true });
     document.addEventListener('click', unlockAudioOnce, { once: true });
+
+    const nativePlayback = window.OmonkNativePlayback;
+    if (nativePlayback?.addListener) {
+        nativePlayback.addListener('transport', ({ action, position }) => {
+            const player = window.AudioPlayer;
+            if (!player) return;
+            if (action === 'play') player.resumeFromLockScreen();
+            else if (action === 'pause') player.audio.pause();
+            else if (action === 'nexttrack') player.next(true);
+            else if (action === 'previoustrack') player.prev();
+            else if (action === 'seekto' && Number.isFinite(position)) player.audio.currentTime = position;
+            else if (action === 'seekbackward') player.audio.currentTime = Math.max(0, (player.audio.currentTime || 0) - 10);
+            else if (action === 'seekforward') {
+                const duration = player.audio.duration;
+                const target = (player.audio.currentTime || 0) + 10;
+                player.audio.currentTime = Number.isFinite(duration) && duration > 0 ? Math.min(duration, target) : target;
+            }
+        });
+    }
+
     // State
     let currentView = 'home';
     const isCatalyst = typeof window !== 'undefined' && (
@@ -28,7 +48,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.location.hostname.includes('zohocatalyst') ||
         window.location.pathname.startsWith('/app')
     );
-    const API_PREFIX = isCatalyst ? '/server/music_api' : '';
+    const API_PREFIX = window.API_PREFIX || (isCatalyst ? '/server/music_api' : '');
 
     // Official Curated Latest Tamil Playlist (Kollywood Fresh Hits)
     const LATEST_TAMIL_PLAYLIST = {
@@ -293,6 +313,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     const langModalGrid = document.getElementById('langModalGrid');
     const saveLangModalBtn = document.getElementById('saveLangModalBtn');
     const offlineModeToggle = document.getElementById('offlineModeToggle');
+    const mobileToolsToggleBtn = document.getElementById('mobileToolsToggleBtn');
+    const headerActions = document.getElementById('headerActions');
+    mobileToolsToggleBtn?.addEventListener('click', () => {
+        const opened = headerActions?.classList.toggle('mobile-tools-open') || false;
+        mobileToolsToggleBtn.setAttribute('aria-expanded', String(opened));
+        mobileToolsToggleBtn.innerHTML = opened ? '✕ <span>Close</span>' : '☰ <span>Tools</span>';
+    });
+    headerActions?.addEventListener('click', event => {
+        if (!event.target.closest('#mobileToolsToggleBtn') && event.target.closest('button, a')) {
+            headerActions.classList.remove('mobile-tools-open');
+            mobileToolsToggleBtn?.setAttribute('aria-expanded', 'false');
+            if (mobileToolsToggleBtn) mobileToolsToggleBtn.innerHTML = '☰ <span>Tools</span>';
+        }
+    });
+    offlineModeToggle?.addEventListener('change', () => {
+        headerActions?.classList.remove('mobile-tools-open');
+        mobileToolsToggleBtn?.setAttribute('aria-expanded', 'false');
+        if (mobileToolsToggleBtn) mobileToolsToggleBtn.innerHTML = '☰ <span>Tools</span>';
+    });
     const openEQBtn = document.getElementById('openEQBtn');
     const eqModal = document.getElementById('eqModal');
     const closeEQModalBtn = document.getElementById('closeEQModalBtn');
@@ -1334,8 +1373,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                     trackListEl.innerHTML = '<div style="text-align: center; padding: 24px;"><div class="pulse-loader"></div></div>';
                     try {
                         const res = await fetch(`${API_PREFIX}/api/charts?type=${f}&lang=${lang}&resolve=false&_t=${Date.now()}`);
+                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
                         const data = await res.json();
-                        const tracks = data.tracks || [];
+                        const tracks = (Array.isArray(data.tracks) && data.tracks.length)
+                            ? data.tracks
+                            : await getEmbeddedChartTracks(f, lang);
                         allLoadedSongs = [...tracks];
                         window.allLoadedSongs = allLoadedSongs;
                         window.AllSongPool = allLoadedSongs;
@@ -1565,6 +1607,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         bindTrackRowEvents(tracks);
     }
 
+    let embeddedChartDataPromise;
+    async function getEmbeddedChartTracks(type, lang) {
+        try {
+            embeddedChartDataPromise ||= fetch('chartsData.json').then(response => response.ok ? response.json() : null);
+            const catalog = await embeddedChartDataPromise;
+            const tracks = catalog?.charts?.[lang]?.[type] || catalog?.charts?.tamil?.[type] || [];
+            return tracks.map(track => ({ ...track, streamUrl: track.streamUrl || track.url || '' }));
+        } catch (error) {
+            console.warn('[Charts] Bundled chart catalog unavailable:', error);
+            return [];
+        }
+    }
+
     // 3D. Hits Charts View (Daily, Weekly, Monthly for All Languages)
     async function renderHitsView() {
         const activeLang = currentChartLang || selectedLanguages[0] || 'tamil';
@@ -1572,12 +1627,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         let hits = [];
         try {
             const res = await fetch(`${API_PREFIX}/api/charts?type=${currentChartType}&lang=${activeLang}&resolve=false&_t=${Date.now()}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
-            hits = data.tracks || [];
+            hits = Array.isArray(data.tracks) ? data.tracks : [];
+            if (!hits.length) hits = await getEmbeddedChartTracks(currentChartType, activeLang);
             allLoadedSongs = [...hits];
             window.AllSongPool = allLoadedSongs;
         } catch (e) {
             console.error('Hits fetch error:', e);
+            hits = await getEmbeddedChartTracks(currentChartType, activeLang);
+            allLoadedSongs = [...hits];
+            window.AllSongPool = allLoadedSongs;
         }
 
         let html = `
@@ -4794,18 +4854,35 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
     // ================= SPOTIFY-GRADE SIDE PANEL & QUEUE MANAGER =================
+    let _sideQueueDirty = false;
+    let _lastSideQueueKey = '';
+    let _pendingSidePanelTrack = null;
+
+    function isSidePanelVisible() {
+        if (!sidePanel || sidePanel.classList.contains('collapsed')) return false;
+        if (window.matchMedia('(max-width: 768px)').matches) {
+            return sidePanel.classList.contains('mobile-open');
+        }
+        return true;
+    }
+
     function switchSidePanelTab(tabName) {
         if (tabName === 'nowplaying') {
             sideTabNowPlaying?.classList.add('active');
             sideTabQueue?.classList.remove('active');
             if (sideBodyNowPlaying) sideBodyNowPlaying.style.display = 'flex';
             if (sideBodyQueue) sideBodyQueue.style.display = 'none';
+            if (_pendingSidePanelTrack) {
+                const t = _pendingSidePanelTrack;
+                _pendingSidePanelTrack = null;
+                updateSidePanel(t);
+            }
         } else {
             sideTabQueue?.classList.add('active');
             sideTabNowPlaying?.classList.remove('active');
             if (sideBodyNowPlaying) sideBodyNowPlaying.style.display = 'none';
             if (sideBodyQueue) sideBodyQueue.style.display = 'flex';
-            renderSideQueueContent();
+            renderSideQueueContent(_sideQueueDirty);
         }
     }
 
@@ -4815,6 +4892,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     function openSidePanel(preferredTab = 'nowplaying') {
         if (sidePanel) {
             sidePanel.classList.remove('collapsed');
+            if (window.matchMedia('(max-width: 768px)').matches) sidePanel.classList.add('mobile-open');
+            if (_pendingSidePanelTrack) {
+                const t = _pendingSidePanelTrack;
+                _pendingSidePanelTrack = null;
+                updateSidePanel(t);
+            }
             switchSidePanelTab(preferredTab);
             localStorage.setItem('side_panel_state', 'open');
         }
@@ -4823,6 +4906,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     function closeSidePanel() {
         if (sidePanel) {
             sidePanel.classList.add('collapsed');
+            sidePanel.classList.remove('mobile-open');
             localStorage.setItem('side_panel_state', 'closed');
         }
     }
@@ -4863,17 +4947,37 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     } else {
         sidePanel?.classList.add('collapsed');
+        sidePanel?.classList.remove('mobile-open');
     }
 
-    playerArt?.parentElement?.addEventListener('click', () => toggleSidePanel('nowplaying'));
-    playerTitle?.addEventListener('click', () => toggleSidePanel('nowplaying'));
+    playerArt?.parentElement?.addEventListener('click', (e) => {
+        if (window.innerWidth <= 768) return;
+        e.stopPropagation();
+        toggleSidePanel('nowplaying');
+    });
+    playerTitle?.addEventListener('click', (e) => {
+        if (window.innerWidth <= 768) return;
+        e.stopPropagation();
+        toggleSidePanel('nowplaying');
+    });
 
-    function renderSideQueueContent() {
+    function renderSideQueueContent(forceRender = false) {
         if (!sideBodyQueue) return;
+        if (!forceRender && (!isSidePanelVisible() || !sideTabQueue?.classList.contains('active'))) {
+            _sideQueueDirty = true;
+            return;
+        }
         const current = AudioPlayer.getCurrentTrack();
         const queue = AudioPlayer.queue || [];
         const currentIdx = AudioPlayer.currentIndex || 0;
         const upcoming = queue.slice(currentIdx + 1);
+        const queueKey = `${String(current?.id || current?.title || '')}|${currentIdx}|${upcoming.map(t => String(t?.id || t?.title || '')).join(',')}`;
+        if (!forceRender && !_sideQueueDirty && queueKey === _lastSideQueueKey && sideBodyQueue.childElementCount > 0) {
+            return;
+        }
+        _sideQueueDirty = false;
+        _lastSideQueueKey = queueKey;
+        const prevScrollTop = sideBodyQueue.scrollTop;
 
         let html = `
             <div class="side-queue-header">
@@ -4945,6 +5049,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         html += `</div>`;
         sideBodyQueue.innerHTML = html;
+        if (prevScrollTop > 0) sideBodyQueue.scrollTop = prevScrollTop;
 
         // Jump to track in queue
         sideBodyQueue.querySelectorAll('.side-queue-item[data-queue-idx]').forEach(item => {
@@ -5109,6 +5214,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     let _lastSideTrackKey = '';
     function updateSidePanel(track) {
         if (!sidePanel || !sideNowPlayingContent) return;
+        if (!isSidePanelVisible()) {
+            _pendingSidePanelTrack = track || AudioPlayer.getCurrentTrack() || null;
+            const queue = AudioPlayer.queue || [];
+            const currentIdx = AudioPlayer.currentIndex || 0;
+            const sideQueueCount = document.getElementById('sideQueueCount');
+            if (sideQueueCount) {
+                const countStr = String(Math.max(0, queue.length - (currentIdx + 1)));
+                if (sideQueueCount.textContent !== countStr) sideQueueCount.textContent = countStr;
+            }
+            return;
+        }
+        _pendingSidePanelTrack = null;
         if (!track) {
             track = AudioPlayer.getCurrentTrack() || (AudioPlayer.queue && AudioPlayer.queue[0]) || {
                 id: 'default_track',
@@ -5383,68 +5500,75 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
+    let _trackChangeUiRaf = null;
     AudioPlayer.onTrackChange = (track) => {
         const cleanTitle = decodeHtmlEntities(track.title || 'Studio Lossless');
         const cleanArtist = decodeHtmlEntities((track.artist && track.artist !== "undefined" && track.artist !== "Unknown") ? track.artist : (track.primaryArtist || track.subtitle || "Lossless Artist"));
         track.title = cleanTitle;
         track.artist = cleanArtist;
         if (track.album) track.album = decodeHtmlEntities(track.album);
-        if (_skipNextDynamicUrlSync) {
-            _skipNextDynamicUrlSync = false;
-        } else {
-            updateDynamicUrl(track);
-        }
         playerTitle.textContent = cleanTitle;
         playerArtist.textContent = cleanArtist;
         playerArt.onerror = () => { playerArt.onerror = null; playerArt.src = 'icon-512.png'; };
         playerArt.src = track.artwork || track.image || 'assets/omonk_logo.jpg';
 
-        const curPlayerDlBtn = document.getElementById('playerDownloadBtn');
-        if (curPlayerDlBtn && window.OfflineManager) {
-            const isDl = window.OfflineManager.isSongDownloaded(track.id);
-            curPlayerDlBtn.classList.toggle('downloaded', isDl);
-            curPlayerDlBtn.innerHTML = isDl ? `
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="var(--color-primary, #00d2ff)">
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
-                </svg>
-            ` : `
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <polyline points="8 12 12 16 16 12"></polyline>
-                    <line x1="12" y1="8" x2="12" y2="16"></line>
-                </svg>
-            `;
-        }
-        
-        // Studio-grade format detection & interactive badge update
-        if (typeof AudioPlayer.getAudioFormatInfo === 'function') {
-            const fmt = AudioPlayer.getAudioFormatInfo(track);
-            playerQualityBadge.textContent = fmt.label;
-            playerQualityBadge.classList.toggle('hi-res', fmt.isLossless);
-            playerQualityBadge.title = `Cinema Audio: ${fmt.bitrate} • Click to open Technology Engine`;
-        } else {
-            playerQualityBadge.textContent = track.quality || ' Hi-Res Lossless • 320kbps Master';
-        }
-
         playerLikeBtn.textContent = likedTrackIds.has(String(track.id)) ? '❤️' : '🤍';
         playerLikeBtn.classList.toggle('liked', likedTrackIds.has(String(track.id)));
 
-        lyricsTrackTitle.textContent = cleanTitle;
-        lyricsTrackArtist.textContent = cleanArtist;
-        Lyrics.loadLyricsForTrack(track);
+        if (_trackChangeUiRaf) cancelAnimationFrame(_trackChangeUiRaf);
+        _trackChangeUiRaf = requestAnimationFrame(() => {
+            _trackChangeUiRaf = null;
+            if (AudioPlayer.getCurrentTrack() !== track) return;
+            if (_skipNextDynamicUrlSync) {
+                _skipNextDynamicUrlSync = false;
+            } else {
+                updateDynamicUrl(track);
+            }
 
-        syncAllSongRowPlayButtons(AudioPlayer.isPlaying || !AudioPlayer.audio.paused);
+            const curPlayerDlBtn = document.getElementById('playerDownloadBtn');
+            if (curPlayerDlBtn && window.OfflineManager) {
+                const isDl = window.OfflineManager.isSongDownloaded(track.id);
+                curPlayerDlBtn.classList.toggle('downloaded', isDl);
+                curPlayerDlBtn.innerHTML = isDl ? `
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="var(--color-primary, #00d2ff)">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                    </svg>
+                ` : `
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <polyline points="8 12 12 16 16 12"></polyline>
+                        <line x1="12" y1="8" x2="12" y2="16"></line>
+                    </svg>
+                `;
+            }
 
-        // Spotify-style: Show current playing podcast or song on the side
-        updateSidePanel(track);
-        if (window.innerWidth >= 1150 && sidePanel?.classList.contains('collapsed')) {
-            openSidePanel('nowplaying');
-        }
+            // Studio-grade format detection & interactive badge update
+            if (typeof AudioPlayer.getAudioFormatInfo === 'function') {
+                const fmt = AudioPlayer.getAudioFormatInfo(track);
+                playerQualityBadge.textContent = fmt.label;
+                playerQualityBadge.classList.toggle('hi-res', fmt.isLossless);
+                playerQualityBadge.title = `Cinema Audio: ${fmt.bitrate} • Click to open Technology Engine`;
+            } else {
+                playerQualityBadge.textContent = track.quality || ' Hi-Res Lossless • 320kbps Master';
+            }
 
-        // Sync with Desktop Miniplayer
-        if (typeof Miniplayer !== 'undefined' && Miniplayer.isOpen) {
-            Miniplayer.onTrackChange(track);
-        }
+            lyricsTrackTitle.textContent = cleanTitle;
+            lyricsTrackArtist.textContent = cleanArtist;
+            Lyrics.loadLyricsForTrack(track);
+
+            syncAllSongRowPlayButtons(AudioPlayer.isPlaying || !AudioPlayer.audio.paused);
+
+            // Spotify-style: Show current playing podcast or song on the side
+            updateSidePanel(track);
+            if (window.innerWidth >= 1150 && sidePanel?.classList.contains('collapsed')) {
+                openSidePanel('nowplaying');
+            }
+
+            // Sync with Desktop Miniplayer
+            if (typeof Miniplayer !== 'undefined' && Miniplayer.isOpen) {
+                Miniplayer.onTrackChange(track);
+            }
+        });
     };
 
     let _queueUiRaf = null;
@@ -5503,23 +5627,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     let isScrubbing = false;
+    let _lastTimeText = '';
+    let _lastDurText = '';
 
     AudioPlayer.onTimeUpdate = (current, total) => {
         const curDur = (total && isFinite(total) && total > 0) ? total : (AudioPlayer.getCurrentTrack()?.duration || 0);
         const pct = curDur > 0 ? (current / curDur) * 100 : 0;
+        const curStr = formatTime(current);
+        const durStr = formatTime(curDur);
         if (!isScrubbing) {
-            currentTimeEl.textContent = formatTime(current);
-            totalDurationEl.textContent = formatTime(curDur);
+            if (curStr !== _lastTimeText) {
+                _lastTimeText = curStr;
+                currentTimeEl.textContent = curStr;
+            }
+            if (durStr !== _lastDurText) {
+                _lastDurText = durStr;
+                totalDurationEl.textContent = durStr;
+            }
             progressFill.style.width = `${pct}%`;
         }
 
-        // Side panel elements update
-        const sideCur = document.getElementById('sideNpCurTime') || document.getElementById('sideCurrentTime');
-        const sideDur = document.getElementById('sideNpDurTime') || document.getElementById('sideTotalDuration');
-        const sideFill = document.getElementById('sideNpProgressFill') || document.getElementById('sideProgressFill');
-        if (sideCur && !isScrubbing) sideCur.textContent = formatTime(current);
-        if (sideDur) sideDur.textContent = formatTime(curDur);
-        if (sideFill && !isScrubbing) sideFill.style.width = `${pct}%`;
+        // Side panel elements update only when visible
+        if (isSidePanelVisible()) {
+            const sideCur = document.getElementById('sideNpCurTime') || document.getElementById('sideCurrentTime');
+            const sideDur = document.getElementById('sideNpDurTime') || document.getElementById('sideTotalDuration');
+            const sideFill = document.getElementById('sideNpProgressFill') || document.getElementById('sideProgressFill');
+            if (sideCur && !isScrubbing && sideCur.textContent !== curStr) sideCur.textContent = curStr;
+            if (sideDur && sideDur.textContent !== durStr) sideDur.textContent = durStr;
+            if (sideFill && !isScrubbing) sideFill.style.width = `${pct}%`;
+        }
 
         Lyrics.updateTime(current);
 
@@ -5619,8 +5755,34 @@ document.addEventListener('DOMContentLoaded', async () => {
 // Handled by modern desktop playerDownloadBtn listener
 
     // 6. Lyrics Modal
-    openLyricsBtn?.addEventListener('click', () => lyricsModal?.classList.add('active'));
-    closeLyricsModalBtn?.addEventListener('click', () => lyricsModal?.classList.remove('active'));
+    let _lyricsModalTransitionLock = false;
+    function setLyricsModalOpen(open) {
+        if (!lyricsModal || _lyricsModalTransitionLock) return;
+        const isOpen = lyricsModal.classList.contains('active');
+        if (isOpen === open) return;
+        _lyricsModalTransitionLock = true;
+        setTimeout(() => { _lyricsModalTransitionLock = false; }, 220);
+        if (open) {
+            closeSidePanel();
+            lyricsModal.classList.add('active');
+            requestAnimationFrame(() => {
+                if (typeof Lyrics?.updateActiveLineDOM === 'function') Lyrics.updateActiveLineDOM();
+            });
+        } else {
+            lyricsModal.classList.remove('active');
+        }
+    }
+    openLyricsBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setLyricsModalOpen(true);
+    });
+    closeLyricsModalBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setLyricsModalOpen(false);
+    });
+    lyricsModal?.addEventListener('click', (e) => {
+        if (e.target === lyricsModal) setLyricsModalOpen(false);
+    });
 
     // 7. Equalizer Modal & 10-Band Sliders
     function initEqualizerSliders() {
@@ -6926,7 +7088,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "8.19.15";
+    const CURRENT_APP_VERSION = "9.1.0";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;

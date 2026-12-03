@@ -1,0 +1,8 @@
+{
+  "name": "omonk-music",
+  "version": "1.0.0",
+  "homepage": "index.html",
+  "dependencies": {
+    "@vercel/analytics": "^1.4.1"
+  }
+}
