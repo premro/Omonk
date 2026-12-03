@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Omonk • Hi-Res Lossless Player</title>
-    <link rel="stylesheet" href="styles.css?v=8.19.13">
-        <link rel="icon" type="image/x-icon" href="favicon.ico?v=8.19.13">
-    <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=8.19.13">
-    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=8.19.13">
-    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=8.19.13">
-    <link rel="manifest" href="manifest.json?v=8.19.13">
+    <link rel="stylesheet" href="styles.css?v=9.1.1">
+        <link rel="icon" type="image/x-icon" href="favicon.ico?v=9.1.1">
+    <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=9.1.1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=9.1.1">
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=9.1.1">
+    <link rel="manifest" href="manifest.json?v=9.1.1">
     <meta name="theme-color" content="#090817">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -17,13 +17,13 @@
     <meta name="mobile-web-app-capable" content="yes">
     <script>
         (function() {
-            const CURRENT_BUILD = '8.19.15';
+            const CURRENT_BUILD = '9.1.1';
             const storedBuild = localStorage.getItem('omonk_build_v');
             if (storedBuild !== CURRENT_BUILD) {
                 localStorage.setItem('omonk_build_v', CURRENT_BUILD);
                 if ('caches' in window) {
                     caches.keys().then(keys => Promise.all(
-                        keys.filter(k => k !== 'lossless-studio-v8.19.15').map(k => caches.delete(k))
+                        keys.filter(k => k !== 'lossless-studio-v9.1.1').map(k => caches.delete(k))
                     ));
                 }
             }
@@ -33,7 +33,10 @@
                 window.location.hostname.includes('catalystserverless') ||
                 window.location.hostname.includes('zohocatalyst') 
             );
-            window.API_PREFIX = window.IS_CATALYST ? '/server/music_api' : '';
+            const nativeCapacitor = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+            const configuredApiOrigin = (window.OMONK_API_ORIGIN || localStorage.getItem('omonk_api_origin') || '').trim().replace(/\/$/, '');
+            // Set OMONK_API_ORIGIN (or localStorage.omonk_api_origin) to this deployment's HTTPS origin for packaged APKs.
+            window.API_PREFIX = window.IS_CATALYST ? '/server/music_api' : (nativeCapacitor ? configuredApiOrigin : '');
             if (window.API_PREFIX) {
                 const _origFetch = window.fetch;
                 window.fetch = function(url, options) {
@@ -174,6 +177,7 @@
                             <span class="mobile-brand-tagline">Feel every note..</span>
                         </div>
                     </div>
+                    <button type="button" class="mobile-tools-toggle" id="mobileToolsToggleBtn" aria-expanded="false" aria-controls="headerActions" title="Open app tools">☰ <span>Tools</span></button>
                 </div>
                 <div class="search-box" style="position: relative;">
                     <span class="search-icon">🔍</span>
@@ -181,7 +185,7 @@
                     <button class="search-clear-btn" id="searchClearBtn" title="Clear Search">✕</button>
                 </div>
 
-                <div class="header-actions">
+                <div class="header-actions" id="headerActions">
                     <!-- Language Selection Chip Button -->
                     <button class="btn-chip header-pill" id="openLangPickerBtn" title="Select Music Languages">
                         <span id="headerLangFlag">🇮🇳</span>
@@ -214,7 +218,9 @@
                     <button class="btn-chip header-pill" id="installAppBtn" title="Install to Phone / Desktop" style="background: rgba(0, 210, 255, 0.15); border-color: rgba(0, 210, 255, 0.4); color: #00d2ff; font-weight: 700;">
                         <span>📱 Install</span>
                     </button>
-
+                    <a class="btn-chip header-pill android-apk-download" id="downloadAndroidApkBtn" href="/downloads/omonk-android.apk" download="omonk-android.apk" title="Download the Omonk Android app">
+                        <span>⬇️ Download Android APK</span>
+                    </a>
                     <!-- Offline Mode Switch -->
                     <div class="offline-toggle-container">
                         <span>Offline</span>
@@ -239,6 +245,7 @@
                         <span>🎚️ EQ</span>
                     </button>
                 </div>
+                <span class="android-install-help">After download, open the APK and allow your browser to install unknown apps if prompted.</span>
             </header>
 
             <!-- Viewport Body (Content + Right Side Panel) -->
@@ -781,16 +788,18 @@
     </div>
 
     <!-- Core Application & Subsystem Scripts -->
-    <script src="offline.js?v=8.19.13"></script>
-    <script src="algorithm.js?v=8.19.13"></script>
-    <script src="profile.js?v=8.19.13"></script>
-    <script src="vibeEngine.js?v=8.19.13"></script>
-    <script src="player.js?v=8.19.15"></script>
-    <script src="lyrics.js?v=8.19.13"></script>
-    <script src="importer.js?v=8.19.13"></script>
-    <script src="miniplayer.js?v=8.19.13"></script>
+    <script src="offline.js?v=9.1.1"></script>
+    <script src="media-session-service.js?v=9.1.1"></script>
+    <script src="artwork-resolver.js?v=9.1.1"></script>
+    <script src="algorithm.js?v=9.1.1"></script>
+    <script src="profile.js?v=9.1.1"></script>
+    <script src="vibeEngine.js?v=9.1.1"></script>
+    <script src="player.js?v=9.1.1"></script>
+    <script src="lyrics.js?v=9.1.1"></script>
+    <script src="importer.js?v=9.1.1"></script>
+    <script src="miniplayer.js?v=9.1.1"></script>
     <script src="pianoRoll.js?v=7.9.0"></script>
-    <script src="app.js?v=8.19.15"></script>
+    <script src="app.js?v=9.1.1"></script>
     <!-- Service Worker Auto-Update & Offline PWA Engine -->
     <script>
         if ('serviceWorker' in navigator) {
@@ -806,7 +815,7 @@
                     );
                     if (isPlayingNow) {
                         if (typeof window.showUpdateAvailableUI === 'function') {
-                            window.showUpdateAvailableUI('8.19.15');
+                            window.showUpdateAvailableUI('9.1.1');
                         }
                         return;
                     }
@@ -816,7 +825,7 @@
                     }
                 });
 
-                navigator.serviceWorker.register('./sw.js?v=8.19.15').then((reg) => {
+                navigator.serviceWorker.register('./sw.js?v=9.1.1').then((reg) => {
                     console.log('[PWA] Service Worker registered:', reg.scope);
                     reg.update().catch(() => {});
                     if (reg.waiting && navigator.serviceWorker.controller) {
@@ -826,7 +835,7 @@
                         );
                         if (isPlayingWaiting) {
                             if (typeof window.showUpdateAvailableUI === 'function') {
-                                window.showUpdateAvailableUI('8.19.15');
+                                window.showUpdateAvailableUI('9.1.1');
                             }
                         } else {
                             reg.waiting.postMessage({ type: 'SKIP_WAITING' });

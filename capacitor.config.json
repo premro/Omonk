@@ -1,0 +1,14 @@
+{
+  "appId": "com.omonk.music",
+  "appName": "Omonk",
+  "webDir": "client",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "MediaSession": {
+      "foregroundService": "playback"
+    }
+  }
+}

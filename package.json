@@ -1,13 +1,15 @@
 {
   "name": "omonk-music",
-  "version": "9.0.0",
-  "description": "Omonk - Lossless Studio High-Fidelity Music Streaming Platform (Vercel & GitHub Ready)",
+  "version": "9.1.0",
+  "description": "Omonk - Lossless Studio High-Fidelity Music Streaming Platform",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "test": "node -c client/app.js && node -c client/player.js && node -c api/index.js",
-    "build": "echo 'Omonk build verified for Vercel'",
-    "vercel-build": "echo 'Omonk Vercel build complete'"
+    "build": "node scripts/verify-web-build.js",
+    "vercel-build": "npm run build",
+    "sync:android": "npx cap sync android",
+    "build:android": "npm run build && rm -f client/downloads/omonk-android.apk && npm run sync:android && cd android && ./gradlew assembleDebug && cd .. && mkdir -p client/downloads && cp android/app/build/outputs/apk/debug/app-debug.apk client/downloads/omonk-android.apk"
   },
   "keywords": [
     "music",
@@ -16,8 +18,19 @@
     "streaming",
     "pwa",
     "vercel",
-    "github"
+    "capacitor"
   ],
   "author": "premnath.v@zohocorp.com",
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capgo/capacitor-media-session": "^8.1.12"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0"
+  },
+  "overrides": {
+    "tar": "^8.0.2"
+  }
 }

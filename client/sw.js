@@ -1,10 +1,12 @@
-const CACHE_NAME = 'lossless-studio-v8.19.15';
+const CACHE_NAME = 'lossless-studio-v9.1.1';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './player.js',
+  './media-session-service.js',
+  './artwork-resolver.js',
   './algorithm.js',
   './vibeEngine.js',
   './offline.js',
