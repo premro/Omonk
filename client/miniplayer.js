@@ -980,7 +980,8 @@
     },
 
     refreshLyrics(scope) {
-      const container = query(scope, 'miniLyricsContainer');
+      const targetScope = scope || this.getActiveScope();
+      const container = query(targetScope, 'miniLyricsContainer');
       if (!container) return;
 
       const lyrics = (typeof window !== 'undefined' && window.Lyrics && Array.isArray(window.Lyrics.currentLyrics))
@@ -992,13 +993,15 @@
         return;
       }
 
+      const activeIdx = window.Lyrics?.activeLineIndex ?? -1;
       const escMini = (str) => String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
       container.innerHTML = lyrics.map((line, idx) => `
-        <div class="mini-lyric-line ${idx === window.Lyrics.activeLineIndex ? 'active' : ''}" data-line-idx="${idx}" data-time="${line.time || 0}">
+        <div class="mini-lyric-line ${idx === activeIdx ? 'active' : ''}" data-line-idx="${idx}" data-time="${line.time || 0}">
           ${escMini(line.text)}
         </div>
       `).join('');
 
+      container._lastMiniActiveIdx = -1;
       container.querySelectorAll('.mini-lyric-line').forEach(el => {
         el.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -1008,6 +1011,43 @@
           }
         });
       });
+
+      this.syncActiveLyricLine(activeIdx, targetScope, true);
+    },
+
+    syncActiveLyricLine(activeIdx, targetScope = null, forceScroll = false) {
+      if (this.viewMode !== 'lyrics') return;
+      const scope = targetScope || this.getActiveScope();
+      if (!scope) return;
+      const container = query(scope, 'miniLyricsContainer');
+      if (!container) return;
+
+      if (!forceScroll && container._lastMiniActiveIdx === activeIdx) return;
+      container._lastMiniActiveIdx = activeIdx;
+
+      const lines = container.querySelectorAll('.mini-lyric-line');
+      let activeEl = null;
+      lines.forEach((l, idx) => {
+        const isActive = idx === activeIdx;
+        if (l.classList.contains('active') !== isActive) {
+          l.classList.toggle('active', isActive);
+        }
+        if (isActive) activeEl = l;
+      });
+
+      if (activeEl && container.clientHeight > 0) {
+        const cRect = container.getBoundingClientRect();
+        const eRect = activeEl.getBoundingClientRect();
+        const targetTop = Math.max(
+          0,
+          container.scrollTop + (eRect.top - cRect.top) - (container.clientHeight / 2) + (eRect.height / 2)
+        );
+        if (typeof container.scrollTo === 'function') {
+          container.scrollTo({ top: targetTop, behavior: forceScroll ? 'auto' : 'smooth' });
+        } else {
+          container.scrollTop = targetTop;
+        }
+      }
     },
 
     getActiveScope() {
@@ -1101,18 +1141,8 @@
         fill.style.width = Math.min(100, (current / total) * 100) + '%';
       }
 
-      if (this.viewMode === 'lyrics') {
-        const container = query(scope, 'miniLyricsContainer');
-        if (container && typeof window !== 'undefined' && window.Lyrics) {
-          const lines = container.querySelectorAll('.mini-lyric-line');
-          lines.forEach((l, idx) => {
-            const isActive = idx === window.Lyrics.activeLineIndex;
-            l.classList.toggle('active', isActive);
-            if (isActive) {
-              l.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-          });
-        }
+      if (this.viewMode === 'lyrics' && typeof window !== 'undefined' && window.Lyrics) {
+        this.syncActiveLyricLine(window.Lyrics.activeLineIndex, scope);
       }
     },
 

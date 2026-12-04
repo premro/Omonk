@@ -1,7 +1,7 @@
 /**
  * Synchronized Karaoke & Interactive Lyrics Renderer with Smart Multi-Lingual & Dual Script Engine
  * Supports Romanized/English (Tanglish/Tenglish/Hinglish) + Native Script (Tamil, Telugu, Hindi, etc.)
- * Filters cross-language dubs and provides in-player 1-tap script switching.
+ * Live 120ms high-precision sync loop + auto-paced timing fallback for plain lyrics.
  */
 function escapeHtml(str) {
     if (!str) return '';
@@ -30,21 +30,65 @@ class LyricsManager {
         this.activeLineIndex = -1;
         this.container = null;
         this.isAutoScrollEnabled = true;
+        this.isAutoSynced = false;
         this.currentTrack = null;
 
         this.hasDual = false;
         this.activeScript = "english";
         this.englishLyrics = [];
         this.englishPlain = "";
+        this.englishAutoSynced = false;
         this.nativeLyrics = [];
         this.nativePlain = "";
+        this.nativeAutoSynced = false;
         this.nativeLabel = "🌐 Native";
 
+        this._liveSyncTimer = null;
         this.initLrclibUI();
     }
 
     bindContainer(element) {
         this.container = element;
+    }
+
+    getCurrentPlaybackTime() {
+        if (typeof window === 'undefined') return 0;
+        const ap = window.AudioPlayer;
+        if (!ap) return 0;
+        if (ap.audio && Number.isFinite(ap.audio.currentTime)) {
+            return Math.max(0, ap.audio.currentTime);
+        }
+        return 0;
+    }
+
+    getCurrentTrackDuration() {
+        if (typeof window !== 'undefined' && window.AudioPlayer?.audio) {
+            const d = window.AudioPlayer.audio.duration;
+            if (Number.isFinite(d) && d > 10) return d;
+        }
+        const td = Number(this.currentTrack?.duration || 0);
+        return (Number.isFinite(td) && td > 10) ? td : 210;
+    }
+
+    startLiveSyncLoop() {
+        if (typeof window === 'undefined') return;
+        if (this._liveSyncTimer) return;
+        this._liveSyncTimer = setInterval(() => {
+            const ap = window.AudioPlayer;
+            if (!ap || !ap.audio || ap.audio.paused) {
+                this.stopLiveSyncLoop();
+                return;
+            }
+            if (!this.currentLyrics || this.currentLyrics.length === 0) return;
+            this.updateTime(ap.audio.currentTime || 0);
+        }, 120);
+    }
+
+    stopLiveSyncLoop() {
+        if (this._liveSyncTimer) {
+            clearInterval(this._liveSyncTimer);
+            this._liveSyncTimer = null;
+        }
     }
 
     initLrclibUI() {
@@ -107,18 +151,22 @@ class LyricsManager {
         if (targetScript === 'english') {
             this.currentLyrics = this.englishLyrics;
             this.plainLyrics = this.englishPlain;
+            this.isAutoSynced = this.englishAutoSynced;
         } else {
             this.currentLyrics = this.nativeLyrics;
             this.plainLyrics = this.nativePlain;
+            this.isAutoSynced = this.nativeAutoSynced;
         }
 
+        this.activeLineIndex = -1;
         this.render();
-
-        if (window.AudioPlayer?.audio) {
-            this.updateTime(window.AudioPlayer.audio.currentTime || 0);
+        this.syncQualityBadge();
+        this.updateTime(this.getCurrentPlaybackTime(), true);
+        if (typeof window !== 'undefined' && window.Miniplayer?.isOpen) {
+            window.Miniplayer.refreshLyrics?.(window.Miniplayer.getActiveScope?.());
         }
 
-        if (window.showToast) {
+        if (typeof window !== 'undefined' && window.showToast) {
             const label = targetScript === 'english' ? '🔤 English / Romanized' : this.nativeLabel;
             window.showToast(`Switched lyrics to ${label}`, '🔤');
         }
@@ -147,26 +195,111 @@ class LyricsManager {
             .trim();
     }
 
+    /**
+     * Parses LRC timestamps robustly:
+     * - Supports CRLF & LF newlines
+     * - Supports 1..3 digit minutes `[1:05.20]` & `.` or `:` ms delimiters `[00:15:300]`
+     * - Supports multiple timestamps per line `[00:12.00][01:30.00]Chorus`
+     * - Supports `[offset:±ms]` header tag
+     */
     parseLRC(lrcString) {
         if (!lrcString || typeof lrcString !== 'string') return [];
-        const lines = lrcString.split('\n');
+        const lines = lrcString.split(/\r?\n/);
         const parsed = [];
-        const timeRegex = /\[(\d{2}):(\d{2})(?:\.(\d{2,3}))?\]/;
+        const globalTimeRegex = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+        const offsetRegex = /^\[offset:\s*([+-]?\d+)\s*\]$/i;
+        let offsetSec = 0;
 
-        for (const line of lines) {
-            const match = line.match(timeRegex);
-            if (match) {
-                const min = parseInt(match[1], 10);
-                const sec = parseInt(match[2], 10);
-                const ms = match[3] ? parseInt(match[3].padEnd(3, '0').slice(0, 3), 10) : 0;
-                const totalSeconds = min * 60 + sec + ms / 1000;
-                const text = this.cleanLyricsText(line.replace(timeRegex, '').trim());
+        for (const rawLine of lines) {
+            const trimmed = rawLine.trim();
+            if (!trimmed) continue;
+
+            const offMatch = trimmed.match(offsetRegex);
+            if (offMatch) {
+                offsetSec = (parseInt(offMatch[1], 10) || 0) / 1000;
+                continue;
+            }
+
+            const timestamps = [];
+            let m;
+            globalTimeRegex.lastIndex = 0;
+            while ((m = globalTimeRegex.exec(trimmed)) !== null) {
+                const min = parseInt(m[1], 10);
+                const sec = parseInt(m[2], 10);
+                const msRaw = m[3] ? m[3].padEnd(3, '0').slice(0, 3) : '000';
+                const ms = parseInt(msRaw, 10) || 0;
+                timestamps.push(Math.max(0, (min * 60 + sec + ms / 1000) - offsetSec));
+            }
+
+            if (timestamps.length > 0) {
+                const text = this.cleanLyricsText(trimmed.replace(globalTimeRegex, '').trim());
                 if (text) {
-                    parsed.push({ time: totalSeconds, text });
+                    for (const t of timestamps) {
+                        parsed.push({ time: t, text });
+                    }
                 }
             }
         }
         return parsed.sort((a, b) => a.time - b.time);
+    }
+
+    /**
+     * Converts plain text lyrics into auto-paced live timed lines across track duration
+     * so tracks without LRC timestamps still play & highlight live line-by-line.
+     */
+    generateTimedLinesFromPlain(plainText, durationSec = 0) {
+        if (!plainText || typeof plainText !== 'string') return [];
+        const rawLines = plainText
+            .split(/\r?\n/)
+            .map(l => this.cleanLyricsText(l))
+            .filter(l => l && !/^\[.*\]$/.test(l));
+
+        if (rawLines.length === 0) return [];
+
+        const totalDur = (Number.isFinite(Number(durationSec)) && Number(durationSec) > 15)
+            ? Number(durationSec)
+            : this.getCurrentTrackDuration();
+
+        const introOffset = Math.min(14, Math.max(4, totalDur * 0.05));
+        const outroMargin = Math.min(16, Math.max(5, totalDur * 0.06));
+        const activeSpan = Math.max(12, totalDur - introOffset - outroMargin);
+
+        const weights = rawLines.map(line => Math.max(6, Math.min(80, line.length)) + 10);
+        const totalWeight = weights.reduce((a, b) => a + b, 0) || rawLines.length;
+
+        let cursor = introOffset;
+        const timed = [];
+        for (let i = 0; i < rawLines.length; i++) {
+            timed.push({
+                time: Number(cursor.toFixed(2)),
+                text: rawLines[i],
+                autoSynced: true
+            });
+            cursor += (weights[i] / totalWeight) * activeSpan;
+        }
+        return timed;
+    }
+
+    buildTimedArray(syncedLrc, plainText, durationSec) {
+        const parsed = this.parseLRC(syncedLrc);
+        if (parsed.length > 0) {
+            return { lines: parsed, autoSynced: false };
+        }
+        const autoTimed = this.generateTimedLinesFromPlain(plainText, durationSec);
+        return { lines: autoTimed, autoSynced: autoTimed.length > 0 };
+    }
+
+    syncQualityBadge() {
+        if (typeof document === 'undefined') return;
+        const badge = document.getElementById('lyricsQualityBadge');
+        if (!badge) return;
+        if (this.currentLyrics && this.currentLyrics.length > 0) {
+            badge.textContent = this.isAutoSynced ? 'Auto-Synced Live' : 'LRCLIB Synced';
+        } else if (this.plainLyrics) {
+            badge.textContent = 'Plain Lyrics';
+        } else {
+            badge.textContent = 'No Lyrics';
+        }
     }
 
     async loadLyricsForTrack(track) {
@@ -183,14 +316,17 @@ class LyricsManager {
         this.currentLyrics = [];
         this.plainLyrics = "";
         this.activeLineIndex = -1;
+        this.isAutoSynced = false;
         this.hasDual = false;
         this.englishLyrics = [];
         this.englishPlain = "";
+        this.englishAutoSynced = false;
         this.nativeLyrics = [];
         this.nativePlain = "";
+        this.nativeAutoSynced = false;
         this.renderLoading();
 
-        const toggleWrap = document.getElementById('lyricsScriptToggleWrap');
+        const toggleWrap = typeof document !== 'undefined' ? document.getElementById('lyricsScriptToggleWrap') : null;
         if (toggleWrap) toggleWrap.style.display = 'none';
 
         const cacheKey = `lyrics_cache_${track.id}`;
@@ -269,15 +405,22 @@ class LyricsManager {
             return;
         }
 
-        const toggleWrap = document.getElementById('lyricsScriptToggleWrap');
-        const engBtn = document.getElementById('lyricsScriptEnglishBtn');
-        const natBtn = document.getElementById('lyricsScriptNativeBtn');
+        const dur = this.getCurrentTrackDuration();
+        const doc = typeof document !== 'undefined' ? document : null;
+        const toggleWrap = doc ? doc.getElementById('lyricsScriptToggleWrap') : null;
+        const engBtn = doc ? doc.getElementById('lyricsScriptEnglishBtn') : null;
+        const natBtn = doc ? doc.getElementById('lyricsScriptNativeBtn') : null;
 
         if (data.hasDual) {
             this.hasDual = true;
-            this.englishLyrics = data.english ? this.parseLRC(data.english.syncedLyrics) : [];
+            const engBuilt = data.english ? this.buildTimedArray(data.english.syncedLyrics, data.english.plainLyrics, dur) : { lines: [], autoSynced: false };
+            this.englishLyrics = engBuilt.lines;
+            this.englishAutoSynced = engBuilt.autoSynced;
             this.englishPlain = data.english?.plainLyrics || "";
-            this.nativeLyrics = data.native ? this.parseLRC(data.native.syncedLyrics) : [];
+
+            const natBuilt = data.native ? this.buildTimedArray(data.native.syncedLyrics, data.native.plainLyrics, dur) : { lines: [], autoSynced: false };
+            this.nativeLyrics = natBuilt.lines;
+            this.nativeAutoSynced = natBuilt.autoSynced;
             this.nativePlain = data.native?.plainLyrics || "";
             this.nativeLabel = data.native?.scriptLabel || data.nativeLabel || "🌐 Native";
 
@@ -294,28 +437,34 @@ class LyricsManager {
             if (defaultScript === 'english') {
                 this.currentLyrics = this.englishLyrics;
                 this.plainLyrics = this.englishPlain;
+                this.isAutoSynced = this.englishAutoSynced;
             } else {
                 this.currentLyrics = this.nativeLyrics;
                 this.plainLyrics = this.nativePlain;
+                this.isAutoSynced = this.nativeAutoSynced;
             }
         } else {
             this.hasDual = false;
-            this.currentLyrics = [];
             this.activeLineIndex = -1;
             if (toggleWrap) toggleWrap.style.display = 'none';
-            if (data.syncedLyrics) {
-                this.currentLyrics = this.parseLRC(data.syncedLyrics);
-            }
             this.plainLyrics = data.plainLyrics || "";
+            const built = this.buildTimedArray(data.syncedLyrics, data.plainLyrics, dur);
+            this.currentLyrics = built.lines;
+            this.isAutoSynced = built.autoSynced;
         }
 
+        this.activeLineIndex = -1;
         this.render();
+        this.syncQualityBadge();
+        this.updateTime(this.getCurrentPlaybackTime(), true);
 
-        const sideSnippet = document.getElementById('sideLyricsSnippet');
-        if (sideSnippet && this.currentLyrics && this.currentLyrics.length > 0) {
-            const l1 = escapeHtml(this.currentLyrics[0].text);
-            const l2 = this.currentLyrics[1]?.text ? escapeHtml(this.currentLyrics[1].text) : '';
-            sideSnippet.innerHTML = `<span style="color: #fff; font-weight: 800;">${l1}</span>${l2 ? `<br><span style="opacity: 0.65; font-size: 14.5px; font-weight: 500;">${l2}</span>` : ''}`;
+        if (typeof window !== 'undefined') {
+            if (window.AudioPlayer?.audio && !window.AudioPlayer.audio.paused) {
+                this.startLiveSyncLoop();
+            }
+            if (window.Miniplayer?.isOpen) {
+                window.Miniplayer.refreshLyrics?.(window.Miniplayer.getActiveScope?.());
+            }
         }
     }
 
@@ -352,7 +501,7 @@ class LyricsManager {
             list.forEach((item, idx) => {
                 const syncedBadge = item.hasSynced
                     ? '<span class="lrclib-tag synced">⏱️ Synced LRC</span>'
-                    : '<span class="lrclib-tag plain">📄 Plain Text</span>';
+                    : '<span class="lrclib-tag plain">📄 Auto-Sync Live</span>';
 
                 const isDub = item.scriptLabel && item.scriptLabel.startsWith('⚠️');
                 const scriptBadge = `<span class="lrclib-tag ${isDub ? 'dub-warn' : 'script-tag'}">${escapeHtml(item.scriptLabel || 'Text')}</span>`;
@@ -391,13 +540,13 @@ class LyricsManager {
     }
 
     applyLrclibLyrics(item) {
-        if (item.syncedLyrics) {
-            this.currentLyrics = this.parseLRC(item.syncedLyrics);
-            this.plainLyrics = item.plainLyrics || "";
-        } else {
-            this.currentLyrics = [];
-            this.plainLyrics = item.plainLyrics || "";
-        }
+        const dur = this.getCurrentTrackDuration();
+        const built = this.buildTimedArray(item.syncedLyrics, item.plainLyrics, dur);
+        this.currentLyrics = built.lines;
+        this.isAutoSynced = built.autoSynced;
+        this.plainLyrics = item.plainLyrics || "";
+        this.hasDual = false;
+        this.activeLineIndex = -1;
 
         if (this.currentTrack) {
             try {
@@ -409,78 +558,109 @@ class LyricsManager {
             } catch (e) {}
         }
 
-        const toggleWrap = document.getElementById('lyricsScriptToggleWrap');
+        const toggleWrap = typeof document !== 'undefined' ? document.getElementById('lyricsScriptToggleWrap') : null;
         if (toggleWrap) toggleWrap.style.display = 'none';
 
-        const searchSection = document.getElementById('lrclibSearchSection');
+        const searchSection = typeof document !== 'undefined' ? document.getElementById('lrclibSearchSection') : null;
         if (searchSection) searchSection.style.display = 'none';
 
         this.render();
-        if (window.showToast) {
-            window.showToast(`✨ Applied lyrics: ${item.scriptLabel || 'LRCLIB'}`, '🎤');
+        this.syncQualityBadge();
+        this.updateTime(this.getCurrentPlaybackTime(), true);
+
+        if (typeof window !== 'undefined') {
+            if (window.AudioPlayer?.audio && !window.AudioPlayer.audio.paused) {
+                this.startLiveSyncLoop();
+            }
+            if (window.Miniplayer?.isOpen) {
+                window.Miniplayer.refreshLyrics?.(window.Miniplayer.getActiveScope?.());
+            }
+            if (window.showToast) {
+                window.showToast(`✨ Applied lyrics: ${item.scriptLabel || 'LRCLIB'}`, '🎤');
+            }
         }
     }
 
-    updateTime(currentTime) {
+    updateTime(currentTime, forceDomSync = false) {
         if (!this.currentLyrics || this.currentLyrics.length === 0) return;
+        const t = Number.isFinite(Number(currentTime)) ? Number(currentTime) : 0;
 
         let activeIdx = -1;
         for (let i = 0; i < this.currentLyrics.length; i++) {
-            if (currentTime >= this.currentLyrics[i].time) {
+            if (t >= this.currentLyrics[i].time) {
                 activeIdx = i;
             } else {
                 break;
             }
         }
 
-        if (activeIdx !== this.activeLineIndex) {
+        if (activeIdx !== this.activeLineIndex || forceDomSync) {
             this.activeLineIndex = activeIdx;
-            this.updateActiveLineDOM();
+            this.updateActiveLineDOM(forceDomSync);
         }
     }
 
     renderLoading() {
-        if (!this.container) return;
-        this.container.innerHTML = `
-            <div class="lyrics-placeholder">
-                <div class="pulse-loader"></div>
-                <p>Matching synchronized lyrics and song language...</p>
-            </div>
-        `;
+        this.syncQualityBadge();
+        if (this.container) {
+            this.container.innerHTML = `
+                <div class="lyrics-placeholder">
+                    <div class="pulse-loader"></div>
+                    <p>Matching synchronized lyrics and song language...</p>
+                </div>
+            `;
+        }
+        const sideSnippet = typeof document !== 'undefined' ? document.getElementById('sideLyricsSnippet') : null;
+        if (sideSnippet) {
+            sideSnippet._lastLyricsHtml = '';
+            sideSnippet.innerHTML = '<span style="opacity: 0.65;">Loading live synchronized lyrics...</span>';
+        }
     }
 
     renderError(msg) {
-        if (!this.container) return;
-        this.container.innerHTML = `
-            <div class="lyrics-placeholder" style="text-align: center; padding: 30px 20px;">
-                <div style="font-size: 32px; margin-bottom: 8px;">🎤</div>
-                <p class="text-zinc-400" style="margin-bottom: 14px;">${escapeHtml(msg)}</p>
-                <button class="btn-chip primary" id="triggerLrclibEmptyBtn" style="padding: 8px 16px; font-size: 13px;">
-                    🌐 Search https://lrclib.net/ for Lyrics
-                </button>
-            </div>
-        `;
-        const btn = document.getElementById('triggerLrclibEmptyBtn');
-        btn?.addEventListener('click', () => {
-            const searchSection = document.getElementById('lrclibSearchSection');
-            const searchInput = document.getElementById('lrclibSearchInput');
-            if (searchSection) searchSection.style.display = 'block';
-            if (searchInput && this.currentTrack) {
-                searchInput.value = `${this.currentTrack.title} ${this.currentTrack.artist || ''}`.trim();
-                searchInput.focus();
-                this.executeLrclibSearch(searchInput.value);
-            }
-        });
+        this.syncQualityBadge();
+        if (this.container) {
+            this.container.innerHTML = `
+                <div class="lyrics-placeholder" style="text-align: center; padding: 30px 20px;">
+                    <div style="font-size: 32px; margin-bottom: 8px;">🎤</div>
+                    <p class="text-zinc-400" style="margin-bottom: 14px;">${escapeHtml(msg)}</p>
+                    <button class="btn-chip primary" id="triggerLrclibEmptyBtn" style="padding: 8px 16px; font-size: 13px;">
+                        🌐 Search https://lrclib.net/ for Lyrics
+                    </button>
+                </div>
+            `;
+            const btn = document.getElementById('triggerLrclibEmptyBtn');
+            btn?.addEventListener('click', () => {
+                const searchSection = document.getElementById('lrclibSearchSection');
+                const searchInput = document.getElementById('lrclibSearchInput');
+                if (searchSection) searchSection.style.display = 'block';
+                if (searchInput && this.currentTrack) {
+                    searchInput.value = `${this.currentTrack.title} ${this.currentTrack.artist || ''}`.trim();
+                    searchInput.focus();
+                    this.executeLrclibSearch(searchInput.value);
+                }
+            });
+        }
+        const sideSnippet = typeof document !== 'undefined' ? document.getElementById('sideLyricsSnippet') : null;
+        if (sideSnippet) {
+            const fallbackHtml = '<span class="lyrics-l1" style="opacity: 0.72;">Sing along with real-time synchronized karaoke lyrics.</span>';
+            sideSnippet._lastLyricsHtml = fallbackHtml;
+            sideSnippet.innerHTML = fallbackHtml;
+        }
     }
 
     render() {
         if (!this.container) return;
 
         if (this.currentLyrics.length > 0) {
-            let html = '<div class="synced-lyrics-list">';
+            let html = '';
+            if (this.isAutoSynced) {
+                html += '<div class="lyrics-autosync-note" style="font-size: 11.5px; color: rgba(255,255,255,0.55); padding: 4px 8px 8px; letter-spacing: 0.2px;">⚡ Auto-timed live cadence (tap any line to jump)</div>';
+            }
+            html += '<div class="synced-lyrics-list">';
             this.currentLyrics.forEach((item, index) => {
                 html += `
-                    <div class="lyric-line" data-index="${index}" data-time="${item.time}">
+                    <div class="lyric-line ${index === this.activeLineIndex ? 'active' : ''}" data-index="${index}" data-time="${item.time}">
                         <span class="lyric-text">${escapeHtml(item.text)}</span>
                     </div>
                 `;
@@ -492,8 +672,9 @@ class LyricsManager {
             lines.forEach(el => {
                 el.addEventListener('click', () => {
                     const time = parseFloat(el.getAttribute('data-time'));
-                    if (window.AudioPlayer) {
+                    if (Number.isFinite(time) && window.AudioPlayer) {
                         window.AudioPlayer.seek(time);
+                        this.updateTime(time, true);
                     }
                 });
             });
@@ -508,7 +689,28 @@ class LyricsManager {
         }
     }
 
-    updateActiveLineDOM() {
+    syncToSidePanel() {
+        if (typeof document === 'undefined') return;
+        const sidePanel = document.getElementById('sidePanel');
+        const isSidePanelVisible = Boolean(sidePanel && !sidePanel.classList.contains('collapsed'));
+        const sideSnippet = isSidePanelVisible ? document.getElementById('sideLyricsSnippet') : null;
+        if (!sideSnippet || !this.currentLyrics || this.currentLyrics.length === 0) return;
+
+        const idx = this.activeLineIndex >= 0 ? this.activeLineIndex : 0;
+        const currentLine = this.currentLyrics[idx];
+        const nextLine = this.currentLyrics[idx + 1];
+        if (currentLine) {
+            const l1 = escapeHtml(currentLine.text);
+            const l2 = nextLine ? escapeHtml(nextLine.text) : '';
+            const nextHtml = `<span style="color: #fff; font-weight: 800;">${l1}</span>${l2 ? `<br><span style="opacity: 0.65; font-size: 14.5px; font-weight: 500;">${l2}</span>` : ''}`;
+            if (sideSnippet._lastLyricsHtml !== nextHtml) {
+                sideSnippet._lastLyricsHtml = nextHtml;
+                sideSnippet.innerHTML = nextHtml;
+            }
+        }
+    }
+
+    updateActiveLineDOM(forceInstantScroll = false) {
         const lyricsModal = typeof document !== 'undefined' ? document.getElementById('lyricsModal') : null;
         const isLyricsModalOpen = Boolean(lyricsModal && lyricsModal.classList.contains('active'));
 
@@ -523,33 +725,35 @@ class LyricsManager {
                 if (isActive) activeEl = el;
             });
 
-            if (activeEl && this.isAutoScrollEnabled && isLyricsModalOpen) {
+            if (activeEl && this.isAutoScrollEnabled && isLyricsModalOpen && this.container.clientHeight > 0) {
+                const cRect = this.container.getBoundingClientRect();
+                const eRect = activeEl.getBoundingClientRect();
                 const targetTop = Math.max(
                     0,
-                    activeEl.offsetTop - (this.container.clientHeight / 2) + (activeEl.clientHeight / 2)
+                    this.container.scrollTop + (eRect.top - cRect.top) - (this.container.clientHeight / 2) + (eRect.height / 2)
                 );
-                this.container.scrollTo({ top: targetTop, behavior: 'smooth' });
+                if (typeof this.container.scrollTo === 'function') {
+                    this.container.scrollTo({ top: targetTop, behavior: forceInstantScroll ? 'auto' : 'smooth' });
+                } else {
+                    this.container.scrollTop = targetTop;
+                }
             }
         }
 
-        const sidePanel = typeof document !== 'undefined' ? document.getElementById('sidePanel') : null;
-        const isSidePanelVisible = Boolean(sidePanel && !sidePanel.classList.contains('collapsed'));
-        const sideSnippet = isSidePanelVisible ? document.getElementById('sideLyricsSnippet') : null;
-        if (sideSnippet && this.currentLyrics && this.currentLyrics.length > 0) {
-            const idx = this.activeLineIndex >= 0 ? this.activeLineIndex : 0;
-            const currentLine = this.currentLyrics[idx];
-            const nextLine = this.currentLyrics[idx + 1];
-            if (currentLine) {
-                const l1 = escapeHtml(currentLine.text);
-                const l2 = nextLine ? escapeHtml(nextLine.text) : '';
-                const nextHtml = `<span style="color: #fff; font-weight: 800;">${l1}</span>${l2 ? `<br><span style="opacity: 0.65; font-size: 14.5px; font-weight: 500;">${l2}</span>` : ''}`;
-                if (sideSnippet._lastLyricsHtml !== nextHtml) {
-                    sideSnippet._lastLyricsHtml = nextHtml;
-                    sideSnippet.innerHTML = nextHtml;
-                }
-            }
+        this.syncToSidePanel();
+
+        if (typeof window !== 'undefined' && window.Miniplayer?.isOpen) {
+            window.Miniplayer.syncActiveLyricLine?.(this.activeLineIndex);
         }
     }
 }
 
-window.Lyrics = new LyricsManager();
+const _lyricsManager = new LyricsManager();
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { LyricsManager, lyricsManager: _lyricsManager };
+}
+if (typeof window !== 'undefined') {
+    window.Lyrics = _lyricsManager;
+} else if (typeof globalThis !== 'undefined') {
+    globalThis.Lyrics = _lyricsManager;
+}

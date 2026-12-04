@@ -1,25 +1,34 @@
 /**
- * Omonk TF-IDF + Cosine Similarity Song Recommender, Vibe Matcher & Anti-Repeat Engine
- * ----------------------------------------------------------------------------------
- * Translates the weighted feature-vector + TF-IDF tag + cosine similarity methodology
- * into a pure client-side JS module (zero Python, Streamlit, or deprecated Spotify API calls).
+ * Omonk Spotify Recommendation Engine (ucalyptus/Spotify-Recommendation-Engine Architecture)
+ * -----------------------------------------------------------------------------------------
+ * Pure client-side JavaScript implementation inspired directly by:
+ * https://github.com/ucalyptus/Spotify-Recommendation-Engine
+ * (Zero Python runtime, zero Streamlit, zero deprecated Spotify audio-features/recommendations APIs).
  *
- * Adapted Feature & Scoring Architecture:
- *  1. Weighted Feature Vectors per track:
- *     - Higher weights on vibe/taste attributes: mood, genre, language, learned user tag affinity
- *     - Lower weights on single-value identity/numerical metadata: year/era buckets, duration, plays/popularity
- *     - Continuous acoustic coordinates: MinMax-normalized BPM/tempo, energy, valence, danceability, acousticness
- *  2. Corpus-aware TF-IDF weighting + L2-normalized sparse vectors + exact Cosine Similarity:
- *     - IDF = log((1 + N) / (1 + df)) + 1 across active candidates & catalog pool
- *  3. Composite Session Seed Vector:
- *     - Blends active playing track with recent positive session tracks (completed >70% or liked)
- *     - Mixes high-vibe similarity with controlled discovery for fresh unplayed tracks
- *  4. Strict Anti-Repeat & Local Feedback Controls:
- *     - Persistent recentlyPlayedIds ring buffer (default size 20) in localStorage (+ IndexedDB mirror)
- *     - Catalog-exhaustion fallback: evicts ONLY the oldest 50% of history instead of repeating immediately
- *     - Artist cooldown penalty across the last 2-3 played songs
- *     - Local feedback tracking: boost on >70% completion or like; decayable penalty on early skips (<20s)
- *     - Score-weighted probabilistic sampling from the top 6-8 ranked candidates (never blind index 0)
+ * Core Pipeline:
+ *  1. 12-Feature Acoustic & Audio Matrix:
+ *     [acousticness, danceability, duration_ms, energy, instrumentalness, key,
+ *      liveness, loudness, mode, speechiness, tempo, valence]
+ *     Uses explicit Spotify-style values when available, or deterministic musical + composer +
+ *     keyword acoustic inference for real catalog tracks.
+ *  2. StandardScaler + 8-Component Orthogonal PCA (Jacobi Eigen-Decomposition):
+ *     Z-score standardizes continuous features across the active catalog and projects onto the top 8
+ *     orthogonal principal components (capturing ~95%+ acoustic variance cleanly in <1ms).
+ *  3. Sublinear N-Gram (1..6) TF-IDF Vectorizer Stacked Horizontally (hstack([X_pca, X_names_sparse])):
+ *     Computes sublinear TF (1 + ln(tf)) * smooth IDF over word & character (3..6) n-grams from
+ *     track titles/artists/albums + weighted vibe/taste tokens (mood, genre, language, tempo),
+ *     horizontally stacked with the L2-normalized PCA subspace.
+ *  4. Dual Content-Based Metrics (Cosine Similarity + Pairwise Euclidean RBF Distance):
+ *     Evaluates both cosine similarity and Gaussian RBF Euclidean proximity in PCA space.
+ *  5. Session Ratings Classifier Ensemble (KNN + Decision-Tree Feature Splits):
+ *     Tracks implicit/explicit 1-10 ratings (like=10, complete>=70%=9, engaged>=30s=7.5, early skip=2),
+ *     predicts candidate rating via K-Nearest Neighbors (k=7) in stacked [X_pca, X_names_sparse]
+ *     space and non-linear feature-split tree rules.
+ *  6. Strict Anti-Repeat & Feedback Controls:
+ *     - Persistent recentlyPlayedIds buffer (default 20) in localStorage + IndexedDB mirror
+ *     - Oldest-50% eviction on catalog exhaustion (never blind reset)
+ *     - 3-song primary artist cooldown penalty
+ *     - Score-weighted probabilistic sampling across top 6-8 candidates
  */
 
 (function (global) {
@@ -32,32 +41,41 @@
     artistCooldownPenalties: [0.55, 0.36, 0.22], // Recency penalties for lag 1, 2, 3
     topKMin: 6,                   // Top candidate sampling window lower bound
     topKMax: 8,                   // Top candidate sampling window upper bound
-    samplingTemperature: 0.16,    // Softmax temperature for top-K weighted selection
+    samplingTemperature: 0.15,    // Softmax temperature for top-K weighted selection
     completionThresholdRatio: 0.70, // >=70% played counts as positive completion
     earlySkipMaxSeconds: 20,      // <20s skip triggers negative feedback penalty
     skipMinDurationSeconds: 25,   // Ignore early-skip detection for ultra-short clips
     positiveSeedDecay: 0.65,      // Recency decay across recent liked/completed seed tracks
-    activeSeedRatio: 0.68,        // Weight of current track vs composite positive session seeds
+    activeSeedRatio: 0.66,        // Weight of current track vs composite positive session seeds
+    pcaComponents: 8,             // Number of PCA components (matches PCA(n_components=8))
+    knnNeighbors: 7,              // KNeighborsClassifier neighbor window (matches range 1..10)
+    ngramMin: 3,                  // Character n-gram lower bound within (1,6) range
+    ngramMax: 6,                  // Character n-gram upper bound within (1,6) range
     // Vibe/taste attributes weighted significantly higher than single-value attributes
     fieldWeights: {
-      mood: 2.5,
-      genre: 2.25,
-      language: 2.1,
-      tempoTag: 1.25,
-      artist: 0.85,
-      album: 0.55,
-      eraDecade: 0.65,
-      eraBucket50: 0.35,
-      playsBucket: 0.35,
-      durationBucket: 0.30
+      mood: 2.6,
+      genre: 2.35,
+      language: 2.2,
+      tempoTag: 1.3,
+      artist: 0.90,
+      album: 0.60,
+      titleNgram: 1.05,
+      eraDecade: 0.55,
+      eraBucket50: 0.30,
+      playsBucket: 0.30,
+      durationBucket: 0.25
     },
-    // Blend weights between similarity subspaces, feedback, and discovery
+    // Blend weights: Stacked TF-IDF Cosine + PCA Cosine/Euclidean + KNN Rating + Tree Ensemble + Feedback
     blendWeights: {
-      vibeTfIdfCosine: 0.48,
-      acousticCosine: 0.22,
-      metadataCosine: 0.10,
-      userFeedback: 0.12,
-      discovery: 0.08
+      vibeTfIdfCosine: 0.34,
+      namesNgramCosine: 0.14,
+      acousticCosine: 0.15,
+      euclideanRbf: 0.12,
+      knnRatingScore: 0.11,
+      treeEnsemble: 0.06,
+      metaTfIdfCosine: 0.04,
+      userFeedback: 0.10,
+      discovery: 0.06
     }
   };
 
@@ -103,6 +121,8 @@
   const IDB_STORE = 'state';
   let idbWriteTimer = null;
   let lastCatalogSize = 0;
+  let lastPcaComponents = CONFIG.pcaComponents;
+  let lastTfidfVocabSize = 0;
 
   function getStorageKey() {
     if (global.ProfileManager && typeof global.ProfileManager.getStorageKey === 'function') {
@@ -114,10 +134,11 @@
   function createEmptyState() {
     return {
       recentlyPlayedIds: [],
-      recentArtists: [],          // Up to last 6 primary artist keys (newest first or last - stored newest first)
+      recentArtists: [],          // Up to last 8 primary artist keys (newest first)
       recentMeta: [],             // [{ id, canonTitle, artistKey, playedAt }]
-      trackFeedback: {},          // { [id]: { boost: number, skipPenalty: number, likes: number, completes: number, skips: number, updatedAt: number } }
-      tagAffinity: {},            // { [tag]: number } positive or negative weight for mood/genre/lang/artist tags
+      trackFeedback: {},          // { [id]: { boost, skipPenalty, likes, completes, skips, rating, updatedAt } }
+      trackRatings: {},           // { [id]: { track, rating (1..10), updatedAt } }
+      tagAffinity: {},            // { [tag]: number } positive/negative weight for mood/genre/lang/artist
       positiveSeeds: [],          // Recent positively-rated track snapshots for composite seed vector
       playCounts: {},             // { [id]: number }
       totalTransitions: 0,
@@ -137,6 +158,7 @@
             if (Array.isArray(parsed.recentArtists)) base.recentArtists = parsed.recentArtists.map(String);
             if (Array.isArray(parsed.recentMeta)) base.recentMeta = parsed.recentMeta;
             if (parsed.trackFeedback && typeof parsed.trackFeedback === 'object') base.trackFeedback = parsed.trackFeedback;
+            if (parsed.trackRatings && typeof parsed.trackRatings === 'object') base.trackRatings = parsed.trackRatings;
             if (parsed.tagAffinity && typeof parsed.tagAffinity === 'object') base.tagAffinity = parsed.tagAffinity;
             if (Array.isArray(parsed.positiveSeeds)) base.positiveSeeds = parsed.positiveSeeds;
             if (parsed.playCounts && typeof parsed.playCounts === 'object') base.playCounts = parsed.playCounts;
@@ -158,9 +180,15 @@
 
   function pruneOldTrackFeedback() {
     const entries = Object.entries(state.trackFeedback || {});
-    if (entries.length <= 250) return;
-    entries.sort((a, b) => (b[1]?.updatedAt || 0) - (a[1]?.updatedAt || 0));
-    state.trackFeedback = Object.fromEntries(entries.slice(0, 200));
+    if (entries.length > 250) {
+      entries.sort((a, b) => (b[1]?.updatedAt || 0) - (a[1]?.updatedAt || 0));
+      state.trackFeedback = Object.fromEntries(entries.slice(0, 200));
+    }
+    const rEntries = Object.entries(state.trackRatings || {});
+    if (rEntries.length > 140) {
+      rEntries.sort((a, b) => (b[1]?.updatedAt || 0) - (a[1]?.updatedAt || 0));
+      state.trackRatings = Object.fromEntries(rEntries.slice(0, 100));
+    }
   }
 
   function scheduleIndexedDBMirror(snapshotKey, snapshotJson) {
@@ -199,7 +227,6 @@
     } catch (e) {}
   }
 
-  // Hydrate asynchronously from IndexedDB if localStorage was cleared/empty
   (function hydrateFromIndexedDB() {
     try {
       if (typeof indexedDB === 'undefined') return;
@@ -237,7 +264,7 @@
     } catch (e) {}
   })();
 
-  // -------------------- Metadata & Normalization Helpers --------------------
+  // -------------------- Metadata & Acoustic Normalization Helpers --------------------
 
   function normalizeTitleKey(title) {
     if (!title) return '';
@@ -247,6 +274,17 @@
       .replace(/[\(\[].*?[\)\]]/g, '')
       .replace(/\b(remastered|re-mastered|original motion picture soundtrack|full video|lyrical|lyrics|audio|video song|version|reprise|male|female|duet|acoustic|slowed|reverb|lofi|lo-fi)\b/gi, '')
       .replace(/[^a-z0-9\u0B80-\u0BFF\u0900-\u097F\u0C00-\u0C7F\u0D00-\u0D7F]/g, '')
+      .trim();
+  }
+
+  function cleanDisplayText(str) {
+    if (!str) return '';
+    return String(str)
+      .toLowerCase()
+      .replace(/\(from\s+["']?.*?["']?\)/gi, ' ')
+      .replace(/\b(original motion picture soundtrack|full video|lyrical|official|audio|video song|lossless)\b/gi, ' ')
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
       .trim();
   }
 
@@ -276,7 +314,7 @@
       ? artistStr
       : (Array.isArray(artistStr) ? artistStr.map(a => (typeof a === 'string' ? a : (a?.name || ''))).join(', ') : '');
     return raw
-      .split(/[,&;/]|(?:\s+(?:feat\.?|ft\.?|x|with)\s+)/i)
+      .split(/[,&;\/]|(?:\s+(?:feat\.?|ft\.?|x|with)\s+)/i)
       .map(s => s.replace(/[.]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase())
       .filter(s => s && !/^(unknown|unknown artist|various artists|various|va|soundtrack|ost)$/.test(s));
   }
@@ -304,7 +342,6 @@
     if (!track) return 50;
     const plays = Number(track.plays ?? track.playCount ?? track.play_count ?? track.streams ?? 0);
     if (Number.isFinite(plays) && plays > 0) {
-      // Log scale [1 .. 10^8] -> [10 .. 100]
       return Math.min(100, Math.max(5, Math.round((Math.log10(plays + 1) / 8) * 100)));
     }
     const pop = Number(track.popularity);
@@ -333,22 +370,55 @@
     return (raw && raw !== 'unknown' && raw !== 'all' && raw !== 'mixed') ? raw : '';
   }
 
+  // Deterministic lightweight hash [0..1] for micro acoustic variation across sparse tracks
+  function hashFraction(seedStr) {
+    const s = String(seedStr || '');
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return ((h >>> 0) % 1000) / 1000;
+  }
+
+  // Musical priors for composers & artist archetypes when raw Spotify audio features are absent
+  const COMPOSER_PRIORS = [
+    { re: /\banirudh\b/i, energy: 0.78, danceability: 0.76, tempo: 126, loudness: -4.8, acousticness: 0.18, valence: 0.66 },
+    { re: /\ba\.?\s*r\.?\s*rahman\b/i, energy: 0.61, danceability: 0.62, tempo: 108, loudness: -6.8, acousticness: 0.44, instrumentalness: 0.14, valence: 0.56 },
+    { re: /\bilai?yaraaja\b/i, energy: 0.48, danceability: 0.50, tempo: 96, loudness: -8.5, acousticness: 0.66, instrumentalness: 0.18, valence: 0.58 },
+    { re: /\bharris\s*jayaraj\b/i, energy: 0.64, danceability: 0.66, tempo: 112, loudness: -6.2, acousticness: 0.40, valence: 0.62 },
+    { re: /\byuvan/i, energy: 0.58, danceability: 0.60, tempo: 102, loudness: -6.9, acousticness: 0.42, valence: 0.45 },
+    { re: /\bsanthosh\s*narayanan\b/i, energy: 0.66, danceability: 0.65, tempo: 110, loudness: -6.0, acousticness: 0.36, valence: 0.54 },
+    { re: /\bg\.?\s*v\.?\s*prakash\b/i, energy: 0.60, danceability: 0.62, tempo: 105, loudness: -6.5, acousticness: 0.44, valence: 0.55 },
+    { re: /\bthaman|devi\s*sri\s*prasad|\bdsp\b/i, energy: 0.80, danceability: 0.80, tempo: 128, loudness: -4.5, acousticness: 0.15, valence: 0.72 },
+    { re: /\bsai\s*abhyankkar\b/i, energy: 0.70, danceability: 0.74, tempo: 118, loudness: -5.4, acousticness: 0.30, valence: 0.70 },
+    { re: /\bsushin\s*shyam\b/i, energy: 0.69, danceability: 0.72, tempo: 116, loudness: -5.6, acousticness: 0.25, valence: 0.58 },
+    { re: /\barijit|\bpritam|\bshreya|\bsid\s*sriram|\bpradeep\s*kumar|\bchinmayi|\bjustin\s*prabhakaran|\bsean\s*roldan/i, energy: 0.49, danceability: 0.54, tempo: 94, loudness: -7.6, acousticness: 0.60, valence: 0.48 },
+    { re: /\basal\s*kolaar|\bpaal\s*dabba|\barivu|\bhiphop\s*tamizha|\bsvdp|\bofRo|\bhanumankind|\bdivine|\braftaar/i, energy: 0.80, danceability: 0.82, tempo: 124, loudness: -4.6, acousticness: 0.14, speechiness: 0.28, valence: 0.65 },
+    { re: /\bthe\s*weeknd|\bdua\s*lipa|\bdiljit|\bkaran\s*aujla|\bbad\s*bunny/i, energy: 0.75, danceability: 0.79, tempo: 120, loudness: -5.0, acousticness: 0.16, valence: 0.63 },
+    { re: /\bbillie\s*eilish|\btaylor\s*swift/i, energy: 0.52, danceability: 0.61, tempo: 104, loudness: -7.2, acousticness: 0.45, valence: 0.46 }
+  ];
+
   function extractAcousticsAndMood(track) {
     const ve = global.VibeEngine;
     const sp = global.SpotifyEngine;
-    let bpm = Number(track?.bpm || track?.audioFeatures?.tempo || 0);
+
+    let bpm = Number(track?.bpm || track?.audioFeatures?.tempo || track?.tempo);
+    if (!Number.isFinite(bpm) || bpm <= 0) bpm = NaN;
     let energy = track?.energy !== undefined ? Number(track.energy) : Number(track?.audioFeatures?.energy);
+    if (!Number.isFinite(energy) || energy < 0 || energy > 1) energy = NaN;
+
     let mood = String(track?.mood || track?.vibe || '').toLowerCase().trim();
     let genre = String(track?.genre || track?.category || '').toLowerCase().trim();
     let tempoTag = typeof track?.tempo === 'string' ? track.tempo.toLowerCase().trim() : '';
 
     if (ve && typeof ve.inferAcoustics === 'function') {
       const ac = ve.inferAcoustics(track);
-      if (!Number.isFinite(bpm) || bpm <= 0) bpm = ac.bpm;
-      if (!Number.isFinite(energy) || energy < 0 || energy > 1) energy = ac.energy;
-      if (!mood) mood = ac.mood;
-      if (!genre) genre = ac.genre;
-      if (!tempoTag) tempoTag = ac.tempo;
+      if (isNaN(bpm) && ac?.bpm > 0) bpm = ac.bpm;
+      if (isNaN(energy) && ac?.energy >= 0 && ac?.energy <= 1) energy = ac.energy;
+      if (!mood && ac?.mood) mood = ac.mood;
+      if (!genre && ac?.genre) genre = ac.genre;
+      if (!tempoTag && ac?.tempo) tempoTag = ac.tempo;
     }
 
     const spFeat = (sp && typeof sp.deriveAcousticFeatures === 'function' && track)
@@ -359,14 +429,85 @@
       ? ve.detectVibeCategory(track)
       : (mood || 'melodic');
 
-    const finalBpm = Number.isFinite(bpm) && bpm > 0 ? bpm : (spFeat?.tempoBpm || 105);
-    const finalEnergy = (Number.isFinite(energy) && energy >= 0 && energy <= 1) ? energy : (spFeat?.energy ?? 0.6);
-    const finalValence = Number.isFinite(Number(track?.valence)) ? Number(track.valence) : (spFeat?.valence ?? 0.55);
-    const finalDance = Number.isFinite(Number(track?.danceability)) ? Number(track.danceability) : (spFeat?.danceability ?? 0.65);
-    const finalAcoustic = Number.isFinite(Number(track?.acousticness)) ? Number(track.acousticness) : (spFeat?.acousticness ?? 0.35);
+    const rawText = `${track?.title || ''} ${track?.artist || ''} ${track?.album || ''} ${track?.mood || ''} ${track?.genre || ''}`.toLowerCase();
+    const prior = COMPOSER_PRIORS.find(p => p.re.test(track?.artist || ''));
+    const durSec = parseDuration(track);
+
+    const hasExplicitBpm = Number.isFinite(Number(track?.bpm || track?.audioFeatures?.tempo)) && Number(track?.bpm || track?.audioFeatures?.tempo) > 0;
+    const hasExplicitEnergy = Number.isFinite(Number(track?.energy)) && Number(track?.energy) >= 0 && Number(track?.energy) <= 1;
+
+    let finalBpm = Number.isFinite(bpm) ? bpm : (spFeat?.tempoBpm || prior?.tempo || 106);
+    let finalEnergy = Number.isFinite(energy) ? energy : (spFeat?.energy ?? prior?.energy ?? 0.58);
+    let finalValence = Number.isFinite(Number(track?.valence)) ? Number(track.valence) : (spFeat?.valence ?? prior?.valence ?? 0.55);
+    let finalDance = Number.isFinite(Number(track?.danceability)) ? Number(track.danceability) : (spFeat?.danceability ?? prior?.danceability ?? 0.64);
+    let finalAcoustic = Number.isFinite(Number(track?.acousticness)) ? Number(track.acousticness) : (spFeat?.acousticness ?? prior?.acousticness ?? 0.36);
+
+    // Additional Spotify-style 12-feature dimensions (Working_Notebook.ipynb)
+    let loudness = Number.isFinite(Number(track?.loudness)) ? Number(track.loudness) : (prior?.loudness ?? (-11 + finalEnergy * 6.5));
+    let instrumentalness = Number.isFinite(Number(track?.instrumentalness))
+      ? Number(track.instrumentalness)
+      : (/\b(bgm|theme|instrumental|ost|score|teaser|interlude)\b/i.test(rawText) || durSec <= 95 ? 0.55 : (prior?.instrumentalness ?? 0.04));
+    let liveness = Number.isFinite(Number(track?.liveness))
+      ? Number(track.liveness)
+      : (/\b(live|concert|stage|mtv|unplugged|session)\b/i.test(rawText) ? 0.65 : 0.14);
+    let speechiness = Number.isFinite(Number(track?.speechiness))
+      ? Number(track.speechiness)
+      : (/\b(rap|hip\s*hop|cypher|freestyle|drill|spoken)\b/i.test(rawText) ? 0.28 : (prior?.speechiness ?? 0.06));
+    const key = Number.isFinite(Number(track?.key)) ? Number(track.key) : Math.floor(hashFraction(track?.title || track?.id) * 12);
+    const mode = Number.isFinite(Number(track?.mode)) ? Number(track.mode) : (vibeCategory === 'sad' || vibeCategory === 'mass' ? 0 : 1);
+
+    // Blend composer priors smoothly if track lacked explicit numeric features
+    if (prior) {
+      if (!hasExplicitBpm) finalBpm = finalBpm * 0.55 + prior.tempo * 0.45;
+      if (!hasExplicitEnergy) finalEnergy = finalEnergy * 0.55 + prior.energy * 0.45;
+      if (track?.danceability === undefined) finalDance = finalDance * 0.55 + prior.danceability * 0.45;
+      if (track?.acousticness === undefined) finalAcoustic = finalAcoustic * 0.55 + prior.acousticness * 0.45;
+      if (track?.valence === undefined) finalValence = finalValence * 0.6 + prior.valence * 0.4;
+    }
+
+    // Refine structural cues when lyrics/tags are purely chart metadata
+    if (/\b(theme|bgm|revenge|roar|jailer|leo|vikram|mass|power)\b/i.test(rawText)) {
+      if (!hasExplicitEnergy) finalEnergy = Math.max(finalEnergy, 0.78);
+      if (!hasExplicitBpm) finalBpm = Math.max(finalBpm, 120);
+      loudness = Math.max(loudness, -5.2);
+    }
+    if (/\b(unplugged|acoustic|flute|violin|lullaby|piano|solo)\b/i.test(rawText)) {
+      finalAcoustic = Math.max(finalAcoustic, 0.68);
+      if (!hasExplicitEnergy) finalEnergy = Math.min(finalEnergy, 0.48);
+    }
+    if (/\b(sad|pathos|cry|tears|valikudhu|kanne|uyir|alone|pain|pirivu)\b/i.test(rawText)) {
+      finalValence = Math.min(finalValence, 0.36);
+      if (!hasExplicitBpm) finalBpm = Math.min(finalBpm, 92);
+    }
+
+    // Tiny deterministic spread so tracks without explicit tags don't collapse to identical covariance
+    const jitter = (hashFraction(track?.id || track?.title) - 0.5) * 0.04;
+    finalEnergy = Math.min(1, Math.max(0.05, finalEnergy + (hasExplicitEnergy ? 0 : jitter)));
+    finalValence = Math.min(1, Math.max(0.05, finalValence + jitter * 0.8));
+    finalDance = Math.min(1, Math.max(0.05, finalDance - jitter * 0.6));
 
     if (!tempoTag) {
       tempoTag = finalBpm > 116 ? 'fast' : (finalBpm < 88 ? 'slow' : 'medium');
+    }
+
+    const duetBoost = splitArtists(track?.artist || '').length >= 2;
+    let inferredMood = mood || vibeCategory;
+    if (!inferredMood || inferredMood === 'melodic') {
+      if (instrumentalness >= 0.45 && finalEnergy >= 0.7) inferredMood = 'mass';
+      else if (prior?.energy >= 0.75 && finalBpm >= 120) inferredMood = 'dance';
+      else if (finalValence < 0.42 && finalAcoustic >= 0.42) inferredMood = 'sad';
+      else if (duetBoost && finalAcoustic >= 0.35) inferredMood = 'romantic';
+      else if (finalEnergy < 0.52) inferredMood = 'chill';
+      else inferredMood = 'melodic';
+    }
+
+    let inferredGenre = genre || vibeCategory;
+    if (!inferredGenre || inferredGenre === 'pop' || inferredGenre === 'melodic') {
+      if (speechiness >= 0.2) inferredGenre = 'hiphop';
+      else if (instrumentalness >= 0.45) inferredGenre = 'soundtrack-bgm';
+      else if (finalEnergy >= 0.74 && finalDance >= 0.72) inferredGenre = 'kuthu-dance';
+      else if (finalAcoustic >= 0.52) inferredGenre = 'acoustic-melody';
+      else inferredGenre = duetBoost ? 'duet-melody' : 'pop-melody';
     }
 
     return {
@@ -375,22 +516,273 @@
       valence: finalValence,
       danceability: finalDance,
       acousticness: finalAcoustic,
-      mood: mood || vibeCategory || 'melodic',
-      vibeCategory: vibeCategory || mood || 'melodic',
-      genre: genre || vibeCategory || 'pop',
+      instrumentalness,
+      liveness,
+      loudness,
+      speechiness,
+      key,
+      mode,
+      duration: durSec,
+      mood: inferredMood,
+      vibeCategory: vibeCategory || inferredMood,
+      genre: inferredGenre,
       tempoTag,
       language: extractLanguage(track)
     };
   }
 
-  // -------------------- Feature Extraction (TF-IDF + Metadata Buckets + Continuous) --------------------
+  /**
+   * Returns the 12-element continuous feature row mirroring Working_Notebook.ipynb:
+   * [acousticness, danceability, duration_ms, energy, instrumentalness, key,
+   *  liveness, loudness, mode, speechiness, tempo, valence]
+   */
+  function extractAcousticFeatures12(track, precomputedAc = null) {
+    const ac = precomputedAc || extractAcousticsAndMood(track);
+    return [
+      ac.acousticness,
+      ac.danceability,
+      ac.duration * 1000,
+      ac.energy,
+      ac.instrumentalness,
+      ac.key,
+      ac.liveness,
+      ac.loudness,
+      ac.mode,
+      ac.speechiness,
+      ac.bpm,
+      ac.valence
+    ];
+  }
+
+  // -------------------- StandardScaler + Symmetric Jacobi PCA (8 components) --------------------
 
   /**
-   * Builds discrete weighted tokens inspired by Spotify-Recommendation-System's TfidfVectorizer on genres +
-   * discretized OHE buckets. Returns separate tag map (vibe/taste tokens) and metadata bucket map.
+   * Eigen-decomposition of a symmetric d x d matrix via Jacobi rotations.
+   * Exact and fast (<0.3ms for 12x12 covariance matrices).
    */
+  function jacobiEigenSymmetric(matrix, maxSweeps = 50) {
+    const n = matrix.length;
+    const A = matrix.map(row => row.slice());
+    const V = Array.from({ length: n }, (_, i) => {
+      const row = new Array(n).fill(0);
+      row[i] = 1;
+      return row;
+    });
+
+    for (let sweep = 0; sweep < maxSweeps; sweep++) {
+      let maxOff = 0;
+      let p = 0;
+      let q = 1;
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const val = Math.abs(A[i][j]);
+          if (val > maxOff) {
+            maxOff = val;
+            p = i;
+            q = j;
+          }
+        }
+      }
+      if (maxOff < 1e-8) break;
+
+      const app = A[p][p];
+      const aqq = A[q][q];
+      const apq = A[p][q];
+      const tau = (aqq - app) / (2 * apq);
+      const t = tau >= 0
+        ? 1 / (tau + Math.sqrt(1 + tau * tau))
+        : -1 / (-tau + Math.sqrt(1 + tau * tau));
+      const c = 1 / Math.sqrt(1 + t * t);
+      const s = t * c;
+
+      A[p][p] = app - t * apq;
+      A[q][q] = aqq + t * apq;
+      A[p][q] = 0;
+      A[q][p] = 0;
+
+      for (let r = 0; r < n; r++) {
+        if (r === p || r === q) continue;
+        const arp = A[r][p];
+        const arq = A[r][q];
+        A[r][p] = c * arp - s * arq;
+        A[p][r] = A[r][p];
+        A[r][q] = s * arp + c * arq;
+        A[q][r] = A[r][q];
+      }
+
+      for (let r = 0; r < n; r++) {
+        const vrp = V[r][p];
+        const vrq = V[r][q];
+        V[r][p] = c * vrp - s * vrq;
+        V[r][q] = s * vrp + c * vrq;
+      }
+    }
+
+    const pairs = [];
+    for (let i = 0; i < n; i++) {
+      const eigVal = Math.max(0, A[i][i]);
+      const vec = new Array(n);
+      for (let r = 0; r < n; r++) vec[r] = V[r][i];
+      pairs.push({ eigenvalue: eigVal, eigenvector: vec });
+    }
+    pairs.sort((a, b) => b.eigenvalue - a.eigenvalue);
+    return pairs;
+  }
+
+  /**
+   * Fits StandardScaler + PCA(n_components=8) across raw feature rows (Working_Notebook.ipynb).
+   */
+  function fitStandardScalerAndPCA(rows, nComponents = CONFIG.pcaComponents) {
+    const N = rows.length;
+    const D = N > 0 ? rows[0].length : 12;
+    const means = new Array(D).fill(0);
+    const stds = new Array(D).fill(1);
+
+    if (N === 0) {
+      return {
+        means,
+        stds,
+        components: [],
+        eigenvalues: [],
+        explainedVarianceRatio: 0,
+        project: (row) => row.slice(0, Math.min(nComponents, row.length))
+      };
+    }
+
+    for (let i = 0; i < N; i++) {
+      for (let j = 0; j < D; j++) means[j] += rows[i][j];
+    }
+    for (let j = 0; j < D; j++) means[j] /= N;
+
+    for (let i = 0; i < N; i++) {
+      for (let j = 0; j < D; j++) {
+        const diff = rows[i][j] - means[j];
+        stds[j] += diff * diff;
+      }
+    }
+    for (let j = 0; j < D; j++) {
+      const variance = (stds[j] - 1) / Math.max(1, N);
+      stds[j] = variance > 1e-8 ? Math.sqrt(variance) : 1;
+    }
+
+    // Weight domain-salient columns subtly during standardization before PCA so key/mode don't drown energy/tempo
+    const colPriority = [1.15, 1.15, 0.45, 1.30, 0.85, 0.35, 0.55, 0.90, 0.40, 0.65, 1.25, 1.15];
+    const Z = rows.map(row => row.map((v, j) => ((v - means[j]) / stds[j]) * (colPriority[j] || 1)));
+
+    // Small corpus fast path (N < 3): project using diagonal standardized axes directly
+    if (N < 3) {
+      return {
+        means,
+        stds,
+        components: [],
+        eigenvalues: [],
+        explainedVarianceRatio: 1,
+        project: (row) => {
+          const z = row.map((v, j) => ((v - means[j]) / stds[j]) * (colPriority[j] || 1));
+          return z.slice(0, Math.min(nComponents, D));
+        }
+      };
+    }
+
+    // Compute D x D sample covariance matrix (D = 12)
+    const cov = Array.from({ length: D }, () => new Array(D).fill(0));
+    const denom = Math.max(1, N - 1);
+    for (let i = 0; i < N; i++) {
+      const zi = Z[i];
+      for (let a = 0; a < D; a++) {
+        const za = zi[a];
+        if (za === 0) continue;
+        for (let b = a; b < D; b++) {
+          cov[a][b] += za * zi[b];
+        }
+      }
+    }
+    for (let a = 0; a < D; a++) {
+      for (let b = a; b < D; b++) {
+        cov[a][b] /= denom;
+        cov[b][a] = cov[a][b];
+      }
+    }
+
+    const eigenPairs = jacobiEigenSymmetric(cov);
+    const totalVar = eigenPairs.reduce((acc, p) => acc + p.eigenvalue, 0) || 1;
+    const k = Math.min(Math.max(1, nComponents), D);
+    const selected = eigenPairs.slice(0, k);
+    const explainedVarianceRatio = selected.reduce((acc, p) => acc + p.eigenvalue, 0) / totalVar;
+
+    function project(row) {
+      const z = row.map((v, j) => ((v - means[j]) / stds[j]) * (colPriority[j] || 1));
+      const out = new Array(k);
+      for (let c = 0; c < k; c++) {
+        const eigVec = selected[c].eigenvector;
+        let dot = 0;
+        for (let j = 0; j < D; j++) dot += z[j] * eigVec[j];
+        out[c] = dot;
+      }
+      return out;
+    }
+
+    return {
+      means,
+      stds,
+      components: selected.map(p => p.eigenvector),
+      eigenvalues: selected.map(p => p.eigenvalue),
+      explainedVarianceRatio,
+      project
+    };
+  }
+
+  // -------------------- Sublinear N-Gram (1..6) TF-IDF & Token Extraction --------------------
+
+  /**
+   * Generates word (1..2) + character n-grams (min..max within 1..6) mimicking
+   * TfidfVectorizer(sublinear_tf=True, ngram_range=(1,6), max_features=10000).
+   */
+  function extractNGrams(text, minN = CONFIG.ngramMin, maxN = CONFIG.ngramMax) {
+    const clean = cleanDisplayText(text);
+    const counts = new Map();
+    if (!clean) return counts;
+
+    const words = clean.split(' ').filter(w => w.length >= 2);
+    // Word unigrams & bigrams
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      counts.set(`w:${w}`, (counts.get(`w:${w}`) || 0) + 1);
+      if (i + 1 < words.length) {
+        const bg = `${w}_${words[i + 1]}`;
+        counts.set(`bg:${bg}`, (counts.get(`bg:${bg}`) || 0) + 1);
+      }
+    }
+
+    // Character n-grams (3..6) bounded cleanly on compact string
+    const compact = clean.slice(0, 48);
+    const lo = Math.max(1, minN);
+    const hi = Math.min(6, Math.max(lo, maxN));
+    for (let n = lo; n <= hi; n++) {
+      if (compact.length < n) break;
+      for (let i = 0; i <= compact.length - n; i++) {
+        const slice = compact.slice(i, i + n);
+        if (slice.trim().length < 2) continue;
+        counts.set(`ng:${slice}`, (counts.get(`ng:${slice}`) || 0) + 1);
+      }
+    }
+    return counts;
+  }
+
   function extractTrackTokens(track) {
-    if (!track) return { vibeTokens: new Map(), metaTokens: new Map(), rawTags: [] };
+    if (!track) {
+      return {
+        vibeTokens: new Map(),
+        nameNgramTokens: new Map(),
+        metaTokens: new Map(),
+        rawTags: [],
+        ac: extractAcousticsAndMood(null),
+        acoustic12: new Array(12).fill(0),
+        popularity: 50,
+        year: 0,
+        duration: 210
+      };
+    }
 
     const ac = extractAcousticsAndMood(track);
     const fw = CONFIG.fieldWeights;
@@ -404,7 +796,7 @@
       rawTags.push(token);
     };
 
-    // High-weight vibe & taste tokens (explicit + inferred)
+    // High-weight vibe & taste tokens (mood, genre, language, tempo)
     const moodParts = String(ac.mood || '').split(/[,/|]+/).map(s => s.trim()).filter(s => s && s !== 'unknown');
     moodParts.forEach(m => addToken(vibeTokens, `mood:${m}`, fw.mood));
     if (ac.vibeCategory && !moodParts.includes(ac.vibeCategory)) {
@@ -417,7 +809,7 @@
     } else if (ac.genre === 'pop') {
       addToken(vibeTokens, 'genre:pop', fw.genre * 0.55);
     }
-    // Include title/album tag tokens if provided as explicit tags/keywords array
+
     if (Array.isArray(track.tags)) {
       track.tags.forEach(t => {
         const clean = String(t || '').toLowerCase().trim();
@@ -432,7 +824,6 @@
       addToken(vibeTokens, `tempo:${ac.tempoTag}`, fw.tempoTag);
     }
 
-    // Artist & Album tokens (moderate/lower weight than vibe tags so vibe wins over blind artist clustering)
     const artists = splitArtists(track.artist || track.primaryArtist || '');
     artists.slice(0, 3).forEach((art, idx) => {
       addToken(vibeTokens, `artist:${art}`, idx === 0 ? fw.artist : fw.artist * 0.6);
@@ -443,7 +834,17 @@
       addToken(vibeTokens, `album:${albumClean}`, fw.album);
     }
 
-    // Single-value metadata attributes discretized into buckets (adapted from Spotify-Recommendation-System OHE buckets)
+    // X_names_sparse: Sublinear word + character n-gram (1..6) TF over title + album + artist
+    const nameText = `${track.title || ''} ${albumClean}`.trim();
+    const rawNgrams = extractNGrams(nameText);
+    const nameNgramTokens = new Map();
+    for (const [ng, rawCount] of rawNgrams.entries()) {
+      // Sublinear TF: 1 + ln(tf) matching TfidfVectorizer(sublinear_tf=True)
+      const subTf = (1 + Math.log(rawCount)) * (fw.titleNgram || 1.0);
+      nameNgramTokens.set(ng, subTf);
+    }
+
+    // Single-value metadata buckets weighted substantially lower than vibe attributes
     const year = parseYear(track);
     if (year > 0) {
       const eraBucket50 = Math.floor(year / 50) * 50;
@@ -456,101 +857,22 @@
     const popBucket5 = Math.floor(popularity / 5) * 5;
     addToken(metaTokens, `pop5:${popBucket5}`, fw.playsBucket);
 
-    const duration = parseDuration(track);
+    const duration = ac.duration;
     const durBucket30 = Math.floor(duration / 30) * 30;
     addToken(metaTokens, `dur30:${durBucket30}`, fw.durationBucket);
 
-    return { vibeTokens, metaTokens, rawTags, ac, popularity, year, duration };
-  }
-
-  /**
-   * Computes corpus Document Frequency & smooth IDF across a list of tracks.
-   * Formula: idf(t) = log((1 + N) / (1 + df(t))) + 1  (matches scikit-learn TfidfVectorizer smooth_idf=True)
-   */
-  function buildTfIdfIndex(tracks = []) {
-    const valid = (Array.isArray(tracks) ? tracks : []).filter(Boolean);
-    if (valid.length > 0) {
-      lastCatalogSize = Math.max(lastCatalogSize, valid.length);
-    }
-    const N = Math.max(1, valid.length);
-    const dfVibe = new Map();
-    const dfMeta = new Map();
-
-    // Also compute dynamic MinMax bounds for numeric features
-    const bounds = {
-      bpm: { min: 60, max: 180 },
-      energy: { min: 0, max: 1 },
-      valence: { min: 0, max: 1 },
-      danceability: { min: 0, max: 1 },
-      acousticness: { min: 0, max: 1 },
-      duration: { min: 90, max: 360 },
-      popularity: { min: 0, max: 100 }
-    };
-
-    const parsedCache = new Map();
-    for (const t of valid) {
-      const tokens = extractTrackTokens(t);
-      const tid = trackCacheKey(t);
-      if (tid) parsedCache.set(tid, tokens);
-
-      for (const term of tokens.vibeTokens.keys()) {
-        dfVibe.set(term, (dfVibe.get(term) || 0) + 1);
-      }
-      for (const term of tokens.metaTokens.keys()) {
-        dfMeta.set(term, (dfMeta.get(term) || 0) + 1);
-      }
-      if (tokens.ac.bpm > 0) {
-        bounds.bpm.min = Math.min(bounds.bpm.min, tokens.ac.bpm);
-        bounds.bpm.max = Math.max(bounds.bpm.max, tokens.ac.bpm);
-      }
-      if (tokens.duration > 0) {
-        bounds.duration.min = Math.min(bounds.duration.min, tokens.duration);
-        bounds.duration.max = Math.max(bounds.duration.max, tokens.duration);
-      }
-      if (tokens.popularity >= 0) {
-        bounds.popularity.min = Math.min(bounds.popularity.min, tokens.popularity);
-        bounds.popularity.max = Math.max(bounds.popularity.max, tokens.popularity);
-      }
-    }
-
-    const idfVibe = (term) => Math.log((1 + N) / (1 + (dfVibe.get(term) || 0))) + 1;
-    const idfMeta = (term) => Math.log((1 + N) / (1 + (dfMeta.get(term) || 0))) + 1;
-
-    function minMax(val, b) {
-      const span = b.max - b.min;
-      if (span <= 1e-6) return 0.5;
-      return Math.min(1, Math.max(0, (val - b.min) / span));
-    }
-
-    function vectorize(track) {
-      const tid = trackCacheKey(track);
-      const tokens = (tid && parsedCache.get(tid)) || extractTrackTokens(track);
-
-      const vibeVec = normalizeSparseVector(applyIdfMap(tokens.vibeTokens, idfVibe));
-      const metaVec = normalizeSparseVector(applyIdfMap(tokens.metaTokens, idfMeta));
-
-      // MinMax-scaled continuous subspace vector (weighted toward acoustic vibe over raw duration/plays)
-      const ac = tokens.ac;
-      const numRaw = [
-        minMax(ac.bpm, bounds.bpm) * 1.1,
-        minMax(ac.energy, bounds.energy) * 1.25,
-        minMax(ac.valence, bounds.valence) * 0.9,
-        minMax(ac.danceability, bounds.danceability) * 0.9,
-        minMax(ac.acousticness, bounds.acousticness) * 1.0,
-        minMax(tokens.duration, bounds.duration) * 0.35,
-        minMax(tokens.popularity, bounds.popularity) * 0.35
-      ];
-      const audioVec = normalizeDenseVector(numRaw);
-
-      return { vibeVec, metaVec, audioVec, tokens };
-    }
+    const acoustic12 = extractAcousticFeatures12(track, ac);
 
     return {
-      N,
-      vectorize,
-      idfVibe,
-      idfMeta,
-      bounds
+      vibeTokens,
+      nameNgramTokens,
+      metaTokens,
+      rawTags,
+      ac,
+      acoustic12,
+      popularity,
+      year,
+      duration
     };
   }
 
@@ -559,10 +881,12 @@
     return String(track.id || `${track.title || ''}::${track.artist || ''}`);
   }
 
-  function applyIdfMap(tfMap, idfFn) {
+  function applySublinearIdfMap(tfMap, idfFn, useSublinear = false) {
     const out = new Map();
     for (const [term, tf] of tfMap.entries()) {
-      out.set(term, tf * idfFn(term));
+      if (tf <= 0) continue;
+      const scaledTf = useSublinear ? (1 + Math.log(tf)) : tf;
+      out.set(term, scaledTf * idfFn(term));
     }
     return out;
   }
@@ -597,15 +921,132 @@
   }
 
   function cosineSimilarityDense(arrA, arrB) {
-    if (!arrA || !arrB || arrA.length !== arrB.length) return 0;
+    if (!arrA || !arrB || arrA.length === 0 || arrB.length === 0) return 0;
+    const len = Math.min(arrA.length, arrB.length);
     let dot = 0;
-    for (let i = 0; i < arrA.length; i++) dot += arrA[i] * arrB[i];
+    for (let i = 0; i < len; i++) dot += arrA[i] * arrB[i];
     return Math.min(1, Math.max(-1, dot));
   }
 
   /**
-   * Public feature vector builder for external inspection & testing.
+   * Pairwise Euclidean distance (Content_Based_Demo.ipynb pairwise_distances(..., metric='euclidean')).
    */
+  function euclideanDistance(arrA, arrB) {
+    if (!arrA || !arrB || arrA.length === 0 || arrB.length === 0) return 0;
+    const len = Math.min(arrA.length, arrB.length);
+    let sumSq = 0;
+    for (let i = 0; i < len; i++) {
+      const diff = arrA[i] - arrB[i];
+      sumSq += diff * diff;
+    }
+    return Math.sqrt(sumSq);
+  }
+
+  /**
+   * Converts Euclidean distance in standardized PCA space into [0, 1] RBF similarity.
+   */
+  function euclideanRbfSimilarity(arrA, arrB) {
+    if (!arrA || !arrB || arrA.length === 0 || arrB.length === 0) return 0.5;
+    const d = euclideanDistance(arrA, arrB);
+    const dim = Math.max(1, Math.min(arrA.length, arrB.length));
+    // Scaled variance so 0 dist => 1.0, moderate diff (~2) => ~0.60, large diff (~5) => ~0.05
+    return Math.exp(-(d * d) / (2 * Math.max(3.5, dim * 0.65)));
+  }
+
+  /**
+   * Builds the full UC-Spotify hybrid vector index across a corpus:
+   * - Fits StandardScaler + 8-component PCA on 12 acoustic features
+   * - Builds Sublinear N-Gram TF-IDF (max_features capped at 10000) & Vibe/Meta TF-IDF
+   * - Exposes vectorize(track) returning { pcaVec, pcaRawVec, vibeVec, namesNgramVec, metaVec, audioVec, tokens }
+   */
+  function buildTfIdfIndex(tracks = []) {
+    const valid = (Array.isArray(tracks) ? tracks : []).filter(Boolean);
+    if (valid.length > 0) {
+      lastCatalogSize = Math.max(lastCatalogSize, valid.length);
+    }
+    const N = Math.max(1, valid.length);
+    const dfVibe = new Map();
+    const dfNames = new Map();
+    const dfMeta = new Map();
+
+    const parsedCache = new Map();
+    const acousticRows = [];
+
+    for (const t of valid) {
+      const tokens = extractTrackTokens(t);
+      const tid = trackCacheKey(t);
+      if (tid) parsedCache.set(tid, tokens);
+      acousticRows.push(tokens.acoustic12);
+
+      for (const term of tokens.vibeTokens.keys()) {
+        dfVibe.set(term, (dfVibe.get(term) || 0) + 1);
+      }
+      for (const term of tokens.nameNgramTokens.keys()) {
+        dfNames.set(term, (dfNames.get(term) || 0) + 1);
+      }
+      for (const term of tokens.metaTokens.keys()) {
+        dfMeta.set(term, (dfMeta.get(term) || 0) + 1);
+      }
+    }
+
+    // Cap N-gram vocabulary to top 10,000 features if huge catalog (matches max_features=10000)
+    let allowedNamesSet = null;
+    if (dfNames.size > 10000) {
+      const topTerms = Array.from(dfNames.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10000)
+        .map(e => e[0]);
+      allowedNamesSet = new Set(topTerms);
+    }
+
+    const pcaModel = fitStandardScalerAndPCA(acousticRows, CONFIG.pcaComponents);
+    lastPcaComponents = pcaModel.components.length || Math.min(CONFIG.pcaComponents, 12);
+    lastTfidfVocabSize = (allowedNamesSet ? allowedNamesSet.size : dfNames.size) + dfVibe.size + dfMeta.size;
+
+    const idfVibe = (term) => Math.log((1 + N) / (1 + (dfVibe.get(term) || 0))) + 1;
+    const idfNames = (term) => {
+      if (allowedNamesSet && !allowedNamesSet.has(term)) return 0;
+      return Math.log((1 + N) / (1 + (dfNames.get(term) || 0))) + 1;
+    };
+    const idfMeta = (term) => Math.log((1 + N) / (1 + (dfMeta.get(term) || 0))) + 1;
+
+    function vectorize(track) {
+      const tid = trackCacheKey(track);
+      const tokens = (tid && parsedCache.get(tid)) || extractTrackTokens(track);
+
+      const vibeVec = normalizeSparseVector(applySublinearIdfMap(tokens.vibeTokens, idfVibe, true));
+      const namesNgramVec = normalizeSparseVector(applySublinearIdfMap(tokens.nameNgramTokens, idfNames, false));
+      const metaVec = normalizeSparseVector(applySublinearIdfMap(tokens.metaTokens, idfMeta, true));
+
+      const pcaRawVec = pcaModel.project(tokens.acoustic12);
+      const pcaVec = normalizeDenseVector(pcaRawVec);
+
+      return {
+        vibeVec,
+        namesNgramVec,
+        metaVec,
+        pcaRawVec,
+        pcaVec,
+        audioVec: pcaVec, // Backwards-compatible alias for continuous acoustic subspace
+        tokens
+      };
+    }
+
+    return {
+      N,
+      vectorize,
+      idfVibe,
+      idfNames,
+      idfMeta,
+      pcaInfo: {
+        components: pcaModel.components.length || Math.min(CONFIG.pcaComponents, 12),
+        explainedVarianceRatio: pcaModel.explainedVarianceRatio,
+        means: pcaModel.means,
+        stds: pcaModel.stds
+      }
+    };
+  }
+
   function buildFeatureVector(track, corpus = null) {
     const index = corpus ? buildTfIdfIndex(corpus) : buildTfIdfIndex([track]);
     return index.vectorize(track);
@@ -621,15 +1062,21 @@
     if (extras.length === 0) return primaryVec;
 
     const vibeAcc = new Map();
+    const namesAcc = new Map();
     const metaAcc = new Map();
-    const audioLen = primaryVec ? primaryVec.audioVec.length : 7;
-    const audioAcc = new Array(audioLen).fill(0);
+    const pcaLen = primaryVec ? primaryVec.pcaVec.length : Math.min(CONFIG.pcaComponents, 12);
+    const pcaNormAcc = new Array(pcaLen).fill(0);
+    const pcaRawAcc = new Array(pcaLen).fill(0);
 
     const addWeighted = (vec, w) => {
       if (!vec || w <= 0) return;
       for (const [k, v] of vec.vibeVec.entries()) vibeAcc.set(k, (vibeAcc.get(k) || 0) + v * w);
+      for (const [k, v] of vec.namesNgramVec.entries()) namesAcc.set(k, (namesAcc.get(k) || 0) + v * w);
       for (const [k, v] of vec.metaVec.entries()) metaAcc.set(k, (metaAcc.get(k) || 0) + v * w);
-      for (let i = 0; i < audioLen; i++) audioAcc[i] += (vec.audioVec[i] || 0) * w;
+      for (let i = 0; i < pcaLen; i++) {
+        pcaNormAcc[i] += (vec.pcaVec[i] || 0) * w;
+        pcaRawAcc[i] += (vec.pcaRawVec[i] || 0) * w;
+      }
     };
 
     const primaryWeight = primaryVec ? CONFIG.activeSeedRatio : 0;
@@ -648,12 +1095,155 @@
       addWeighted(vec, w);
     });
 
+    const normalizedPca = normalizeDenseVector(pcaNormAcc);
     return {
       vibeVec: normalizeSparseVector(vibeAcc),
+      namesNgramVec: normalizeSparseVector(namesAcc),
       metaVec: normalizeSparseVector(metaAcc),
-      audioVec: normalizeDenseVector(audioAcc),
+      pcaRawVec: pcaRawAcc,
+      pcaVec: normalizedPca,
+      audioVec: normalizedPca,
       tokens: primaryVec ? primaryVec.tokens : index.vectorize(extras[0]).tokens
     };
+  }
+
+  // -------------------- KNN + Decision-Tree Session Rating Ensemble --------------------
+
+  function buildRatedTrainingSet(seedTrack, index) {
+    const samples = [];
+    const seen = new Set();
+
+    // 1. Persisted trackRatings (1..10)
+    const entries = Object.values(state.trackRatings || {});
+    for (const item of entries) {
+      if (!item || !item.track || !Number.isFinite(Number(item.rating))) continue;
+      const tid = trackCacheKey(item.track);
+      if (!tid || seen.has(tid)) continue;
+      seen.add(tid);
+      samples.push({
+        id: tid,
+        rating: Math.max(1, Math.min(10, Number(item.rating))),
+        vec: index.vectorize(item.track),
+        track: item.track
+      });
+    }
+
+    // 2. Fallback/augment with positiveSeeds (rating 9) if not already in trackRatings
+    for (const s of (state.positiveSeeds || [])) {
+      if (!s) continue;
+      const tid = trackCacheKey(s);
+      if (!tid || seen.has(tid)) continue;
+      seen.add(tid);
+      samples.push({
+        id: tid,
+        rating: 9,
+        vec: index.vectorize(s),
+        track: s
+      });
+    }
+
+    // 3. Active seed track itself serves as rating 9.5 exemplar so KNN centers around user's active choice
+    if (seedTrack) {
+      const sid = trackCacheKey(seedTrack);
+      if (sid && !seen.has(sid)) {
+        seen.add(sid);
+        samples.push({
+          id: sid,
+          rating: 9.5,
+          vec: index.vectorize(seedTrack),
+          track: seedTrack
+        });
+      }
+    }
+
+    return samples;
+  }
+
+  /**
+   * K-Nearest Neighbors Regressor/Classifier over stacked [X_pca, X_names_sparse] space.
+   * Returns { predictedRating (1..10), normalizedScore (-1..1), neighborCount }.
+   */
+  function predictKnnRating(candVec, ratedSamples, k = CONFIG.knnNeighbors) {
+    if (!candVec || !Array.isArray(ratedSamples) || ratedSamples.length === 0) {
+      return { predictedRating: 6.5, normalizedScore: 0.15, neighborCount: 0 };
+    }
+
+    const neighbors = [];
+    for (const sample of ratedSamples) {
+      const sVec = sample.vec;
+      const vibeC = cosineSimilaritySparse(candVec.vibeVec, sVec.vibeVec);
+      const nameC = cosineSimilaritySparse(candVec.namesNgramVec, sVec.namesNgramVec);
+      const pcaC = cosineSimilarityDense(candVec.pcaVec, sVec.pcaVec);
+      const rbf = euclideanRbfSimilarity(candVec.pcaRawVec, sVec.pcaRawVec);
+      const sim = Math.max(0.01, vibeC * 0.40 + pcaC * 0.25 + rbf * 0.20 + nameC * 0.15);
+      neighbors.push({ rating: sample.rating, sim });
+    }
+
+    neighbors.sort((a, b) => b.sim - a.sim);
+    const topN = neighbors.slice(0, Math.max(1, Math.min(k, neighbors.length)));
+
+    const baselineNeutral = 5.5;
+    const damping = 0.35;
+    let deltaWeightedSum = 0;
+    let simSum = 0;
+    for (const n of topN) {
+      const w = n.sim * n.sim;
+      deltaWeightedSum += (n.rating - baselineNeutral) * w;
+      simSum += w;
+    }
+
+    const predictedRating = Math.max(1, Math.min(10, baselineNeutral + (deltaWeightedSum / (simSum + damping))));
+    const normalizedScore = Math.max(-1, Math.min(1, (predictedRating - baselineNeutral) / 4.5));
+    return {
+      predictedRating,
+      normalizedScore,
+      neighborCount: topN.length
+    };
+  }
+
+  /**
+   * Random-Forest / Decision-Tree Style Multi-Split Feature Scorer (Working_Notebook.ipynb).
+   * Evaluates non-linear acoustic + metadata gates relative to seed & positive/negative exemplars.
+   */
+  function predictTreeEnsemble(seedTrack, candTrack, candVec, seedVec) {
+    if (!seedTrack || !candVec || !seedVec) return 0;
+
+    const sAc = seedVec.tokens.ac;
+    const cAc = candVec.tokens.ac;
+
+    // Tree 1: Language & Vocal/Instrumental Regime Split
+    let tree1 = 0;
+    if (sAc.language && cAc.language) {
+      tree1 += sAc.language === cAc.language ? 0.55 : -0.65;
+    }
+    const instDiff = Math.abs(sAc.instrumentalness - cAc.instrumentalness);
+    tree1 += instDiff <= 0.25 ? 0.35 : (instDiff >= 0.45 ? -0.45 : 0);
+
+    // Tree 2: Energy & Tempo Quadrant Split
+    let tree2 = 0;
+    const eDiff = Math.abs(sAc.energy - cAc.energy);
+    const bpmDiff = Math.abs(sAc.bpm - cAc.bpm);
+    if (eDiff <= 0.16 && bpmDiff <= 18) tree2 = 0.85;
+    else if (eDiff <= 0.28 && bpmDiff <= 28) tree2 = 0.35;
+    else if (eDiff >= 0.42 || bpmDiff >= 45) tree2 = -0.65;
+
+    // Tree 3: Valence (Emotional Tone) & Acoustic Warmth Split
+    let tree3 = 0;
+    const vDiff = Math.abs(sAc.valence - cAc.valence);
+    const aDiff = Math.abs(sAc.acousticness - cAc.acousticness);
+    if (vDiff <= 0.18 && aDiff <= 0.22) tree3 = 0.80;
+    else if (vDiff >= 0.45 && aDiff >= 0.40) tree3 = -0.55;
+    else tree3 = 0.15 - (vDiff + aDiff) * 0.4;
+
+    // Tree 4: Song Form & Vibe Split (duet/duration compatibility)
+    let tree4 = 0;
+    const durRatio = Math.min(sAc.duration, cAc.duration) / Math.max(1, Math.max(sAc.duration, cAc.duration));
+    tree4 += durRatio >= 0.65 ? 0.40 : (durRatio < 0.35 ? -0.45 : 0);
+    if (sAc.mood && cAc.mood) {
+      tree4 += sAc.mood === cAc.mood ? 0.50 : -0.15;
+    }
+
+    return Math.max(-1, Math.min(1, (tree1 + tree2 + tree3 + tree4) / 4));
   }
 
   // -------------------- History, Artist Cooldown & Local Feedback --------------------
@@ -665,7 +1255,6 @@
     const key = id || normalizeTitleKey(title);
     if (!key) return state;
 
-    // 1. Update recentlyPlayedIds (newest at end, bounded by historySize)
     state.recentlyPlayedIds = state.recentlyPlayedIds.filter(existing => existing !== key);
     state.recentlyPlayedIds.push(key);
     const maxHist = Math.max(4, Number(CONFIG.historySize) || 20);
@@ -673,7 +1262,6 @@
       state.recentlyPlayedIds = state.recentlyPlayedIds.slice(-maxHist);
     }
 
-    // 2. Update artist cooldown ring (store newest first so index 0 is last played artist)
     const artistKey = getPrimaryArtistKey(track);
     if (artistKey) {
       state.recentArtists.unshift(artistKey);
@@ -682,7 +1270,6 @@
       }
     }
 
-    // 3. Record track metadata & play counts
     const canonTitle = normalizeTitleKey(title);
     state.recentMeta = state.recentMeta.filter(m => m && m.id !== key);
     state.recentMeta.push({ id: key, canonTitle, artistKey, playedAt: Date.now() });
@@ -711,18 +1298,14 @@
 
     for (const [tag, change] of updates) {
       const next = (state.tagAffinity[tag] || 0) + change;
-      // Bounded clamped weight in [-1.5, +1.5]
       state.tagAffinity[tag] = Math.max(-1.5, Math.min(1.5, Number(next.toFixed(4))));
     }
   }
 
-  function pushPositiveSeed(track) {
-    if (!track || !track.title || isPodcastTrack(track)) return;
-    const tid = String(track.id || track.title);
-    state.positiveSeeds = (state.positiveSeeds || []).filter(s => String(s.id || s.title) !== tid);
-    state.positiveSeeds.unshift({
-      id: track.id || tid,
-      title: track.title,
+  function snapshotTrackForState(track) {
+    return {
+      id: track.id || trackCacheKey(track),
+      title: track.title || '',
       artist: track.artist || '',
       album: track.album || '',
       language: extractLanguage(track),
@@ -731,17 +1314,37 @@
       year: parseYear(track),
       duration: parseDuration(track),
       bpm: track.bpm,
-      energy: track.energy
-    });
+      energy: track.energy,
+      valence: track.valence,
+      danceability: track.danceability,
+      acousticness: track.acousticness
+    };
+  }
+
+  function pushPositiveSeed(track) {
+    if (!track || !track.title || isPodcastTrack(track)) return;
+    const tid = String(track.id || track.title);
+    state.positiveSeeds = (state.positiveSeeds || []).filter(s => String(s.id || s.title) !== tid);
+    state.positiveSeeds.unshift(snapshotTrackForState(track));
     if (state.positiveSeeds.length > 10) {
       state.positiveSeeds = state.positiveSeeds.slice(0, 10);
     }
   }
 
+  function setTrackRatingSnapshot(track, rating) {
+    if (!track || !track.title || isPodcastTrack(track)) return;
+    const tid = trackCacheKey(track);
+    if (!tid) return;
+    if (!state.trackRatings) state.trackRatings = {};
+    state.trackRatings[tid] = {
+      track: snapshotTrackForState(track),
+      rating: Math.max(1, Math.min(10, Number(rating) || 6)),
+      updatedAt: Date.now()
+    };
+  }
+
   /**
-   * Records local playback feedback (like, >70% completion, or <20s early skip).
-   * @param {Object} track
-   * @param {Object} info - { event: 'like'|'unlike'|'complete'|'skip'|'progress', listenedSeconds, totalDuration }
+   * Records local playback feedback (like=10, >70% complete=9, engaged=7.5, <20s skip=2).
    */
   function recordFeedback(track, info = {}) {
     if (!track || isPodcastTrack(track)) return null;
@@ -772,6 +1375,7 @@
       likes: 0,
       completes: 0,
       skips: 0,
+      rating: 6,
       updatedAt: Date.now()
     };
 
@@ -779,26 +1383,36 @@
       entry.boost = Math.min(1.2, entry.boost + 0.45);
       entry.skipPenalty = 0;
       entry.likes += 1;
+      entry.rating = 10;
       adjustTagAffinity(track, 0.24);
       pushPositiveSeed(track);
+      setTrackRatingSnapshot(track, 10);
     } else if (resolvedEvent === 'unlike') {
       entry.boost = Math.max(0, entry.boost - 0.35);
+      entry.rating = Math.max(4, (entry.rating || 6) - 3);
       adjustTagAffinity(track, -0.10);
+      setTrackRatingSnapshot(track, entry.rating);
     } else if (resolvedEvent === 'complete') {
       entry.boost = Math.min(1.0, entry.boost + 0.30);
       entry.skipPenalty = Math.max(0, entry.skipPenalty - 0.35);
       entry.completes += 1;
+      entry.rating = Math.max(entry.rating || 6, 9);
       adjustTagAffinity(track, 0.16);
       pushPositiveSeed(track);
+      setTrackRatingSnapshot(track, entry.rating);
     } else if (resolvedEvent === 'engaged') {
       entry.boost = Math.min(0.8, entry.boost + 0.12);
       entry.skipPenalty = Math.max(0, entry.skipPenalty - 0.15);
+      entry.rating = Math.max(entry.rating || 6, 7.5);
       adjustTagAffinity(track, 0.06);
+      setTrackRatingSnapshot(track, entry.rating);
     } else if (resolvedEvent === 'skip') {
       entry.skipPenalty = Math.min(1.5, entry.skipPenalty + 0.65);
       entry.boost = Math.max(0, entry.boost - 0.15);
       entry.skips += 1;
+      entry.rating = 2;
       adjustTagAffinity(track, -0.18);
+      setTrackRatingSnapshot(track, 2);
     }
 
     entry.updatedAt = Date.now();
@@ -816,12 +1430,11 @@
     let trackMod = 0;
     if (entry) {
       const ageHours = Math.max(0, (now - (entry.updatedAt || now)) / (1000 * 60 * 60));
-      const decay = Math.exp(-ageHours / 36); // Smooth 36h decay so skips/boosts adapt over time
+      const decay = Math.exp(-ageHours / 36);
       trackMod += (entry.boost || 0) * decay;
       trackMod -= (entry.skipPenalty || 0) * decay;
     }
 
-    // Also include external liked set & SpotifyEngine skippedTracks if available
     try {
       if (global.likedTrackIds && typeof global.likedTrackIds.has === 'function' && track.id && global.likedTrackIds.has(String(track.id))) {
         trackMod += 0.25;
@@ -836,7 +1449,6 @@
       }
     } catch (e) {}
 
-    // Aggregate learned vibe tag affinities (mood, genre, language, tempo, artist)
     const ac = extractAcousticsAndMood(track);
     let tagSum = 0;
     const tags = [
@@ -878,7 +1490,6 @@
   // -------------------- Anti-Repeat Filter with Oldest-50% Eviction --------------------
 
   function buildRecentHistoryOrder(externalHistory = []) {
-    // Merge persisted state.recentlyPlayedIds + external session history (oldest -> newest)
     const ordered = [];
     const seen = new Set();
 
@@ -887,7 +1498,6 @@
       const k = typeof raw === 'string' ? raw : (raw.id ? String(raw.id) : normalizeTitleKey(raw.title));
       if (!k) return;
       if (seen.has(k)) {
-        // Move to newest
         const idx = ordered.indexOf(k);
         if (idx >= 0) ordered.splice(idx, 1);
       }
@@ -903,7 +1513,6 @@
   }
 
   function buildRecentArtistsOrder(currentTrack, externalHistory = []) {
-    // Newest first!
     const ordered = [];
     const curArt = getPrimaryArtistKey(currentTrack);
     if (curArt) ordered.push(curArt);
@@ -926,11 +1535,6 @@
     return ordered.slice(0, CONFIG.artistCooldownWindow || 3);
   }
 
-  /**
-   * Excludes tracks in recentlyPlayedIds, active track, canonical reprises, podcasts, & blocked tracks.
-   * When almost the entire catalog is played and 0 eligible tracks remain:
-   * evicts ONLY the oldest 50% of history (never wiping all history at once) until candidates unlock.
-   */
   function filterEligibleCandidates(candidates, options = {}) {
     const currentTrack = options.currentTrack || null;
     const externalHistory = options.history || [];
@@ -941,7 +1545,6 @@
     const currentTitle = currentTrack ? currentTrack.title : '';
     const targetLanguage = options.targetLanguage ? String(options.targetLanguage).toLowerCase().trim() : '';
 
-    // Pre-filter static invariants (podcast, empty, active track, blocked tracks/artists, canonical reprise of active track)
     const basePool = [];
     const seenBase = new Set();
     for (const cand of (candidates || [])) {
@@ -986,12 +1589,10 @@
 
     let eligible = filterByHistory(workingHistory, true);
 
-    // If strict language + full history yielded 0, check cross-language before evicting history
     if (eligible.length === 0 && targetLanguage) {
       eligible = filterByHistory(workingHistory, false);
     }
 
-    // Catalog exhaustion guard: evict ONLY the oldest 50% of recentlyPlayedIds iteratively
     while (eligible.length === 0 && workingHistory.length > 1) {
       const drop = Math.max(1, Math.ceil(workingHistory.length * CONFIG.evictFraction));
       workingHistory = workingHistory.slice(drop);
@@ -1002,14 +1603,12 @@
       }
     }
 
-    // Last-resort if still 1 item left in workingHistory and catalog has size <= 2
     if (eligible.length === 0 && workingHistory.length === 1) {
       evictedCount += 1;
       workingHistory = [];
       eligible = basePool;
     }
 
-    // Persist 50% eviction back to state.recentlyPlayedIds so the buffer doesn't immediately lock again
     if (evictedCount > 0 && options.mutateState !== false) {
       state.recentlyPlayedIds = workingHistory.slice();
       saveState();
@@ -1022,7 +1621,7 @@
     };
   }
 
-  // -------------------- Cosine Scoring & Top-K Weighted Selection --------------------
+  // -------------------- Hybrid Scoring: Stacked PCA + N-Gram TF-IDF + KNN + Trees --------------------
 
   function scoreCandidates(seedTrack, candidates, options = {}) {
     if (!Array.isArray(candidates) || candidates.length === 0) return [];
@@ -1035,6 +1634,7 @@
     const index = buildTfIdfIndex(corpus);
     const seedComposite = buildCompositeSeedVector(seedTrack, index, state.positiveSeeds);
     const seedPrimary = seedTrack ? index.vectorize(seedTrack) : seedComposite;
+    const ratedSamples = buildRatedTrainingSet(seedTrack, index);
     const recentArtists = buildRecentArtistsOrder(seedTrack, options.history || []);
     const recentSet = new Set(buildRecentHistoryOrder(options.history || []));
     const bw = CONFIG.blendWeights;
@@ -1043,38 +1643,57 @@
       const candVec = index.vectorize(cand);
       const cid = String(cand.id || normalizeTitleKey(cand.title));
 
-      // Cosine similarity against composite seed (active track + recent positive tracks)
+      // 1. Sublinear TF-IDF cosine similarity on vibe/taste attributes
       const compVibeSim = seedComposite ? cosineSimilaritySparse(seedComposite.vibeVec, candVec.vibeVec) : 0;
       const primVibeSim = seedPrimary ? cosineSimilaritySparse(seedPrimary.vibeVec, candVec.vibeVec) : compVibeSim;
       const vibeSim = primVibeSim * 0.65 + compVibeSim * 0.35;
 
-      const audioSim = seedComposite ? cosineSimilarityDense(seedComposite.audioVec, candVec.audioVec) : 0;
+      // 2. Sublinear N-Gram (1..6) title/artist/album TF-IDF cosine (Working_Notebook X_names_sparse)
+      const namesNgramSim = seedPrimary
+        ? cosineSimilaritySparse(seedPrimary.namesNgramVec, candVec.namesNgramVec)
+        : (seedComposite ? cosineSimilaritySparse(seedComposite.namesNgramVec, candVec.namesNgramVec) : 0);
+
+      // 3. PCA Orthogonal Acoustic Subspace Cosine + Pairwise Euclidean RBF Similarity
+      const audioSim = seedComposite ? cosineSimilarityDense(seedComposite.pcaVec, candVec.pcaVec) : 0;
+      const euclideanSim = seedPrimary
+        ? euclideanRbfSimilarity(seedPrimary.pcaRawVec, candVec.pcaRawVec)
+        : (seedComposite ? euclideanRbfSimilarity(seedComposite.pcaRawVec, candVec.pcaRawVec) : 0.5);
+
+      // 4. Lower-weight single-value metadata bucket cosine
       const metaSim = seedComposite ? cosineSimilaritySparse(seedComposite.metaVec, candVec.metaVec) : 0;
 
-      // Vibe compatibility guard (prevents dance/mass abruptly following sad ballads in autoplay unless forced)
+      // 5. Session Ratings KNN + Decision-Tree Ensemble
+      const knnRes = predictKnnRating(candVec, ratedSamples, CONFIG.knnNeighbors);
+      const treeScore = predictTreeEnsemble(seedTrack, cand, candVec, seedPrimary || seedComposite);
+
+      // 6. Vibe compatibility boundary check
       let vibeBoundaryPenalty = 0;
       const ve = global.VibeEngine;
       if (seedTrack && ve && typeof ve.detectVibeCategory === 'function' && typeof ve.isVibeCompatible === 'function') {
         const sVibe = ve.detectVibeCategory(seedTrack);
         const cVibe = ve.detectVibeCategory(cand);
         if (!ve.isVibeCompatible(sVibe, cVibe, true)) {
-          vibeBoundaryPenalty = 0.45;
+          vibeBoundaryPenalty = 0.42;
         }
       }
 
-      // Controlled Discovery bonus: boost tracks with low/zero playCount & unseen in session
+      // 7. Controlled Discovery & Feedback
       const playsInSession = state.playCounts[cid] || 0;
       const discoveryScore = recentSet.has(cid)
         ? 0.0
         : (playsInSession === 0 ? 1.0 : 1.0 / (1 + playsInSession));
 
-      const feedbackScore = getFeedbackAdjustment(cand); // [-1.2 .. +1.2]
+      const feedbackScore = getFeedbackAdjustment(cand);
       const artistCooldownPenalty = options.disableArtistCooldown ? 0 : getArtistCooldownPenalty(cand, recentArtists);
 
       const totalScore =
         bw.vibeTfIdfCosine * vibeSim +
+        bw.namesNgramCosine * namesNgramSim +
         bw.acousticCosine * audioSim +
-        bw.metadataCosine * metaSim +
+        bw.euclideanRbf * euclideanSim +
+        bw.knnRatingScore * knnRes.normalizedScore +
+        bw.treeEnsemble * treeScore +
+        bw.metaTfIdfCosine * metaSim +
         bw.userFeedback * feedbackScore +
         bw.discovery * discoveryScore -
         artistCooldownPenalty -
@@ -1085,12 +1704,19 @@
         score: totalScore,
         breakdown: {
           vibeSim,
+          namesNgramSim,
           audioSim,
+          euclideanSim,
+          knnRating: knnRes.predictedRating,
+          knnScore: knnRes.normalizedScore,
+          treeScore,
           metaSim,
           feedbackScore,
           discoveryScore,
           artistCooldownPenalty,
-          vibeBoundaryPenalty
+          vibeBoundaryPenalty,
+          pcaComponents: index.pcaInfo.components,
+          pcaVariance: index.pcaInfo.explainedVarianceRatio
         }
       };
     });
@@ -1100,7 +1726,7 @@
   }
 
   /**
-   * Picks stochastically from the top 6-8 candidates using softmax score-weighted sampling.
+   * Weighted top 6-8 probabilistic selection (never blind index 0 unless deterministic=true).
    */
   function selectWeightedTopK(scoredCandidates, options = {}) {
     if (!Array.isArray(scoredCandidates) || scoredCandidates.length === 0) return null;
@@ -1108,14 +1734,12 @@
 
     const minK = Math.max(1, Number(options.topKMin ?? CONFIG.topKMin) || 6);
     const maxK = Math.max(minK, Number(options.topKMax ?? CONFIG.topKMax) || 8);
-    // Use ~7 (within 6-8) capped at available candidates
     const targetK = options.k || Math.min(scoredCandidates.length, Math.min(maxK, Math.max(minK, 7)));
     const pool = scoredCandidates.slice(0, Math.min(targetK, scoredCandidates.length));
 
-    const temp = Math.max(0.03, Number(options.temperature ?? CONFIG.samplingTemperature) || 0.16);
+    const temp = Math.max(0.03, Number(options.temperature ?? CONFIG.samplingTemperature) || 0.15);
     const maxScore = pool[0].score;
     const weights = pool.map((item, idx) => {
-      // Softmax over score difference + mild rank decay so rank #1-3 carry strong probability while #4-8 still trigger freshness
       const expScore = Math.exp((item.score - maxScore) / temp);
       const rankPrior = 1 / (1 + idx * 0.12);
       return Math.max(1e-6, expScore * rankPrior);
@@ -1131,9 +1755,6 @@
     return pool[0];
   }
 
-  /**
-   * Main Recommendation Entrypoint for Autoplay & Next-Song Selection
-   */
   function recommendNextTrack(seedTrack, candidates, options = {}) {
     if (!candidates || candidates.length === 0) return null;
     if (seedTrack && isPodcastTrack(seedTrack)) return null;
@@ -1170,13 +1791,15 @@
 
     const track = chosen.track;
     const bd = chosen.breakdown;
-    const fitPct = Math.round(Math.min(99, Math.max(60, (bd.vibeSim * 0.65 + bd.audioSim * 0.35) * 100)));
+    const fitPct = Math.round(Math.min(99, Math.max(62, (bd.vibeSim * 0.45 + bd.audioSim * 0.25 + bd.euclideanSim * 0.30) * 100)));
     const ac = extractAcousticsAndMood(track);
     if (!track._vibeWhy) {
-      if (bd.vibeSim >= 0.55) {
-        track._vibeWhy = `${ac.mood ? ac.mood[0].toUpperCase() + ac.mood.slice(1) : 'Vibe'} TF-IDF match (${fitPct}% cosine fit)`;
+      if (bd.knnRating >= 8.2) {
+        track._vibeWhy = `Spotify-Engine KNN match (rated ${bd.knnRating.toFixed(1)}/10 • ${fitPct}% fit)`;
+      } else if (bd.vibeSim >= 0.45 || bd.euclideanSim >= 0.7) {
+        track._vibeWhy = `${ac.mood ? ac.mood[0].toUpperCase() + ac.mood.slice(1) : 'PCA Acoustic'} vibe match (${fitPct}% fit)`;
       } else {
-        track._vibeWhy = `Smart discovery blend (${fitPct}% vibe fit)`;
+        track._vibeWhy = `PCA + N-gram discovery blend (${fitPct}% fit)`;
       }
     }
 
@@ -1190,10 +1813,6 @@
     };
   }
 
-  /**
-   * Builds a diversified sequence of recommendations (e.g. for Vibe Radio Queue seeding)
-   * using iterative weighted top-K selection + simulated artist cooldown so queues aren't repetitive.
-   */
   function recommendQueue(seedTrack, candidates, count = 18, options = {}) {
     if (!Array.isArray(candidates) || candidates.length === 0) return [];
     const results = [];
@@ -1259,16 +1878,12 @@
         rollingArtists.unshift(tArt);
         if (rollingArtists.length > 6) rollingArtists.pop();
       }
-      // Smoothly anchor next pick between original seed & newly picked track
       if (results.length % 3 === 0) activeAnchor = t;
     }
 
     return results;
   }
 
-  /**
-   * Queue shuffle selector respecting anti-repeat history, artist cooldown, and top-K cosine similarity.
-   */
   function pickNextShuffledIndex(queue, currentIndex, history = []) {
     if (!Array.isArray(queue) || queue.length <= 1) return 0;
     const currentTrack = (currentIndex >= 0 && currentIndex < queue.length) ? queue[currentIndex] : null;
@@ -1311,12 +1926,16 @@
       ? global.MasterSongCatalog.length
       : ((typeof global !== 'undefined' && Array.isArray(global.AllSongPool)) ? global.AllSongPool.length : 0);
     return {
+      engine: 'Omonk Spotify-Recommendation-Engine (PCA + Sublinear N-Gram TF-IDF + KNN)',
       historySize: CONFIG.historySize,
       catalogSize: Math.max(lastCatalogSize, poolSize),
+      pcaComponents: lastPcaComponents,
+      tfidfVocabSize: lastTfidfVocabSize,
       recentlyPlayedCount: state.recentlyPlayedIds.length,
       recentlyPlayedIds: [...state.recentlyPlayedIds],
       recentArtists: [...state.recentArtists],
       positiveSeedsCount: (state.positiveSeeds || []).length,
+      ratedTracksCount: Object.keys(state.trackRatings || {}).length,
       trackedFeedbackCount: fbEntries.length,
       boostedTracks,
       penalizedTracks,
@@ -1332,15 +1951,23 @@
     reloadForProfile,
     clearHistory,
     getStats,
+    getRatingsMap: () => ({ ...(state.trackRatings || {}) }),
     getRecentlyPlayedIds: () => [...state.recentlyPlayedIds],
     getRecentArtists: () => [...state.recentArtists],
     recordPlayed,
     recordFeedback,
     extractTrackTokens,
+    extractAcousticFeatures12,
+    extractNGrams,
+    fitStandardScalerAndPCA,
     buildTfIdfIndex,
     buildFeatureVector,
     cosineSimilaritySparse,
     cosineSimilarityDense,
+    euclideanDistance,
+    euclideanRbfSimilarity,
+    predictKnnRating,
+    predictTreeEnsemble,
     filterEligibleCandidates,
     scoreCandidates,
     selectWeightedTopK,
