@@ -221,6 +221,20 @@ class PianoRollManager {
     }
 
     bindEvents() {
+        const bindOpenBtn = () => {
+            const openBtn = document.getElementById("openPianoBtn");
+            if (openBtn && !openBtn.dataset.pianoBound) {
+                openBtn.dataset.pianoBound = "1";
+                openBtn.addEventListener("click", () => {
+                    this.toggleDrawer();
+                });
+            }
+        };
+        bindOpenBtn();
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", bindOpenBtn, { once: true });
+        }
+
         document.getElementById("closePianoDrawerBtn")?.addEventListener("click", () => {
             this.toggleDrawer(false);
         });

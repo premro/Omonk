@@ -146,7 +146,7 @@ it("client/index.html contains #openPianoBtn button", () => {
 });
 
 it("client/index.html loads pianoRoll.js script tag", () => {
-    assert(indexHtml.includes("src=\"pianoRoll.js?v=7.9.0\""), "index.html must load pianoRoll.js");
+    assert(/src="pianoRoll\.js(?:\?v=[^"]+)?"/.test(indexHtml), "index.html must load pianoRoll.js");
 });
 
 it("client/styles.css includes .piano-drawer and .piano-toggle-btn styling", () => {

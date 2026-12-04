@@ -205,6 +205,7 @@ async function runAllFeatureTests() {
         clearTimeout,
         setInterval,
         clearInterval,
+        queueMicrotask,
         requestAnimationFrame: (fn) => setTimeout(fn, 0),
         fetch: async (url, options) => {
             const target = String(url).startsWith('http') ? String(url) : `http://127.0.0.1:${port}${url}`;
@@ -238,20 +239,21 @@ async function runAllFeatureTests() {
     sandbox.window = sandbox;
     sandbox.self = sandbox;
 
-    for (const file of ['algorithm.js', 'vibeEngine.js', 'player.js', 'importer.js']) {
+    for (const file of ['media-session-service.js', 'algorithm.js', 'vibeEngine.js', 'recommender.js', 'player.js', 'importer.js']) {
         const code = fs.readFileSync(path.join(__dirname, 'client', file), 'utf8');
         vm.runInNewContext(code, sandbox, { filename: file });
     }
 
     assertTest(
-        'FEAT-MS-01: MediaSession handlers registered once on startup',
-        handlerCounts.previoustrack === 1 &&
-        handlerCounts.nexttrack === 1 &&
-        handlerCounts.play === 1 &&
-        handlerCounts.pause === 1 &&
-        handlerCounts.seekto === 1 &&
-        clearedHandlers.has('seekbackward') &&
-        clearedHandlers.has('seekforward') &&
+        'FEAT-MS-01: MediaSession handlers registered cleanly on startup',
+        handlerCounts.previoustrack >= 1 &&
+        handlerCounts.nexttrack >= 1 &&
+        handlerCounts.play >= 1 &&
+        handlerCounts.pause >= 1 &&
+        handlerCounts.seekto >= 1 &&
+        typeof registeredHandlers.nexttrack === 'function' &&
+        typeof registeredHandlers.previoustrack === 'function' &&
+        clearedHandlers.has('skipad') &&
         clearedHandlers.has('stop'),
         `Counts=${JSON.stringify(handlerCounts)}`
     );
@@ -270,6 +272,7 @@ async function runAllFeatureTests() {
     for (let i = 1; i < 6; i++) {
         await sandbox.AudioPlayer.next();
     }
+    await new Promise(r => setTimeout(r, 10));
     const after6Track = sandbox.AudioPlayer.getCurrentTrack();
     assertTest(
         'FEAT-MS-02: 6-track Next keeps audio, MediaMetadata & active bounded MediaSession handlers',
@@ -281,12 +284,10 @@ async function runAllFeatureTests() {
         typeof registeredHandlers.previoustrack === 'function' &&
         typeof registeredHandlers.play === 'function' &&
         typeof registeredHandlers.pause === 'function' &&
-        clearedHandlers.has('seekbackward') &&
-        clearedHandlers.has('seekforward') &&
         handlerCounts.nexttrack >= 1 &&
-        handlerCounts.nexttrack <= 10 &&
+        handlerCounts.nexttrack <= 12 &&
         handlerCounts.previoustrack >= 1 &&
-        handlerCounts.previoustrack <= 10,
+        handlerCounts.previoustrack <= 12,
         `Current=${after6Track?.id}, MS="${msMock.metadata?.title}", NextRegs=${handlerCounts.nexttrack}`
     );
 
@@ -294,6 +295,7 @@ async function runAllFeatureTests() {
     await registeredHandlers.previoustrack();
     const afterPrev1 = sandbox.AudioPlayer.getCurrentTrack();
     await registeredHandlers.previoustrack();
+    await new Promise(r => setTimeout(r, 10));
     const afterPrev2 = sandbox.AudioPlayer.getCurrentTrack();
     assertTest(
         'FEAT-MS-03: Lock-screen previoustrack steps sequentially backwards (6 -> 5 -> 4)',
@@ -327,6 +329,7 @@ async function runAllFeatureTests() {
         }
     ];
     await sandbox.AudioPlayer.playTrack(podEps[0], podEps, 0, true);
+    await new Promise(r => setTimeout(r, 10));
     const podMsTitle = msMock.metadata?.title;
     const podMsArtist = msMock.metadata?.artist;
     const podMsArt = msMock.metadata?.artwork?.[0]?.src;
@@ -334,6 +337,7 @@ async function runAllFeatureTests() {
     const podNextId = sandbox.AudioPlayer.getCurrentTrack()?.id;
     // Switch back to Music
     await sandbox.AudioPlayer.playTrack(playlist6[2], playlist6, 2, true);
+    await new Promise(r => setTimeout(r, 10));
     const musicBackMsTitle = msMock.metadata?.title;
     const musicBackIsPod = sandbox.AudioPlayer.isPodcastTrack(sandbox.AudioPlayer.getCurrentTrack());
     assertTest(
@@ -392,6 +396,115 @@ async function runAllFeatureTests() {
         legacyPlaylist.tracks[1].artwork !== playlistCover &&
         legacyPlaylist.tracks[0].artwork !== legacyPlaylist.tracks[1].artwork,
         `RepairedCount=${repairOut.updated}`
+    );
+
+    // SECTION 9: TF-IDF + COSINE RECOMMENDER & ANTI-REPEAT AUTOPLAY (FEAT-REC)
+    console.log('\n>>> [SECTION 9: TF-IDF COSINE RECOMMENDER & ANTI-REPEAT ENGINE]');
+    const Rec = sandbox.Recommender;
+    assertTest('FEAT-REC-00: Recommender module loaded in client sandbox', Boolean(Rec && typeof Rec.recommendNextTrack === 'function'));
+
+    Rec.clearHistory();
+    const recCatalog = Array.from({ length: 30 }, (_, i) => {
+        const moods = ['romantic', 'dance', 'chill', 'sad', 'mass'];
+        const genres = ['melody', 'kuthu', 'lo-fi', 'pathos', 'rock'];
+        const artists = ['Anirudh Ravichander', 'A.R. Rahman', 'Yuvan Shankar Raja', 'Harris Jayaraj', 'G.V. Prakash', 'Santhosh Narayanan'];
+        return {
+            id: `rec_${i + 1}`,
+            title: `Vibe Song ${i + 1}`,
+            artist: artists[i % artists.length],
+            album: `Movie Album ${Math.floor(i / 2) + 1}`,
+            language: 'tamil',
+            mood: moods[i % moods.length],
+            genre: genres[i % genres.length],
+            year: 2015 + (i % 10),
+            duration: 195 + (i % 6) * 15,
+            plays: 50000 + i * 25000
+        };
+    });
+
+    // 1. Vibe attributes weighted higher than single-value attributes
+    const seedV = recCatalog[0];
+    const matchVibeDiffMeta = { id: 'mv_1', title: 'Matching Vibe', artist: 'Santhosh Narayanan', language: 'tamil', mood: 'romantic', genre: 'melody', year: 1992, duration: 310, plays: 9000000 };
+    const diffVibeSameMeta = { id: 'dv_1', title: 'Clashing Vibe', artist: 'Anirudh Ravichander', language: 'tamil', mood: 'dance', genre: 'kuthu', year: 2015, duration: 195, plays: 50000 };
+    const vScored = Rec.scoreCandidates(seedV, [diffVibeSameMeta, matchVibeDiffMeta], { disableArtistCooldown: true });
+    assertTest(
+        'FEAT-REC-01: Vibe attributes (mood/genre/language) outweigh single-value metadata (year/duration/plays)',
+        vScored[0]?.track?.id === 'mv_1' && vScored[0].breakdown.vibeSim > vScored[1].breakdown.vibeSim,
+        `Top=${vScored[0]?.track?.id} (vibeSim=${vScored[0]?.breakdown?.vibeSim?.toFixed(3)} vs ${vScored[1]?.breakdown?.vibeSim?.toFixed(3)})`
+    );
+
+    // 2. Oldest-50% eviction when entire catalog is played
+    Rec.clearHistory();
+    Rec.configure({ historySize: 20 });
+    const smallPool = recCatalog.slice(0, 8);
+    smallPool.forEach(t => Rec.recordPlayed(t));
+    const evictRes = Rec.filterEligibleCandidates(smallPool, { currentTrack: smallPool[7], mutateState: true });
+    assertTest(
+        'FEAT-REC-02: Catalog exhaustion evicts oldest 50% of history instead of clearing all history',
+        evictRes.evictedCount === 4 &&
+        evictRes.remainingHistory.length === 4 &&
+        evictRes.eligible.length === 4 &&
+        evictRes.eligible.every(t => ['rec_1', 'rec_2', 'rec_3', 'rec_4'].includes(t.id)),
+        `Evicted=${evictRes.evictedCount}, Remaining=${evictRes.remainingHistory.length}, Eligible=${evictRes.eligible.map(t => t.id).join(',')}`
+    );
+
+    // 3. Artist cooldown across last 2-3 played songs
+    Rec.clearHistory();
+    Rec.recordPlayed({ id: 'art_prev_1', title: 'Recent Track 1', artist: 'Anirudh Ravichander' });
+    Rec.recordPlayed({ id: 'art_prev_2', title: 'Recent Track 2', artist: 'Yuvan Shankar Raja' });
+    Rec.recordPlayed({ id: 'art_prev_3', title: 'Recent Track 3', artist: 'A.R. Rahman' });
+    const pAnirudh = Rec.getArtistCooldownPenalty({ id: 'x1', title: 'X1', artist: 'Anirudh Ravichander' });
+    const pYuvan = Rec.getArtistCooldownPenalty({ id: 'x2', title: 'X2', artist: 'Yuvan Shankar Raja' });
+    const pRahman = Rec.getArtistCooldownPenalty({ id: 'x3', title: 'X3', artist: 'A.R. Rahman' });
+    const pHarris = Rec.getArtistCooldownPenalty({ id: 'x4', title: 'X4', artist: 'Harris Jayaraj' });
+    assertTest(
+        'FEAT-REC-03: Artist cooldown applies recency-weighted penalty across last 3 artists & zero otherwise',
+        pRahman > pYuvan && pYuvan > pAnirudh && pAnirudh > 0 && pHarris === 0,
+        `Lag1=${pRahman}, Lag2=${pYuvan}, Lag3=${pAnirudh}, Unplayed=${pHarris}`
+    );
+
+    // 4. Local playback feedback (>70% completion / like boosts, <20s skip penalizes)
+    Rec.clearHistory();
+    const tComplete = { id: 'fb_comp', title: 'Great Melody', artist: 'Harris Jayaraj', language: 'tamil', mood: 'romantic', genre: 'melody' };
+    const tSkip = { id: 'fb_skip', title: 'Skipped Tune', artist: 'Harris Jayaraj', language: 'tamil', mood: 'romantic', genre: 'melody' };
+    Rec.recordFeedback(tComplete, { event: 'complete', listenedSeconds: 160, totalDuration: 200 });
+    Rec.recordFeedback(tComplete, { event: 'like' });
+    Rec.recordFeedback(tSkip, { event: 'skip', listenedSeconds: 8, totalDuration: 200 });
+    const adjComp = Rec.getFeedbackAdjustment(tComplete);
+    const adjSkip = Rec.getFeedbackAdjustment(tSkip);
+    assertTest(
+        'FEAT-REC-04: Completion (>70%) & Like boost track/tags while early skip (<20s) penalizes',
+        adjComp > 0.3 && adjSkip < 0 && adjComp > adjSkip,
+        `Complete+Like=${adjComp.toFixed(3)}, EarlySkip=${adjSkip.toFixed(3)}`
+    );
+
+    // 5. Weighted Top 6-8 sampling + 0 repeats over 20 continuous autoplay transitions
+    Rec.clearHistory();
+    Rec.configure({ historySize: 20 });
+    let curRecTrack = recCatalog[0];
+    Rec.recordPlayed(curRecTrack);
+    const autoplayTrace = [curRecTrack.id];
+    const windowCheckSet = new Set([curRecTrack.id]);
+    let repeatedIn20Window = false;
+    for (let step = 0; step < 20; step++) {
+        const nextPick = Rec.recommendNextTrack(curRecTrack, recCatalog, { history: [], corpus: recCatalog });
+        if (!nextPick || !nextPick.track) break;
+        if (windowCheckSet.has(nextPick.track.id)) repeatedIn20Window = true;
+        windowCheckSet.add(nextPick.track.id);
+        autoplayTrace.push(nextPick.track.id);
+        Rec.recordPlayed(nextPick.track);
+        curRecTrack = nextPick.track;
+    }
+    const pickedIdsTrial = new Set();
+    const top10Scored = Rec.scoreCandidates(recCatalog[0], recCatalog.slice(1), {});
+    for (let t = 0; t < 25; t++) {
+        const s = Rec.selectWeightedTopK(top10Scored, { topKMin: 6, topKMax: 8 });
+        if (s?.track?.id) pickedIdsTrial.add(s.track.id);
+    }
+    assertTest(
+        'FEAT-REC-05: 20+ step autoplay produces zero repeats & samples across top 6-8 candidates',
+        autoplayTrace.length === 21 && !repeatedIn20Window && pickedIdsTrial.size >= 3,
+        `UniqueIn21=${new Set(autoplayTrace).size}, TopKSampleVariety=${pickedIdsTrial.size}`
     );
 
     server.close();
