@@ -97,7 +97,7 @@ const SpotifyEngine = (() => {
 
         const artistKey = (track.artist || 'Unknown').split(',')[0].trim();
 
-        if (percent >= 65 || listenedSeconds >= 30) { // Positive reinforcement even at 30 seconds
+        if (percent >= 70 || listenedSeconds >= 30) { // Positive reinforcement (>70% completion or >=30s engaged listen)
             // Reward: user enjoyed the track
             tasteProfile.completedCount++;
             tasteProfile.artists[artistKey] = (tasteProfile.artists[artistKey] || 0) + 8;
@@ -111,8 +111,15 @@ const SpotifyEngine = (() => {
             tasteProfile.acousticPreferences.danceability = tasteProfile.acousticPreferences.danceability * (1 - alpha) + feat.danceability * alpha;
             tasteProfile.acousticPreferences.valence = tasteProfile.acousticPreferences.valence * (1 - alpha) + feat.valence * alpha;
             tasteProfile.acousticPreferences.acousticness = tasteProfile.acousticPreferences.acousticness * (1 - alpha) + feat.acousticness * alpha;
-        } else if (listenedSeconds < 15 && totalDuration > 30) {
-            // Penalty: user skipped quickly (recent decayable penalty, never permanent blacklist)
+            if (typeof window !== 'undefined' && window.Recommender && typeof window.Recommender.recordFeedback === 'function') {
+                window.Recommender.recordFeedback(track, {
+                    event: percent >= 70 ? 'complete' : 'engaged',
+                    listenedSeconds,
+                    totalDuration
+                });
+            }
+        } else if (listenedSeconds < 20 && totalDuration > 25) {
+            // Penalty: user skipped early (<20s) - decayable penalty, never permanent blacklist
             tasteProfile.skipCount++;
             tasteProfile.artists[artistKey] = Math.max(0, (tasteProfile.artists[artistKey] || 0) - 5);
             if (!Array.isArray(tasteProfile.skippedTracks)) tasteProfile.skippedTracks = [];
@@ -127,6 +134,13 @@ const SpotifyEngine = (() => {
                 });
                 if (tasteProfile.skippedTracks.length > 30) tasteProfile.skippedTracks.pop();
             }
+            if (typeof window !== 'undefined' && window.Recommender && typeof window.Recommender.recordFeedback === 'function') {
+                window.Recommender.recordFeedback(track, {
+                    event: 'skip',
+                    listenedSeconds,
+                    totalDuration
+                });
+            }
         }
 
         tasteProfile.totalPlayTimeSeconds += Math.floor(listenedSeconds);
@@ -140,11 +154,19 @@ const SpotifyEngine = (() => {
         saveTaste();
     }
 
-    function trackLiked(track) {
+    function trackLiked(track, isLiked = true) {
+        if (!track) return;
         const artistKey = (track.artist || 'Unknown').split(',')[0].trim();
-        tasteProfile.artists[artistKey] = (tasteProfile.artists[artistKey] || 0) + 15;
-        if (track.id && Array.isArray(tasteProfile.skippedTracks)) {
-            tasteProfile.skippedTracks = tasteProfile.skippedTracks.filter(s => s && String(s.id) !== String(track.id));
+        if (isLiked) {
+            tasteProfile.artists[artistKey] = (tasteProfile.artists[artistKey] || 0) + 15;
+            if (track.id && Array.isArray(tasteProfile.skippedTracks)) {
+                tasteProfile.skippedTracks = tasteProfile.skippedTracks.filter(s => s && String(s.id) !== String(track.id));
+            }
+        } else {
+            tasteProfile.artists[artistKey] = Math.max(0, (tasteProfile.artists[artistKey] || 0) - 10);
+        }
+        if (typeof window !== 'undefined' && window.Recommender && typeof window.Recommender.recordFeedback === 'function') {
+            window.Recommender.recordFeedback(track, { event: isLiked ? 'like' : 'unlike' });
         }
         saveTaste();
     }
@@ -213,19 +235,25 @@ const SpotifyEngine = (() => {
             .sort((a, b) => b.score - a.score)
             .slice(0, 15);
 
-        // Discover Weekly: high similarity + novelty & diversity bonus without recent repeats (deterministic comparator)
+        // Discover Weekly: high similarity + novelty & diversity bonus without recent repeats
         const recentIds = new Set(tasteProfile.history.slice(0, 30).map(h => h.id));
+        if (typeof window !== 'undefined' && window.Recommender && typeof window.Recommender.getRecentlyPlayedIds === 'function') {
+            window.Recommender.getRecentlyPlayedIds().forEach(id => recentIds.add(id));
+        }
         const skippedSet = new Set((tasteProfile.skippedTracks || []).map(s => String(s.id)));
         const artistCountsDW = {};
         const discoverWeekly = enriched
-            .filter(t => !recentIds.has(t.id))
+            .filter(t => !recentIds.has(String(t.id)) && !recentIds.has(t.id))
             .map((t, idx) => {
                 const aKey = (t.artist || '').split(',')[0].trim().toLowerCase();
                 const seenCount = artistCountsDW[aKey] || 0;
                 if (aKey) artistCountsDW[aKey] = seenCount + 1;
                 const noveltyBonus = (1 - Math.min(0.6, seenCount * 0.2)) * 18;
                 const skipPenalty = skippedSet.has(String(t.id)) ? 25 : 0;
-                return { track: t, rankScore: t.score * 0.75 + noveltyBonus - skipPenalty - idx * 0.001 };
+                const recBoost = (typeof window !== 'undefined' && window.Recommender && typeof window.Recommender.getFeedbackAdjustment === 'function')
+                    ? window.Recommender.getFeedbackAdjustment(t) * 12
+                    : 0;
+                return { track: t, rankScore: t.score * 0.75 + noveltyBonus + recBoost - skipPenalty - idx * 0.001 };
             })
             .sort((a, b) => b.rankScore - a.rankScore)
             .map(item => item.track)
@@ -239,9 +267,21 @@ const SpotifyEngine = (() => {
         };
     }
 
-    // Step 7: Smart Autoplay - Find next continuous track for queue
+    // Step 7: Smart Autoplay - Weighted Top-K TF-IDF + Cosine Recommender with Anti-Repeat & Artist Cooldown
     function getNextAutoplayTrack(currentTrack, pool, excludeIds = new Set()) {
         if (!pool || pool.length === 0) return null;
+
+        if (typeof window !== 'undefined' && window.Recommender && typeof window.Recommender.recommendNextTrack === 'function') {
+            const history = (window.AudioPlayer && Array.isArray(window.AudioPlayer.history)) ? window.AudioPlayer.history : [];
+            const fullCatalog = (window.AllSongPool && window.AllSongPool.length > 0) ? window.AllSongPool : pool;
+            const rec = window.Recommender.recommendNextTrack(currentTrack, pool, {
+                excludeIds,
+                history,
+                corpus: fullCatalog
+            });
+            if (rec && rec.track) return rec.track;
+        }
+
         const currentFeat = currentTrack ? deriveAcousticFeatures(currentTrack) : tasteProfile.acousticPreferences;
         const skippedSet = new Set((tasteProfile.skippedTracks || []).map(s => String(s.id)));
         
@@ -257,6 +297,19 @@ const SpotifyEngine = (() => {
             return { track: cand, score: sim - skipPenalty - idx * 0.0001 };
         });
         scored.sort((a, b) => b.score - a.score);
+
+        // Weighted pick from top 6-8 candidates when Recommender isn't loaded
+        const topK = scored.slice(0, Math.min(scored.length, 7));
+        if (topK.length > 1) {
+            const maxS = topK[0].score;
+            const weights = topK.map((item, i) => Math.exp((item.score - maxS) / 0.16) / (1 + i * 0.12));
+            const totalW = weights.reduce((a, b) => a + b, 0);
+            let r = Math.random() * totalW;
+            for (let i = 0; i < topK.length; i++) {
+                r -= weights[i];
+                if (r <= 0) return topK[i].track;
+            }
+        }
 
         return scored[0] ? scored[0].track : candidates[0];
     }

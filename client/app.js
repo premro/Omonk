@@ -236,6 +236,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (window.OfflineEngine && window.OfflineEngine.removeLikedTrackFromDB) {
                 window.OfflineEngine.removeLikedTrackFromDB(tid).catch(() => {});
             }
+            if (window.SpotifyEngine && window.SpotifyEngine.trackLiked) {
+                SpotifyEngine.trackLiked(track, false);
+            } else if (window.Recommender && window.Recommender.recordFeedback) {
+                window.Recommender.recordFeedback(track, { event: 'unlike' });
+            }
             showToast(`Removed from Liked Songs: ${track.title}`, '🤍');
         } else {
             likedTrackIds.add(tid);
@@ -257,7 +262,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 window.OfflineEngine.saveLikedTrackToDB(cleanTrack).catch(() => {});
             }
             if (window.SpotifyEngine && window.SpotifyEngine.trackLiked) {
-                SpotifyEngine.trackLiked(track);
+                SpotifyEngine.trackLiked(track, true);
+            } else if (window.Recommender && window.Recommender.recordFeedback) {
+                window.Recommender.recordFeedback(track, { event: 'like' });
             }
             showToast(`Added to Liked Songs: ${track.title}`, '❤️');
         }
@@ -270,16 +277,50 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     loadLikedTracks();
     let allLoadedSongs = [];
+    const _masterCatalogMap = new Map();
+    window.MasterSongCatalog = [];
     window.AllSongPool = allLoadedSongs;
 
+    function registerMasterCatalogTracks(tracks = []) {
+        if (!Array.isArray(tracks) || tracks.length === 0) return window.MasterSongCatalog;
+        for (const t of tracks) {
+            if (!t || (!t.id && !t.title)) continue;
+            if (AudioPlayer && typeof AudioPlayer.isPodcastTrack === 'function' && AudioPlayer.isPodcastTrack(t)) continue;
+            const key = String(t.id || `${(t.title || '').toLowerCase()}::${(t.artist || '').toLowerCase()}`);
+            const prev = _masterCatalogMap.get(key);
+            _masterCatalogMap.set(key, prev ? { ...prev, ...t } : t);
+        }
+        window.MasterSongCatalog = Array.from(_masterCatalogMap.values());
+        return window.MasterSongCatalog;
+    }
+
+    function setActiveViewSongs(tracks = []) {
+        const list = Array.isArray(tracks) ? [...tracks] : [];
+        allLoadedSongs = list;
+        window.allLoadedSongs = allLoadedSongs;
+        registerMasterCatalogTracks(list);
+        if (list.length > 0) {
+            const seen = new Set(list.map(t => String(t?.id || `${t?.title}::${t?.artist}`)));
+            const rest = (window.MasterSongCatalog || []).filter(t => !seen.has(String(t?.id || `${t?.title}::${t?.artist}`)));
+            window.AllSongPool = [...list, ...rest];
+        } else {
+            window.AllSongPool = (window.MasterSongCatalog && window.MasterSongCatalog.length > 0) ? window.MasterSongCatalog : [];
+        }
+        return allLoadedSongs;
+    }
+
     window.State = {
-        get allSongs() { return window.AllSongPool || allLoadedSongs; },
+        get allSongs() {
+            return (window.MasterSongCatalog && window.MasterSongCatalog.length > 0)
+                ? window.MasterSongCatalog
+                : (window.AllSongPool || allLoadedSongs);
+        },
         get userQueue() { return AudioPlayer.userQueue || []; },
         get queue() { return AudioPlayer.queue || []; },
         get currentTrack() { return AudioPlayer.getCurrentTrack(); },
         get history_ids() { return (AudioPlayer.history || []).map(t => t.id); },
-        get activeLanguage() { return (typeof activeLanguages !== 'undefined' && activeLanguages[0]) || 'tamil'; },
-        get preferredLanguages() { return typeof activeLanguages !== 'undefined' ? activeLanguages : ['tamil']; }
+        get activeLanguage() { return (Array.isArray(selectedLanguages) && selectedLanguages[0]) || 'tamil'; },
+        get preferredLanguages() { return Array.isArray(selectedLanguages) ? selectedLanguages : ['tamil']; }
     };
 
 
@@ -1003,9 +1044,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     { id: 'seed_h6', title: "Kaavaalaa", artist: "Anirudh Ravichander, Shilpa Rao", album: "Jailer", artwork: "assets/foryou_mood.jpg", image: "assets/foryou_mood.jpg", duration: 191 }
                 ];
             }
-            allLoadedSongs = [...dailyTracks];
-            window.allLoadedSongs = allLoadedSongs;
-            window.AllSongPool = allLoadedSongs;
+            setActiveViewSongs(dailyTracks);
 
             const artData = await artistsRes.json();
             artists = artData.artists || [];
@@ -1387,9 +1426,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         const tracks = (Array.isArray(data.tracks) && data.tracks.length)
                             ? data.tracks
                             : await getEmbeddedChartTracks(f, lang);
-                        allLoadedSongs = [...tracks];
-                        window.allLoadedSongs = allLoadedSongs;
-                        window.AllSongPool = allLoadedSongs;
+                        setActiveViewSongs(tracks);
                         trackListEl.innerHTML = renderTrackRowsHtml(tracks);
                         bindTrackRowEvents(tracks);
                     } catch (e) {
@@ -1521,8 +1558,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const tracks = artist.tracks || [];
-        allLoadedSongs = [...tracks];
-        window.AllSongPool = allLoadedSongs;
+        setActiveViewSongs(tracks);
 
         let html = `
             <button class="btn-chip" id="backToArtistsBtn" style="margin-bottom: 14px; width: fit-content;">← Back to All Artists</button>
@@ -1640,13 +1676,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             const data = await res.json();
             hits = Array.isArray(data.tracks) ? data.tracks : [];
             if (!hits.length) hits = await getEmbeddedChartTracks(currentChartType, activeLang);
-            allLoadedSongs = [...hits];
-            window.AllSongPool = allLoadedSongs;
+            setActiveViewSongs(hits);
         } catch (e) {
             console.error('Hits fetch error:', e);
             hits = await getEmbeddedChartTracks(currentChartType, activeLang);
-            allLoadedSongs = [...hits];
-            window.AllSongPool = allLoadedSongs;
+            setActiveViewSongs(hits);
         }
 
         let html = `
@@ -2057,8 +2091,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const tracks = playlist.tracks || [];
-        allLoadedSongs = [...tracks];
-        window.AllSongPool = allLoadedSongs;
+        setActiveViewSongs(tracks);
 
         let html = `
             <button class="btn-chip" id="backToPlaylistsBtn" style="margin-bottom: 14px; width: fit-content;">← Back to Playlists</button>
@@ -2699,8 +2732,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
-        allLoadedSongs = [...merged];
-        window.AllSongPool = allLoadedSongs;
+        setActiveViewSongs(merged);
 
         const html = `
             <div class="section-header">
@@ -4139,8 +4171,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 .sort((a, b) => b.rankScore - a.rankScore)
                 .map(entry => entry.item);
 
-            allLoadedSongs = [...rankedCombined];
-            window.AllSongPool = allLoadedSongs;
+            setActiveViewSongs(rankedCombined);
 
             let normalizedTopResult = data.topResult ? {
                 ...data.topResult,
@@ -4980,6 +5011,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const queue = AudioPlayer.queue || [];
         const currentIdx = AudioPlayer.currentIndex || 0;
         const upcoming = queue.slice(currentIdx + 1);
+        const sideQueueCount = document.getElementById('sideQueueCount');
+        if (sideQueueCount) sideQueueCount.textContent = String(upcoming.length);
         const queueKey = `${String(current?.id || current?.title || '')}|${currentIdx}|${upcoming.map(t => String(t?.id || t?.title || '')).join(',')}`;
         if (!forceRender && !_sideQueueDirty && queueKey === _lastSideQueueKey && sideBodyQueue.childElementCount > 0) {
             return;
@@ -5105,6 +5138,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             showToast('Upcoming queue cleared', '🧹');
         });
     }
+    window.renderSideQueueContent = renderSideQueueContent;
     function getArtistMetadata(artistName = '') {
         const nameLower = (artistName || '').toLowerCase();
         if (nameLower.includes('anirudh')) {
@@ -6053,8 +6087,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const res = await fetch(`${API_PREFIX}/api/search?q=${encodeURIComponent(q)}&limit=20`);
                     const data = await res.json();
                     const results = data.results || [];
-                    allLoadedSongs = [...results];
-                    window.AllSongPool = allLoadedSongs;
+                    setActiveViewSongs(results);
                     contentScroll.innerHTML = `
                         <div class="section-header">
                             <div class="section-title-wrap">

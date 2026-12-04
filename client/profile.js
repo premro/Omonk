@@ -91,6 +91,9 @@ class DeviceProfileManager {
         if (found) {
             this.activeProfile = found;
             localStorage.setItem(this.ACTIVE_ID_KEY, found.id);
+            if (typeof window !== 'undefined' && window.Recommender && typeof window.Recommender.reloadForProfile === 'function') {
+                window.Recommender.reloadForProfile();
+            }
             return true;
         }
         return false;

@@ -485,13 +485,24 @@
       }
     } catch (e) {}
 
-    // 5. Recent repeat & skipped track penalties (non-permanent, decayable)
+    // 5. Recent repeat, artist cooldown & skipped track penalties (non-permanent, decayable)
     try {
       const recentHist = (typeof window !== 'undefined' && window.AudioPlayer && Array.isArray(window.AudioPlayer.history))
         ? window.AudioPlayer.history.slice(-20)
         : [];
-      if (recentHist.some(h => h && String(h.id) === String(candidateTrack.id))) {
+      const recIds = (global.Recommender && typeof global.Recommender.getRecentlyPlayedIds === 'function')
+        ? new Set(global.Recommender.getRecentlyPlayedIds())
+        : null;
+      if (recentHist.some(h => h && String(h.id) === String(candidateTrack.id)) || (recIds && recIds.has(String(candidateTrack.id)))) {
         synergyModifier += 0.45;
+      }
+      if (global.Recommender) {
+        if (typeof global.Recommender.getFeedbackAdjustment === 'function') {
+          synergyModifier -= global.Recommender.getFeedbackAdjustment(candidateTrack) * 0.14;
+        }
+        if (typeof global.Recommender.getArtistCooldownPenalty === 'function') {
+          synergyModifier += global.Recommender.getArtistCooldownPenalty(candidateTrack) * 0.35;
+        }
       }
       const spProfile = (typeof window !== 'undefined' && window.SpotifyEngine && typeof window.SpotifyEngine.getProfile === 'function')
         ? window.SpotifyEngine.getProfile()
@@ -640,9 +651,10 @@
 
   /**
    * Main Standalone Vibe Recommendation Function:
-   * Selects the next song deterministically using multi-signal Vibe-Matching against the currently playing track.
+   * Uses TF-IDF cosine + acoustic Vibe-Matching + persistent recentlyPlayedIds (with oldest-50% eviction),
+   * 2-3 track artist cooldown, and score-weighted selection from top 6-8 candidates.
    */
-  function getNextVibeTrack(currentTrack, catalog, history = [], targetLanguage = null) {
+  function getNextVibeTrack(currentTrack, catalog, history = [], targetLanguage = null, options = {}) {
     if ((!currentTrack && (!catalog || catalog.length === 0)) || isPodcastTrack(currentTrack)) return null;
 
     const taste = getSafeUserTaste();
@@ -673,27 +685,37 @@
         mergedMap.set(t.id, t);
       }
     }
-    let allCandidates = Array.from(mergedMap.values());
+    const allCandidates = Array.from(mergedMap.values());
+    if (allCandidates.length === 0) return null;
 
-    // 3. Exclude last 25 history tracks + current track
-    const excludeIds = new Set();
-    if (currentTrack?.id) excludeIds.add(String(currentTrack.id));
-
-    const historySlice = (Array.isArray(history) ? history : []).slice(-25);
-    for (const h of historySlice) {
-      const id = (typeof h === 'string') ? h : h?.id;
-      if (id) excludeIds.add(String(id));
+    // 3. Build persistent recentlyPlayedIds exclusion list (merged with session history)
+    const recEngine = global.Recommender;
+    const recentOrder = [];
+    const pushHistId = (rawId) => {
+      if (!rawId) return;
+      const k = String(rawId);
+      const prevIdx = recentOrder.indexOf(k);
+      if (prevIdx >= 0) recentOrder.splice(prevIdx, 1);
+      recentOrder.push(k);
+    };
+    if (recEngine && typeof recEngine.getRecentlyPlayedIds === 'function') {
+      recEngine.getRecentlyPlayedIds().forEach(pushHistId);
     }
+    (Array.isArray(history) ? history.slice(-25) : []).forEach(h => {
+      pushHistId(typeof h === 'string' ? h : h?.id);
+    });
 
-    // 4. Avoid same artist more than 2 times in a row
-    const recentHistory = (Array.isArray(history) ? history : []).slice(-2);
-    let consecutiveArtist = null;
-    if (recentHistory.length >= 2) {
-      const a1 = cleanArtistPrimaryKey(recentHistory[0]?.artist || '');
-      const a2 = cleanArtistPrimaryKey(recentHistory[1]?.artist || '');
-      if (a1 && a1 === a2) {
-        consecutiveArtist = a1;
-      }
+    // Collect recent 2-3 artists for artist cooldown
+    const recentArtistsSet = new Set();
+    const recentArtSrc = (Array.isArray(history) ? history.slice(-3) : []);
+    recentArtSrc.forEach(h => {
+      const a = cleanArtistPrimaryKey(h?.artist || '');
+      if (a) recentArtistsSet.add(a);
+    });
+    if (recEngine && typeof recEngine.getRecentArtists === 'function') {
+      recEngine.getRecentArtists().slice(0, 3).forEach(a => {
+        if (a) recentArtistsSet.add(String(a).toLowerCase().trim());
+      });
     }
 
     const seedVibe = detectVibeCategory(currentTrack);
@@ -708,12 +730,11 @@
       return Boolean(seedArtKey && candArtKey && seedArtKey === candArtKey);
     };
 
-    // 5. Filter candidates (language + strict bidirectional vibe + anti-repeat)
-    let candidatePool = allCandidates.filter(t => {
-      if (!t || !t.id || excludeIds.has(String(t.id)) || isPodcastTrack(t)) return false;
+    const passesBaseGuards = (t) => {
+      if (!t || !t.id || isPodcastTrack(t)) return false;
+      if (currentTrack && String(t.id) === String(currentTrack.id)) return false;
       if (t.duration && t.duration <= 45) return false;
       if (currentTrack && isSameSongOrReprise(t.title, currentTrack.title)) return false;
-
       if (taste && Array.isArray(taste.blockedArtists)) {
         const candArt = (t.artist || '').toLowerCase();
         if (taste.blockedArtists.some(ba => candArt.includes(ba.toLowerCase()))) return false;
@@ -721,59 +742,94 @@
       if (taste && Array.isArray(taste.blockedTracks) && taste.blockedTracks.includes(t.id)) {
         return false;
       }
+      return true;
+    };
 
-      if (consecutiveArtist) {
-        const candArt = cleanArtistPrimaryKey(t.artist || '');
-        if (candArt && candArt === consecutiveArtist) return false;
-      }
-
-      if (!passesLanguage(t)) return false;
-      return isVibeCompatible(seedVibe, detectVibeCategory(t), true);
-    });
-
-    // Relax only vibe strictness (keep language & anti-clash)
-    if (candidatePool.length === 0) {
-      candidatePool = allCandidates.filter(t => {
-        if (!t || !t.id || excludeIds.has(String(t.id)) || isPodcastTrack(t)) return false;
-        if (currentTrack && isSameSongOrReprise(t.title, currentTrack.title)) return false;
-        if (!passesLanguage(t)) return false;
-        return isVibeCompatible(seedVibe, detectVibeCategory(t), false);
+    // 4. Filter with strict anti-repeat; evict ONLY oldest 50% of history when catalog is exhausted
+    let workingHistory = [...recentOrder];
+    const runPoolFilter = (histList, vibeStrict, langStrict, applyArtistCooldown) => {
+      const exSet = new Set(histList);
+      return allCandidates.filter(t => {
+        if (!passesBaseGuards(t)) return false;
+        if (exSet.has(String(t.id))) return false;
+        if (applyArtistCooldown && recentArtistsSet.size > 0) {
+          const candArt = cleanArtistPrimaryKey(t.artist || '');
+          if (candArt && recentArtistsSet.has(candArt)) return false;
+        }
+        if (langStrict && !passesLanguage(t)) return false;
+        if (vibeStrict !== null && !isVibeCompatible(seedVibe, detectVibeCategory(t), vibeStrict)) return false;
+        return true;
       });
-    }
+    };
 
-    // Relax exclusions only when strict pool is completely empty
-    if (candidatePool.length === 0) {
-      candidatePool = allCandidates.filter(t => {
-        if (!t || !t.id || isPodcastTrack(t) || (currentTrack && String(t.id) === String(currentTrack.id))) return false;
-        return passesLanguage(t) && isVibeCompatible(seedVibe, detectVibeCategory(t), false);
-      });
-    }
+    let candidatePool = runPoolFilter(workingHistory, true, true, true);
+    if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, true, true, false);
+    if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, false, true, false);
+    if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, null, true, false);
+    if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, null, false, false);
 
-    // Cross-language / relaxed vibe fallback only when same-language strict candidates are exhausted
-    if (candidatePool.length === 0) {
-      candidatePool = allCandidates.filter(t => {
-        if (!t || !t.id || isPodcastTrack(t) || (currentTrack && String(t.id) === String(currentTrack.id))) return false;
-        return passesLanguage(t);
-      });
-    }
-
-    if (candidatePool.length === 0) {
-      candidatePool = allCandidates.filter(t => t && t.id && !isPodcastTrack(t) && (!currentTrack || String(t.id) !== String(currentTrack.id)));
+    // If nearly the entire catalog has been played, evict oldest 50% of history iteratively instead of clearing all
+    while (candidatePool.length === 0 && workingHistory.length > 0) {
+      const evictCount = Math.max(1, Math.ceil(workingHistory.length * 0.5));
+      workingHistory = workingHistory.slice(evictCount);
+      candidatePool = runPoolFilter(workingHistory, true, true, false);
+      if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, false, true, false);
+      if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, null, false, false);
+      if (workingHistory.length === 0) break;
     }
 
     if (candidatePool.length === 0) {
       return null;
     }
 
-    // 6. Score all candidates deterministically using calculateVibeDistance
-    const scored = candidatePool.map((cand, idx) => {
-      const dist = calculateVibeDistance(currentTrack, cand, taste);
-      return { track: cand, distance: dist + (idx * 0.0001) };
-    });
+    // 5. Score via TF-IDF Cosine + Acoustic Distance and pick via weighted top 6-8 sampling
+    let chosenTrack = null;
+    let chosenDistance = 0.25;
 
-    scored.sort((a, b) => a.distance - b.distance);
-    const chosenItem = scored[0];
-    const chosenTrack = chosenItem.track;
+    if (recEngine && typeof recEngine.scoreCandidates === 'function' && typeof recEngine.selectWeightedTopK === 'function') {
+      const recScored = recEngine.scoreCandidates(currentTrack, candidatePool, {
+        history,
+        corpus: allCandidates
+      }).map((item, idx) => {
+        const dist = calculateVibeDistance(currentTrack, item.track, taste);
+        const combinedScore = item.score + (1 / (1 + Math.min(20, dist))) * 0.35 - idx * 0.0001;
+        return {
+          track: item.track,
+          score: combinedScore,
+          distance: dist
+        };
+      });
+      recScored.sort((a, b) => b.score - a.score);
+      const picked = options?.deterministic
+        ? recScored[0]
+        : recEngine.selectWeightedTopK(recScored, { topKMin: 6, topKMax: 8 });
+      if (picked && picked.track) {
+        chosenTrack = picked.track;
+        chosenDistance = picked.distance;
+      }
+    }
+
+    if (!chosenTrack) {
+      const scored = candidatePool.map((cand, idx) => {
+        const dist = calculateVibeDistance(currentTrack, cand, taste);
+        return { track: cand, distance: dist + (idx * 0.0001) };
+      });
+      scored.sort((a, b) => a.distance - b.distance);
+      const topPool = scored.slice(0, Math.min(scored.length, 7));
+      let chosenItem = topPool[0];
+      if (!options?.deterministic && topPool.length > 1) {
+        const minD = topPool[0].distance;
+        const weights = topPool.map((item, i) => Math.exp(-(item.distance - minD) / 0.18) / (1 + i * 0.12));
+        const totalW = weights.reduce((a, b) => a + b, 0);
+        let r = Math.random() * totalW;
+        for (let i = 0; i < topPool.length; i++) {
+          r -= weights[i];
+          if (r <= 0) { chosenItem = topPool[i]; break; }
+        }
+      }
+      chosenTrack = chosenItem.track;
+      chosenDistance = chosenItem.distance;
+    }
 
     // Construct "Why this song?" hint
     let whyHint = "Vibe match";
@@ -789,7 +845,7 @@
       } else if (curAc.mood === chosenAc.mood) {
         whyHint = `Continuing your ${curAc.mood} vibe`;
       } else {
-        whyHint = `Acoustic match (${Math.round(Math.max(0.6, 1 - chosenItem.distance) * 100)}% vibe fit)`;
+        whyHint = `Acoustic cosine match (${Math.round(Math.max(0.6, 1 - Math.min(0.4, chosenDistance)) * 100)}% vibe fit)`;
       }
     }
     chosenTrack._vibeWhy = whyHint;
@@ -842,6 +898,9 @@
 
     const recentHistory = (Array.isArray(history) ? history : []).slice(-35);
     const historyIds = new Set(recentHistory.map(h => typeof h === 'string' ? h : String(h?.id)).filter(Boolean));
+    if (global.Recommender && typeof global.Recommender.getRecentlyPlayedIds === 'function') {
+      global.Recommender.getRecentlyPlayedIds().forEach(id => historyIds.add(String(id)));
+    }
     if (currentTrack.id) historyIds.add(String(currentTrack.id));
     const historyTitles = new Set(recentHistory.map(h => typeof h === 'string' ? '' : (h?.title || '').toLowerCase().trim()).filter(Boolean));
     if (currentTrack.title) historyTitles.add((currentTrack.title || '').toLowerCase().trim());
@@ -849,11 +908,15 @@
     const curCanon = normalizeCanonicalTitle(currentTrack.title);
     if (curCanon) historyCanon.add(curCanon);
 
-    let consecutiveArtist = null;
-    if (recentHistory.length >= 2) {
-      const a1 = cleanArtistPrimaryKey(recentHistory[recentHistory.length - 1]?.artist || '');
-      const a2 = cleanArtistPrimaryKey(recentHistory[recentHistory.length - 2]?.artist || '');
-      if (a1 && a1 === a2) consecutiveArtist = a1;
+    const recentArtistsSet = new Set();
+    recentHistory.slice(-3).forEach(h => {
+      const a = cleanArtistPrimaryKey(h?.artist || '');
+      if (a) recentArtistsSet.add(a);
+    });
+    if (global.Recommender && typeof global.Recommender.getRecentArtists === 'function') {
+      global.Recommender.getRecentArtists().slice(0, 3).forEach(a => {
+        if (a) recentArtistsSet.add(String(a).toLowerCase().trim());
+      });
     }
 
     const queueTracks = (typeof window !== 'undefined' && window.AudioPlayer && Array.isArray(window.AudioPlayer.queue))
@@ -888,7 +951,8 @@
       if (taste && Array.isArray(taste.blockedTracks) && taste.blockedTracks.includes(cand.id)) return false;
 
       const candArtKey = cleanArtistPrimaryKey(cand.artist || '');
-      if (consecutiveArtist && candArtKey && candArtKey === consecutiveArtist) return false;
+      // Avoid consecutive repeat of the same artist when we have other choices
+      if (seedArtistKey && candArtKey && candArtKey === seedArtistKey && collected.length >= 3) return false;
 
       // Language relevance check: prevent unrelated cross-language hits unless strong artist/album/favorite synergy
       const candLang = detectLanguage(cand);
@@ -938,7 +1002,7 @@
     }
 
     // Step 2: Supplement with vibe-matched search if sparse
-    if (collected.length < 5 && !signal?.aborted) {
+    if (collected.length < 6 && !signal?.aborted) {
       try {
         const vibeKeyword = getVibeSearchKeyword(seedVibe);
         const composer = pickComposerOrPrimaryArtist(currentTrack.artist || '');
@@ -948,7 +1012,7 @@
         if (searchQueries.length === 0 && currentTrack.title) searchQueries.push(`${currentTrack.title} ${vibeKeyword}`);
 
         for (const sq of searchQueries) {
-          if (collected.length >= 10 || signal?.aborted) break;
+          if (collected.length >= 12 || signal?.aborted) break;
           const sRes = await fetch(`${prefix}/api/search?q=${encodeURIComponent(sq)}&limit=12`, signal ? { signal } : undefined);
           if (sRes.ok) {
             const sJson = await sRes.json();
@@ -967,25 +1031,60 @@
     const pool = (typeof window !== 'undefined' && window.AllSongPool && window.AllSongPool.length > 0)
       ? window.AllSongPool
       : [];
-    if (collected.length < 5) {
+    if (collected.length < 6) {
       [...getAllRelatedTracks(), ...pool].forEach(c => pushIfValid(c, true));
     }
 
     if (collected.length > 0) {
+      const recEngine = global.Recommender;
+      if (recEngine && typeof recEngine.scoreCandidates === 'function' && typeof recEngine.selectWeightedTopK === 'function') {
+        const ranked = recEngine.scoreCandidates(currentTrack, collected, {
+          history,
+          corpus: [...collected, ...pool]
+        }).map(item => {
+          const cand = item.track;
+          const dist = calculateVibeDistance(currentTrack, cand, taste);
+          let adjScore = item.score + (1 / (1 + Math.min(20, dist))) * 0.30;
+          if (cand._fromLocal && collected.some(c => !c._fromLocal)) adjScore -= 0.18;
+          const candArtKey = cleanArtistPrimaryKey(cand.artist || '');
+          if (candArtKey && recentArtistsSet.has(candArtKey)) {
+            adjScore -= 0.35;
+          }
+          return { track: cand, score: adjScore, distance: dist };
+        }).sort((a, b) => b.score - a.score);
+
+        const picked = recEngine.selectWeightedTopK(ranked, { topKMin: 6, topKMax: 8 });
+        if (picked && picked.track) return picked.track;
+      }
+
       const scored = collected.map((cand, idx) => {
         let dist = calculateVibeDistance(currentTrack, cand, taste);
         if (cand._fromLocal) dist += 0.45;
         const candArtKey = cleanArtistPrimaryKey(cand.artist || '');
+        if (candArtKey && recentArtistsSet.has(candArtKey)) {
+          dist += 0.32;
+        }
         if (seedArtistKey && candArtKey && candArtKey === seedArtistKey && collected.length >= 4) {
-          dist += 0.03;
+          dist += 0.10;
         }
         return { track: cand, distance: dist + (idx * 0.0001) };
       });
       scored.sort((a, b) => a.distance - b.distance);
+      const topK = scored.slice(0, Math.min(scored.length, 7));
+      if (topK.length > 1) {
+        const minD = topK[0].distance;
+        const weights = topK.map((item, i) => Math.exp(-(item.distance - minD) / 0.18) / (1 + i * 0.12));
+        const totalW = weights.reduce((a, b) => a + b, 0);
+        let r = Math.random() * totalW;
+        for (let i = 0; i < topK.length; i++) {
+          r -= weights[i];
+          if (r <= 0) return topK[i].track;
+        }
+      }
       return scored[0].track;
     }
 
-    // Fallback: local pool with full vibe scoring
+    // Fallback: local pool with full TF-IDF cosine + oldest-50% eviction + weighted top-K
     return getNextVibeTrack(currentTrack, pool, history, seedLang);
   }
 
@@ -1005,6 +1104,9 @@
       : ((typeof window !== 'undefined' && window.AudioPlayer && Array.isArray(window.AudioPlayer.history)) ? window.AudioPlayer.history : []);
     const recentHistory = effectiveHistory.slice(-30);
     const historyIds = new Set(recentHistory.map(h => typeof h === 'string' ? h : String(h?.id)).filter(Boolean));
+    if (global.Recommender && typeof global.Recommender.getRecentlyPlayedIds === 'function') {
+      global.Recommender.getRecentlyPlayedIds().forEach(id => historyIds.add(String(id)));
+    }
     const historyTitles = new Set(recentHistory.map(h => typeof h === 'string' ? '' : (h?.title || '').toLowerCase().trim()).filter(Boolean));
     const historyCanon = new Set(recentHistory.map(h => typeof h === 'string' ? '' : normalizeCanonicalTitle(h?.title)).filter(Boolean));
 
@@ -1098,7 +1200,18 @@
       vibeMatched = rawCandidates;
     }
 
-    // Deterministic multi-signal scoring preserving upstream priority over local fallback
+    // Multi-signal TF-IDF cosine + acoustic scoring with artist cooldown & weighted top-K queue diversification
+    if (global.Recommender && typeof global.Recommender.recommendQueue === 'function' && vibeMatched.length > 0) {
+      const rankedQueue = global.Recommender.recommendQueue(seedTrack, vibeMatched, Math.max(1, count - 1), {
+        history: effectiveHistory,
+        taste,
+        targetLanguage: seedLang
+      });
+      if (rankedQueue.length > 0) {
+        return [seedTrack, ...rankedQueue].slice(0, count);
+      }
+    }
+
     const scored = vibeMatched.map((t, idx) => ({
       track: t,
       distance: calculateVibeDistance(seedTrack, t, taste) + (t._fromUpstream ? (idx * 0.003) : (t._fromRadio ? 0.16 + (idx * 0.004) : 0.55 + (idx * 0.002)))
@@ -1106,32 +1219,70 @@
     scored.sort((a, b) => a.distance - b.distance);
 
     const artistCounts = new Map();
+    const recentArtistRing = [];
+    const seedPrimaryArt = cleanArtistPrimaryKey(seedTrack.artist || '');
+    if (seedPrimaryArt) recentArtistRing.push(seedPrimaryArt);
     const albumCounts = new Map();
-    const seedAlbKey = (seedTrack.album || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/soundtrack|theme|single|ost|ep/gi, '').trim();
 
-    for (const item of scored) {
-      const t = item.track;
+    const remainingPool = [...scored];
+    while (remainingPool.length > 0 && queue.length < count) {
+      const windowSize = Math.min(remainingPool.length, 7);
+      const slice = remainingPool.slice(0, windowSize);
+      const validIndices = [];
+      for (let i = 0; i < slice.length; i++) {
+        const t = slice[i].track;
+        const tid = String(t.id || '');
+        const titleKey = (t.title || '').toLowerCase().trim();
+        const canonKey = normalizeCanonicalTitle(t.title || '');
+        if ((tid && seen.has(tid)) || seen.has(titleKey) || (canonKey && seen.has('canon_' + canonKey))) continue;
+
+        const artKey = cleanArtistPrimaryKey(t.artist || '');
+        // Cooldown: prefer not repeating an artist within the last 2 queued tracks if other options exist
+        const inCooldown = Boolean(artKey && recentArtistRing.slice(-2).includes(artKey));
+        if (artKey && (artistCounts.get(artKey) || 0) >= 2) continue;
+
+        const albKey = (t.album || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/soundtrack|theme|single|ost|ep/gi, '').trim();
+        if (albKey && albKey.length > 2 && !/\b(best of|hits of|top hits|romantic|melody|collection)\b/i.test(albKey)) {
+          if ((albumCounts.get(albKey) || 0) >= 1) continue;
+        }
+        validIndices.push({ i, effDist: slice[i].distance + (inCooldown ? 0.45 : 0) });
+      }
+
+      let pickedIdx = 0;
+      if (validIndices.length > 0) {
+        validIndices.sort((a, b) => a.effDist - b.effDist);
+        const minD = validIndices[0].effDist;
+        const weights = validIndices.map((v, rIdx) => Math.exp(-(v.effDist - minD) / 0.18) / (1 + rIdx * 0.15));
+        const totalW = weights.reduce((a, b) => a + b, 0);
+        let r = Math.random() * totalW;
+        pickedIdx = validIndices[0].i;
+        for (let k = 0; k < validIndices.length; k++) {
+          r -= weights[k];
+          if (r <= 0) { pickedIdx = validIndices[k].i; break; }
+        }
+      }
+
+      const [chosen] = remainingPool.splice(pickedIdx, 1);
+      if (!chosen) continue;
+      const t = chosen.track;
       const tid = String(t.id || '');
       const titleKey = (t.title || '').toLowerCase().trim();
       const canonKey = normalizeCanonicalTitle(t.title || '');
       if ((tid && seen.has(tid)) || seen.has(titleKey) || (canonKey && seen.has('canon_' + canonKey))) continue;
-
       const artKey = cleanArtistPrimaryKey(t.artist || '');
       if (artKey && (artistCounts.get(artKey) || 0) >= 2) continue;
-
-      const albKey = (t.album || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/soundtrack|theme|single|ost|ep/gi, '').trim();
-      if (albKey && albKey.length > 2 && !/\b(best of|hits of|top hits|romantic|melody|collection)\b/i.test(albKey)) {
-        if ((albumCounts.get(albKey) || 0) >= 1) continue;
-      }
 
       if (tid) seen.add(tid);
       seen.add(titleKey);
       if (canonKey) seen.add('canon_' + canonKey);
-      if (artKey) artistCounts.set(artKey, (artistCounts.get(artKey) || 0) + 1);
+      if (artKey) {
+        artistCounts.set(artKey, (artistCounts.get(artKey) || 0) + 1);
+        recentArtistRing.push(artKey);
+      }
+      const albKey = (t.album || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/soundtrack|theme|single|ost|ep/gi, '').trim();
       if (albKey && albKey.length > 2) albumCounts.set(albKey, (albumCounts.get(albKey) || 0) + 1);
 
       queue.push(t);
-      if (queue.length >= count) break;
     }
 
     return queue;
@@ -1319,8 +1470,16 @@
       }
     }
 
-    // Step 4: Multi-signal deterministic ranking
+    // Step 4: Multi-signal ranking + anti-repeat history exclusion + artist cooldown diversification
     if (candidates.length > 0) {
+      if (global.Recommender && typeof global.Recommender.recommendQueue === 'function') {
+        const ranked = global.Recommender.recommendQueue(seedTrack, candidates, count, {
+          history: (typeof window !== 'undefined' && window.AudioPlayer?.history) || [],
+          taste,
+          targetLanguage: seedLang
+        });
+        if (ranked && ranked.length > 0) return ranked.slice(0, count);
+      }
       candidates.sort((a, b) => calculateVibeDistance(seedTrack, a, taste) - calculateVibeDistance(seedTrack, b, taste));
     }
 
