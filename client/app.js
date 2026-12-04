@@ -5344,6 +5344,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             } else if (nextCard) {
                 nextCard.remove();
             }
+            if (window.Lyrics && typeof window.Lyrics.syncToSidePanel === 'function') {
+                window.Lyrics.syncToSidePanel();
+            }
             return;
         }
         _lastSideTrackKey = trackKey;
@@ -5447,6 +5450,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         `;
 
         sideNowPlayingContent.innerHTML = html;
+
+        if (window.Lyrics && typeof window.Lyrics.syncToSidePanel === 'function') {
+            window.Lyrics.syncToSidePanel();
+        }
 
         // Attach Spotify-Grade Card Listeners
         document.getElementById('sideNowLikeBtn')?.addEventListener('click', () => {
@@ -5597,15 +5604,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             lyricsTrackTitle.textContent = cleanTitle;
             lyricsTrackArtist.textContent = cleanArtist;
-            Lyrics.loadLyricsForTrack(track);
 
             syncAllSongRowPlayButtons(AudioPlayer.isPlaying || !AudioPlayer.audio.paused);
 
-            // Spotify-style: Show current playing podcast or song on the side
+            // Spotify-style: Render side panel BEFORE loading lyrics so cached lyrics aren't overwritten
             updateSidePanel(track);
             if (window.innerWidth >= 1150 && sidePanel?.classList.contains('collapsed')) {
                 openSidePanel('nowplaying');
             }
+
+            Lyrics.loadLyricsForTrack(track);
 
             // Sync with Desktop Miniplayer
             if (typeof Miniplayer !== 'undefined' && Miniplayer.isOpen) {
@@ -5661,6 +5669,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         const sideNpPlayBtn = document.getElementById('sideNpPlayPauseBtn');
         if (sideNpPlayBtn) {
             sideNpPlayBtn.textContent = isPlaying ? '⏸' : '▶';
+        }
+
+        // Sync live lyrics timer state with play state
+        if (window.Lyrics) {
+            if (isPlaying && typeof window.Lyrics.startLiveSyncLoop === 'function') {
+                window.Lyrics.startLiveSyncLoop();
+            } else if (!isPlaying && typeof window.Lyrics.stopLiveSyncLoop === 'function') {
+                window.Lyrics.stopLiveSyncLoop();
+            }
         }
 
         // Sync with Desktop Miniplayer
@@ -5808,9 +5825,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (open) {
             closeSidePanel();
             lyricsModal.classList.add('active');
+            const curTime = AudioPlayer?.audio?.currentTime || 0;
             requestAnimationFrame(() => {
-                if (typeof Lyrics?.updateActiveLineDOM === 'function') Lyrics.updateActiveLineDOM();
+                if (typeof Lyrics?.updateTime === 'function') Lyrics.updateTime(curTime, true);
+                if (typeof Lyrics?.updateActiveLineDOM === 'function') Lyrics.updateActiveLineDOM(true);
+                if (AudioPlayer?.audio && !AudioPlayer.audio.paused && typeof Lyrics?.startLiveSyncLoop === 'function') {
+                    Lyrics.startLiveSyncLoop();
+                }
             });
+            setTimeout(() => {
+                if (lyricsModal.classList.contains('active') && typeof Lyrics?.updateActiveLineDOM === 'function') {
+                    Lyrics.updateActiveLineDOM(true);
+                }
+            }, 90);
         } else {
             lyricsModal.classList.remove('active');
         }

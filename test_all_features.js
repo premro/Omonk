@@ -507,6 +507,110 @@ async function runAllFeatureTests() {
         `UniqueIn21=${new Set(autoplayTrace).size}, TopKSampleVariety=${pickedIdsTrial.size}`
     );
 
+    // 6. UC-Spotify PCA + Sublinear N-Gram TF-IDF + Euclidean RBF + KNN Rating Ensemble
+    Rec.clearHistory();
+    const pcaScored = Rec.scoreCandidates(
+        { id: 'pca_seed', title: 'Nenjukkul Peidhidum', artist: 'Harris Jayaraj, Hariharan', album: 'Vaaranam Aayiram', language: 'tamil', duration: 320 },
+        [
+            { id: 'pca_sim', title: 'Mundhinam Parthene', artist: 'Harris Jayaraj, Naresh Iyer', album: 'Vaaranam Aayiram', language: 'tamil', duration: 310 },
+            { id: 'pca_rap', title: 'Club Remix Drop', artist: 'Asal Kolaar, Paal Dabba', album: 'Party Club', language: 'tamil', duration: 155 }
+        ],
+        { disableArtistCooldown: true, corpus: recCatalog }
+    );
+    const ngSimSameAlbum = pcaScored.find(s => s.track.id === 'pca_sim');
+    const ngSimRap = pcaScored.find(s => s.track.id === 'pca_rap');
+    assertTest(
+        'FEAT-REC-06: UC-Spotify 8-PC PCA + Euclidean RBF + Sublinear N-Gram + KNN ranks Vaaranam Aayiram ballad above party rap',
+        Boolean(ngSimSameAlbum && ngSimRap) &&
+        pcaScored[0].track.id === 'pca_sim' &&
+        ngSimSameAlbum.breakdown.pcaComponents === 8 &&
+        ngSimSameAlbum.breakdown.pcaVariance > 0.7 &&
+        ngSimSameAlbum.breakdown.namesNgramSim > ngSimRap.breakdown.namesNgramSim &&
+        ngSimSameAlbum.breakdown.knnRating > ngSimRap.breakdown.knnRating,
+        `Top=${pcaScored[0]?.track?.id}, PCA=${ngSimSameAlbum?.breakdown?.pcaComponents} (${((ngSimSameAlbum?.breakdown?.pcaVariance || 0) * 100).toFixed(1)}%), NGram=${ngSimSameAlbum?.breakdown?.namesNgramSim?.toFixed(3)}>${ngSimRap?.breakdown?.namesNgramSim?.toFixed(3)}, KNN=${ngSimSameAlbum?.breakdown?.knnRating?.toFixed(2)}>${ngSimRap?.breakdown?.knnRating?.toFixed(2)}`
+    );
+
+    // SECTION 10: LIVE LYRICS ENGINE & AUTO-SYNC TESTS (FEAT-LYR)
+    console.log('\n>>> [SECTION 10: LIVE LYRICS PARSER, SYNC & PLAIN-TEXT AUTO-PACING]');
+    const { LyricsManager } = require('./client/lyrics.js');
+    const lyrMgr = new LyricsManager();
+    const lyrMulti = lyrMgr.parseLRC('[offset:500]\r\n[00:10.00][01:15.50]Chorus Line\r\n[1:05.2]Bridge Line\r\n');
+    assertTest(
+        'FEAT-LYR-03: parseLRC supports CRLF, [offset:ms], 1-digit minutes & multi-timestamp lines',
+        lyrMulti.length === 3 &&
+        Math.abs(lyrMulti[0].time - 9.5) < 0.05 &&
+        Math.abs(lyrMulti[1].time - 64.7) < 0.05 &&
+        Math.abs(lyrMulti[2].time - 75.0) < 0.05,
+        `Times=${lyrMulti.map(x => x.time.toFixed(2)).join(',')}`
+    );
+
+    // Mock DOM container & verify live updateTime line progression
+    const mockLinesDom = [];
+    let lastInnerHtml = '';
+    const mockLyrContainer = {
+        clientHeight: 400,
+        scrollTop: 0,
+        getBoundingClientRect: () => ({ top: 0, height: 400 }),
+        scrollTo({ top }) { this.scrollTop = top; },
+        set innerHTML(val) {
+            lastInnerHtml = val;
+            mockLinesDom.length = 0;
+            const re = /data-index="(\d+)" data-time="([^"]+)"/g;
+            let m;
+            while ((m = re.exec(val)) !== null) {
+                const idx = parseInt(m[1], 10);
+                mockLinesDom.push({
+                    idx,
+                    _cls: new Set(['lyric-line']),
+                    classList: {
+                        contains: (c) => mockLinesDom[idx]._cls.has(c),
+                        toggle: (c, force) => force ? mockLinesDom[idx]._cls.add(c) : mockLinesDom[idx]._cls.delete(c)
+                    },
+                    getAttribute: (k) => (k === 'data-time' ? m[2] : String(idx)),
+                    addEventListener() {},
+                    getBoundingClientRect: () => ({ top: idx * 50, height: 40 })
+                });
+            }
+        },
+        querySelectorAll: (sel) => (sel === '.lyric-line' ? mockLinesDom : [])
+    };
+    lyrMgr.bindContainer(mockLyrContainer);
+    lyrMgr.currentTrack = { id: 'lyr_t1', title: 'Test Live', artist: 'Artist', duration: 120 };
+    lyrMgr.applyFetchedData({
+        syncedLyrics: '[00:05.00]Line One\n[00:15.00]Line Two\n[00:30.00]Line Three',
+        plainLyrics: '',
+        hasDual: false
+    });
+    lyrMgr.updateTime(6);
+    const idxAt6 = lyrMgr.activeLineIndex;
+    const dom0Active = mockLinesDom[0]?.classList.contains('active');
+    lyrMgr.updateTime(18);
+    const idxAt18 = lyrMgr.activeLineIndex;
+    const dom1Active = mockLinesDom[1]?.classList.contains('active') && !mockLinesDom[0]?.classList.contains('active');
+    assertTest(
+        'FEAT-LYR-04: Live updateTime advances activeLineIndex & active DOM line accurately',
+        idxAt6 === 0 && dom0Active && idxAt18 === 1 && dom1Active && lastInnerHtml.includes('Line Two'),
+        `at6s=${idxAt6}, at18s=${idxAt18}`
+    );
+
+    // Plain lyrics auto-pacing live mode
+    lyrMgr.applyFetchedData({
+        syncedLyrics: '',
+        plainLyrics: 'First verse sung softly\nSecond verse rises high\nChorus echoes loud\nOutro fades gently',
+        hasDual: false
+    });
+    const plainTimedCount = lyrMgr.currentLyrics.length;
+    const isAutoFlag = lyrMgr.isAutoSynced === true;
+    lyrMgr.updateTime(0);
+    const idxStartPlain = lyrMgr.activeLineIndex;
+    lyrMgr.updateTime(70);
+    const idxMidPlain = lyrMgr.activeLineIndex;
+    assertTest(
+        'FEAT-LYR-05: Plain lyrics auto-pace into live timed lines for continuous karaoke highlighting',
+        isAutoFlag && plainTimedCount === 4 && idxMidPlain > idxStartPlain && idxMidPlain >= 1,
+        `AutoSynced=${isAutoFlag}, Lines=${plainTimedCount}, StartIdx=${idxStartPlain}, MidIdx=${idxMidPlain}`
+    );
+
     server.close();
 
     console.log('\n================================================================================');

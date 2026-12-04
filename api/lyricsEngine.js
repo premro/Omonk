@@ -157,6 +157,7 @@ async function fetchLyrics(title, artist = '', duration = 0, language = '') {
     const cTitle = cleanTitle(title);
     const primaryArtist = (artist || '').split(/[,&]/)[0].trim();
 
+    let fallbackGetCandidate = null;
     if (cTitle) {
         let getUrl = `https://lrclib.net/api/get?track_name=${encodeURIComponent(cTitle)}`;
         if (primaryArtist) getUrl += `&artist_name=${encodeURIComponent(primaryArtist)}`;
@@ -176,8 +177,11 @@ async function fetchLyrics(title, artist = '', duration = 0, language = '') {
                     artistName: d.artistName || artist,
                     hasDual: false
                 };
-                setBoundedCache(cacheKey, resObj);
-                return resObj;
+                if (d.syncedLyrics && d.syncedLyrics.trim().length > 20) {
+                    setBoundedCache(cacheKey, resObj);
+                    return resObj;
+                }
+                fallbackGetCandidate = resObj;
             }
         }
     }
@@ -218,10 +222,17 @@ async function fetchLyrics(title, artist = '', duration = 0, language = '') {
                     } : null,
                     nativeLabel: nativeCand ? nativeCand.scriptLabel : '🌐 Native'
                 };
-                setBoundedCache(cacheKey, resObj);
-                return resObj;
+                if (best.syncedLyrics || !fallbackGetCandidate) {
+                    setBoundedCache(cacheKey, resObj);
+                    return resObj;
+                }
             }
         }
+    }
+
+    if (fallbackGetCandidate) {
+        setBoundedCache(cacheKey, fallbackGetCandidate);
+        return fallbackGetCandidate;
     }
 
     const notFound = { success: false, syncedLyrics: '', plainLyrics: '', hasDual: false };

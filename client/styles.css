@@ -1458,14 +1458,24 @@ input:checked + .slider:before {
 .lyrics-modal {
     max-width: 750px;
     height: 75vh;
+    overflow: hidden;
+}
+
+#lyricsContainer {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scroll-behavior: smooth;
+    padding-right: 4px;
 }
 
 .synced-lyrics-list {
     display: flex;
     flex-direction: column;
     gap: 18px;
-    padding: 20px 0;
-    overflow-y: auto;
+    padding: 20px 0 40vh;
+    overflow-y: visible;
 }
 
 .lyric-line {

@@ -817,6 +817,8 @@ class AudioPlayerEngine {
                 this.preloadNextTrackStream();
             }
             if (this.onPlayStateChange) this.onPlayStateChange(true);
+            if (this.onTimeUpdate) this.onTimeUpdate(el.currentTime || 0, el.duration || 0);
+            if (window.Lyrics?.startLiveSyncLoop) window.Lyrics.startLiveSyncLoop();
         });
 
         el.addEventListener('pause', () => {
@@ -830,6 +832,7 @@ class AudioPlayerEngine {
             }
             window.MediaSessionService?.setPlaybackState('paused');
             this.syncPositionState(undefined, true);
+            if (window.Lyrics?.stopLiveSyncLoop) window.Lyrics.stopLiveSyncLoop();
             if (this.onPlayStateChange) this.onPlayStateChange(false);
             this.savePlaybackState();
         });
@@ -860,6 +863,9 @@ class AudioPlayerEngine {
 
         el.addEventListener('seeked', () => {
             this.syncPositionState(undefined, true);
+            if (this.onTimeUpdate) {
+                this.onTimeUpdate(el.currentTime || 0, el.duration || 0);
+            }
             if (window.MediaSessionService?.isNative) {
                 window.MediaSessionService.setPlaybackState((!el.paused && !el.ended) ? 'playing' : 'paused');
             }
