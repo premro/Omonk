@@ -40,7 +40,7 @@ npm test
 
 1. Open your terminal and navigate to the project directory:
    ```bash
-   cd /Users/prem-19467/Documents/Omonk
+   cd /Users/prem/Documents/Omonk
    ```
 
 2. Review git status and stage all files:
