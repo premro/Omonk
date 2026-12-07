@@ -1422,7 +1422,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
             });
-            res.end(JSON.stringify({ success: true, version: '9.2.0', build: 1795720200002, timestamp: Date.now() }));
+            res.end(JSON.stringify({ success: true, version: '9.2.1', build: 1795720200002, timestamp: Date.now() }));
             return;
         }
 

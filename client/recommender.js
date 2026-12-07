@@ -1,9 +1,10 @@
 /**
- * Omonk Spotify Recommendation Engine (ucalyptus/Spotify-Recommendation-Engine Architecture)
+ * Omonk Spotify Recommendation Engine, adapting feature-cosine and nearest-neighbor ideas from
+ * https://github.com/virajbhutada/music-recommendation-system
  * -----------------------------------------------------------------------------------------
- * Pure client-side JavaScript implementation inspired directly by:
- * https://github.com/ucalyptus/Spotify-Recommendation-Engine
- * (Zero Python runtime, zero Streamlit, zero deprecated Spotify audio-features/recommendations APIs).
+ * Pure client-side JavaScript implementation. The linked reference includes a fixed
+ * meditation/relaxation catalog, so Omonk applies its cosine and neighbor-scoring approach
+ * to the live language-filtered catalog instead of importing that dataset.
  *
  * Core Pipeline:
  *  1. 12-Feature Acoustic & Audio Matrix:
@@ -67,10 +68,10 @@
     },
     // Blend weights: Stacked TF-IDF Cosine + PCA Cosine/Euclidean + KNN Rating + Tree Ensemble + Feedback
     blendWeights: {
-      vibeTfIdfCosine: 0.34,
-      namesNgramCosine: 0.14,
-      acousticCosine: 0.15,
-      euclideanRbf: 0.12,
+      vibeTfIdfCosine: 0.30,
+      namesNgramCosine: 0.12,
+      acousticCosine: 0.20,
+      euclideanRbf: 0.15,
       knnRatingScore: 0.11,
       treeEnsemble: 0.06,
       metaTfIdfCosine: 0.04,

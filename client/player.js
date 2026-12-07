@@ -2225,6 +2225,22 @@ class AudioPlayerEngine {
         return null;
     }
 
+    isCurrentTrack(track) {
+        const active = this.getCurrentTrack();
+        if (!active || !track) return false;
+        if (active === track) return true;
+        const activeId = String(active.id || '').trim();
+        const candidateId = String(track.id || '').trim();
+        if (activeId && candidateId) return activeId === candidateId;
+        const normalize = (value) => String(value || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+        const activeTitle = normalize(active.title);
+        const candidateTitle = normalize(track.title);
+        if (!activeTitle || activeTitle !== candidateTitle) return false;
+        const activeArtist = normalize(active.artist || active.primaryArtist);
+        const candidateArtist = normalize(track.artist || track.primaryArtist);
+        return !activeArtist || !candidateArtist || activeArtist === candidateArtist;
+    }
+
     async togglePlay() {
         let cur = this.getCurrentTrack();
         const active = this.audio;

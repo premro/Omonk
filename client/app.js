@@ -5604,7 +5604,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (_trackChangeUiRaf) cancelAnimationFrame(_trackChangeUiRaf);
         _trackChangeUiRaf = requestAnimationFrame(() => {
             _trackChangeUiRaf = null;
-            if (AudioPlayer.getCurrentTrack() !== track) return;
+            if (!AudioPlayer.isCurrentTrack(track)) return;
             if (_skipNextDynamicUrlSync) {
                 _skipNextDynamicUrlSync = false;
             } else {
@@ -7272,7 +7272,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.2.0";
+    const CURRENT_APP_VERSION = "9.2.1";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;
