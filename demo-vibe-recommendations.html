@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Omonk Vibe Recommendations Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #121212; color: #fff; min-height: 100vh; padding: 20px; }
+    .container { max-width: 900px; margin: 0 auto; }
+    h1 { color: #1db954; margin-bottom: 20px; }
+    .track-card { background: #1e1e1e; border-radius: 12px; padding: 16px; margin: 12px 0; display: flex; align-items: center; gap: 16px; border-left: 4px solid #1db954; transition: transform 0.2s; }
+    .track-card:hover { transform: translateX(4px); }
+    .track-card.current { border-left-color: #1db954; background: #1a2a1a; }
+    .track-card.next { border-left-color: #ff6b6b; }
+    .track-card.recommended { border-left-color: #4ecdc4; }
+    .artwork { width: 60px; height: 60px; border-radius: 8px; object-fit: cover; }
+    .track-info { flex: 1; min-width: 0; }
+    .track-title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .track-artist { font-size: 12px; color: #b3b3b3; margin-top: 2px; }
+    .track-meta { font-size: 11px; color: #888; display: flex; gap: 12px; margin-top: 4px; flex-wrap: wrap; }
+    .badge { background: #333; padding: 2px 8px; border-radius: 12px; font-size: 10px; text-transform: uppercase; }
+    .badge.vibe-sad { background: #3d2a4a; color: #bb86fc; }
+    .badge.vibe-dance { background: #2a3d4a; color: #4ecdc4; }
+    .badge.vibe-mass { background: #4a2a2a; color: #ff6b6b; }
+    .badge.vibe-romantic { background: #4a2a3d; color: #ff8fab; }
+    .badge.vibe-chill { background: #2a4a3d; color: #80ffaa; }
+    .badge.vibe-devotional { background: #3d3d2a; color: #ffe080; }
+    .badge.vibe-melodic { background: #3a3a3a; color: #aaa; }
+    .badge.lang { background: #1db954; color: #000; }
+    .why { font-size: 11px; color: #4ecdc4; font-style: italic; margin-top: 4px; }
+    .controls { display: flex; gap: 12px; margin: 20px 0; flex-wrap: wrap; }
+    button { background: #1db954; border: none; color: #fff; padding: 12px 24px; border-radius: 30px; font-weight: 600; cursor: pointer; transition: background 0.2s; }
+    button:hover { background: #1ed760; }
+    button:disabled { background: #444; cursor: not-allowed; }
+    button.secondary { background: #333; }
+    button.secondary:hover { background: #444; }
+    .input-group { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+    input, select { background: #1e1e1e; border: 1px solid #333; color: #fff; padding: 10px 16px; border-radius: 8px; }
+    input { flex: 1; min-width: 200px; }
+    select { min-width: 150px; }
+    .log { background: #0a0a0a; border-radius: 8px; padding: 16px; font-family: monospace; font-size: 12px; max-height: 300px; overflow-y: auto; color: #888; }
+    .log-entry { margin: 4px 0; }
+    .log-entry.success { color: #4ecdc4; }
+    .log-entry.error { color: #ff6b6b; }
+    .log-entry.info { color: #1db954; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 20px 0; }
+    .stat { background: #1e1e1e; border-radius: 8px; padding: 16px; text-align: center; }
+    .stat-value { font-size: 24px; font-weight: 700; color: #1db954; }
+    .stat-label { font-size: 11px; color: #888; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🎵 Omonk Vibe Recommendations Demo</h1>
+    <p style="color: #888; margin-bottom: 20px;">
+      Intelligent song recommendations with vibe matching (sad→sad, dance→dance), language preservation (Tamil→Tamil, English→English), and no repeats.
+    </p>
+
+    <div class="input-group">
+      <input type="text" id="trackTitle" placeholder="Track title (e.g., Thenpaandi Cheemayi)" value="Thenpaandi Cheemayi">
+      <input type="text" id="trackArtist" placeholder="Artist (e.g., Ilaiyaraaja)" value="Ilaiyaraaja">
+      <input type="text" id="trackAlbum" placeholder="Album (optional)" value="Payanangal Mudivathillai">
+      <select id="trackLanguage">
+        <option value="">Auto-detect language</option>
+        <option value="tamil">Tamil</option>
+        <option value="english">English</option>
+        <option value="hindi">Hindi</option>
+        <option value="telugu">Telugu</option>
+        <option value="malayalam">Malayalam</option>
+        <option value="kannada">Kannada</option>
+      </select>
+    </div>
+
+    <div class="controls">
+      <button id="btnGetNext" onclick="getNextRecommendation()">Get Next Recommendation</button>
+      <button id="btnGetQueue" onclick="getRadioQueue()" class="secondary">Get Radio Queue (20)</button>
+      <button id="btnGetMatches" onclick="getAlgorithmicMatches()" class="secondary">Algorithmic Matches (15)</button>
+      <button id="btnClear" onclick="clearAll()" class="secondary">Clear History</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="stat-value" id="statHistory">0</div><div class="stat-label">History</div></div>
+      <div class="stat"><div class="stat-value" id="statQueue">0</div><div class="stat-label">Queue</div></div>
+      <div class="stat"><div class="stat-value" id="statCurrentVibe">-</div><div class="stat-label">Current Vibe</div></div>
+      <div class="stat"><div class="stat-value" id="statCurrentLang">-</div><div class="stat-label">Current Language</div></div>
+    </div>
+
+    <div id="currentTrack" style="display: none;"></div>
+    <div id="queueContainer"></div>
+
+    <h3 style="margin: 30px 0 10px;">Activity Log</h3>
+    <div class="log" id="log"></div>
+  </div>
+
+  <script src="./vibeEngine.js"></script>
+  <script src="./spotify-vibe-recommendations.js"></script>
+  <script>
+    // Initialize recommender
+    const recommender = new SpotifyVibeRecommendations({
+      apiBase: window.API_PREFIX || ''
+    });
+
+    let currentTrack = null;
+    let radioQueue = [];
+
+    function log(message, type = 'info') {
+      const logEl = document.getElementById('log');
+      const entry = document.createElement('div');
+      entry.className = `log-entry ${type}`;
+      entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+      logEl.insertBefore(entry, logEl.firstChild);
+    }
+
+    function updateStats() {
+      document.getElementById('statHistory').textContent = recommender.history.length;
+      document.getElementById('statQueue').textContent = radioQueue.length;
+      if (currentTrack) {
+        document.getElementById('statCurrentVibe').textContent = recommender.detectVibe(currentTrack);
+        document.getElementById('statCurrentLang').textContent = recommender.detectLanguage(currentTrack) || 'auto';
+      }
+    }
+
+    function createTrackCard(track, type = 'recommended') {
+      const card = document.createElement('div');
+      card.className = `track-card ${type}`;
+      const vibe = track._vibeCategory || recommender.detectVibe(track);
+      const lang = recommender.detectLanguage(track);
+      const artwork = track.album?.images?.[0]?.url || track.artwork || 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect fill="%23333" width="60" height="60" rx="8"/></svg>';
+
+      card.innerHTML = `
+        <img class="artwork" src="${artwork}" alt="${track.name}">
+        <div class="track-info">
+          <div class="track-title">${track.name}</div>
+          <div class="track-artist">${track.artists?.[0]?.name || track.artist || 'Unknown'}</div>
+          <div class="track-meta">
+            <span class="badge vibe-${vibe}">${vibe}</span>
+            ${lang ? `<span class="badge lang">${lang}</span>` : ''}
+            ${track.popularity ? `<span class="badge">Pop: ${track.popularity}</span>` : ''}
+          </div>
+          ${track._vibeWhy ? `<div class="why">${track._vibeWhy}</div>` : ''}
+        </div>
+      `;
+      return card;
+    }
+
+    function getFormTrack() {
+      return {
+        id: 'demo_' + Date.now(),
+        name: document.getElementById('trackTitle').value,
+        artists: [{ name: document.getElementById('trackArtist').value }],
+        album: { name: document.getElementById('trackAlbum').value, images: [] },
+        duration_ms: 240000,
+        uri: 'spotify:track:demo_' + Date.now(),
+        popularity: 75
+      };
+    }
+
+    async function getNextRecommendation() {
+      const btn = document.getElementById('btnGetNext');
+      btn.disabled = true;
+      btn.textContent = 'Loading...';
+
+      try {
+        const track = getFormTrack();
+        currentTrack = track;
+        recommender.addToHistory(track);
+
+        // Display current track
+        const currentDiv = document.getElementById('currentTrack');
+        currentDiv.style.display = 'block';
+        currentDiv.innerHTML = '<h3 style="color:#1db954;margin-bottom:10px">Current Track</h3>';
+        currentDiv.appendChild(createTrackCard(track, 'current'));
+
+        const next = await recommender.getNextTrack(track, {
+          targetLanguage: document.getElementById('trackLanguage').value || null
+        });
+
+        if (next) {
+          const queueDiv = document.getElementById('queueContainer');
+          queueDiv.innerHTML = '<h3 style="color:#4ecdc4;margin:20px 0 10px">Next Recommendation</h3>';
+          queueDiv.appendChild(createTrackCard(next, 'next'));
+          log(`Recommended: ${next.name} - ${next.artists[0].name} (${next._vibeWhy})`, 'success');
+        } else {
+          log('No recommendation found', 'error');
+        }
+
+        updateStats();
+      } catch (e) {
+        log(`Error: ${e.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Get Next Recommendation';
+      }
+    }
+
+    async function getRadioQueue() {
+      const btn = document.getElementById('btnGetQueue');
+      btn.disabled = true;
+      btn.textContent = 'Loading...';
+
+      try {
+        const track = currentTrack || getFormTrack();
+        if (!currentTrack) {
+          currentTrack = track;
+          recommender.addToHistory(track);
+        }
+
+        const queue = await recommender.getRadioQueue(track, 20, {
+          history: recommender.history
+        });
+
+        radioQueue = queue;
+        const queueDiv = document.getElementById('queueContainer');
+        queueDiv.innerHTML = `<h3 style="color:#4ecdc4;margin:20px 0 10px">Radio Queue (${queue.length} tracks)</h3>`;
+        queue.forEach((t, i) => {
+          const card = createTrackCard(t, 'recommended');
+          card.querySelector('.track-title').textContent = `${i + 1}. ${t.name}`;
+          queueDiv.appendChild(card);
+        });
+
+        log(`Generated radio queue with ${queue.length} tracks`, 'success');
+        updateStats();
+      } catch (e) {
+        log(`Error: ${e.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Get Radio Queue (20)';
+      }
+    }
+
+    async function getAlgorithmicMatches() {
+      const btn = document.getElementById('btnGetMatches');
+      btn.disabled = true;
+      btn.textContent = 'Loading...';
+
+      try {
+        const track = currentTrack || getFormTrack();
+        if (!currentTrack) {
+          currentTrack = track;
+          recommender.addToHistory(track);
+        }
+
+        const matches = await recommender.getAlgorithmicMatches(track, 15);
+
+        const queueDiv = document.getElementById('queueContainer');
+        queueDiv.innerHTML = `<h3 style="color:#ff6b6b;margin:20px 0 10px">Algorithmic Matches (${matches.length} tracks)</h3>`;
+        matches.forEach((t, i) => {
+          const card = createTrackCard(t, 'recommended');
+          card.querySelector('.track-title').textContent = `${i + 1}. ${t.name}`;
+          queueDiv.appendChild(card);
+        });
+
+        log(`Found ${matches.length} algorithmic matches`, 'success');
+        updateStats();
+      } catch (e) {
+        log(`Error: ${e.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Algorithmic Matches (15)';
+      }
+    }
+
+    function clearAll() {
+      recommender.history = [];
+      currentTrack = null;
+      radioQueue = [];
+      document.getElementById('currentTrack').style.display = 'none';
+      document.getElementById('queueContainer').innerHTML = '';
+      document.getElementById('log').innerHTML = '';
+      updateStats();
+      log('Cleared all history and queue', 'info');
+    }
+
+    // Initial load
+    updateStats();
+    log('Demo ready. Enter a track and click a button to get recommendations.', 'info');
+  </script>
+</body>
+</html>

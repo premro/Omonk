@@ -70,12 +70,12 @@
     return (picked || artStr.split(/[,&]/)[0]).replace(/[.\-_]/g, ' ').trim().toLowerCase();
   }
 
-  const SAD_VIBE_RE = /\b(sad|pathos|heartbreak|valikudhu|valiye|pirinthathu|pirivu|thanimai|azhugai|kanave|uyirin|kanmani|cheemayi|thenpaandi|thenpandi|thendral vandhu|amma endru|aarariraro|kanne kalaimane|poove sempoove|pogadhe|oru kal|yaen ennai|channa mereya|agar tum saath ho|tujhe bhula diya|kabira|bekhayali|judai|luka chuppi|ae dil hai|kal ho na|someone like you|fix you|the night we met|all too well|lovely|arcade|tears|cry|pain|grief|alone|soga|sogam)\b/i;
-  const DANCE_VIBE_RE = /\b(kuthu|dance|party|club|edm|remix|bass|beat|dappan|item|dj|disco|thara local|jala jala|arabic kuthu|jimikki|dhol|nacho|fast|gym|power|alappara|bottle|machi|tasmac|sarakku|vethalaiya|vethala|potendi|billa|mankatha|baila|bailaa|thiruvizha|dappankuthu|aaluma|doluma|marana mass|vaathi coming|naa ready|jalabulanjangu|jalabulajangu|sodakku|otha sollaala|chinna machan|appadi podu|podu|o podu|nakka mukka|jithu jilladi|danga maari|donu donu|why this kolaveri|saroja|saman|nikolo|chennai 600028|jalsa|pannungada|manmadha raasa|taxi taxi|urvasi|mukkala|pettai|chikku bukku|rowdy baby|selfie pulla|vaadi pulla|no money|top tucker|kaavaalaa|kaavaala|chill bro|verithanam|pathala|guleba|kutti story|dandanakka|gana|gaana|whistle podu|manasilaayo|golden sparrow|matta|peppy|upbeat|funk|bhangra|lungi dance|badtameez|kar gayi chull|kala chashma|vaada bin laada|rap|drill|hip hop|rock)\b/i;
-  const MASS_VIBE_RE = /\b(mass|anthem|brass|hero|intro|whistle|thala|badass|hukum|tiger|jailer|master|leo|beast|vikram|roar|bgm|theme|veera|veezha veera|hunter|raavana|god mode|powerhouse|bloody sweet|kaththi|mersal|theri|kabali|neruppu da|aalaporan|petta|teaser)\b/i;
-  const CHILL_VIBE_RE = /\b(chill|lofi|lo-fi|relax|peace|calm|coffee|night|breeze|ambient|aesthetic|slowed|reverb|unplugged|lullaby)\b/i;
-  const DEVOTIONAL_VIBE_RE = /\b(devotional|bhajan|carnatic|classical|raga|temple|flute|violin|nadaswaram|sloka|stotram|om|shiva|krishna|murugan|ayyappa|bakthi|bhakti|suprabhatam)\b/i;
-  const ROMANTIC_VIBE_RE = /\b(kadhal|kaadhal|love|romance|romantic|melody|anbe|acoustic|nee|nenjam|kanne|penne|vizhi|heart|soft|sweet|duet|priya|prema|ishq|pyaar|mohabbat|tum hi ho|kesariya|perfect|golden hour|ennavale|munbe vaa|vaseegara|poongatrile|uyire|suttrum vizhi|new york nagaram|moongil thottam|thalli pogathey|pookkale|nenjukkul|ennodu nee|hosanna|vinnaithaandi|venmathiye)\b/i;
+  const SAD_VIBE_RE = /\b(sad|pathos|heartbreak|valikudhu|valiye|pirinthathu|pirivu|thanimai|azhugai|kanave|uyirin|kanmani|cheemayi|thenpaandi|thenpandi|thendral vandhu|amma endru|aarariraro|kanne kalaimane|poove sempoove|pogadhe|oru kal|yaen ennai|channa mereya|agar tum saath ho|tujhe bhula diya|kabira|bekhayali|judai|luka chuppi|ae dil hai|kal ho na|someone like you|hello|when we were young|easy on me|all i ask|fix you|the scientist|the night we met|all too well|lovely|arcade|drivers license|glimpse of us|die with a smile|let her go|skinny love|stay with me|tears|cry|pain|grief|alone|lonely|broken|hurt|goodbye|soga|sogam)\b/i;
+  const DANCE_VIBE_RE = /\b(kuthu|dance|party|club|edm|remix|bass|beat|dappan|item|dj|disco|thara local|jala jala|arabic kuthu|jimikki|dhol|nacho|fast|gym|power|alappara|bottle|machi|tasmac|sarakku|vethalaiya|vethala|potendi|billa|mankatha|baila|bailaa|thiruvizha|dappankuthu|aaluma|doluma|marana mass|vaathi coming|naa ready|jalabulanjangu|jalabulajangu|sodakku|otha sollaala|chinna machan|appadi podu|podu|o podu|nakka mukka|jithu jilladi|danga maari|donu donu|why this kolaveri|saroja|saman|nikolo|chennai 600028|jalsa|pannungada|manmadha raasa|taxi taxi|urvasi|mukkala|pettai|chikku bukku|rowdy baby|selfie pulla|vaadi pulla|no money|top tucker|kaavaalaa|kaavaala|chill bro|verithanam|pathala|guleba|kutti story|dandanakka|gana|gaana|whistle podu|manasilaayo|golden sparrow|matta|peppy|upbeat|funk|bhangra|lungi dance|badtameez|kar gayi chull|kala chashma|vaada bin laada|blinding lights|starboy|save your tears|after hours|levitating|don'?t start now|physical|espresso|uptown funk|can'?t stop the feeling|titanium|wake me up|dynamite|butter|synthwave|synthpop|electronic|house|techno|pop dance)\b/i;
+  const MASS_VIBE_RE = /\b(mass|anthem|brass|hero|intro|whistle|thala|badass|hukum|tiger|jailer|master|leo|beast|vikram|roar|bgm|theme|veera|veezha veera|hunter|raavana|god mode|powerhouse|bloody sweet|kaththi|mersal|theri|kabali|neruppu da|aalaporan|petta|teaser|believer|thunder|natural|enemy|bones|humble|sicko mode|goosebumps|rap|drill|hip hop|rock)\b/i;
+  const CHILL_VIBE_RE = /\b(chill|lofi|lo-fi|relax|peace|calm|coffee|midnight|breeze|ambient|aesthetic|slowed|reverb|unplugged|lullaby|midnight city|ocean eyes|vienna|golden hour|dandelions|snowfall|sweater weather|night changes|sunflower|circles|acoustic|indie)\b/i;
+  const DEVOTIONAL_VIBE_RE = /\b(devotional|bhajan|carnatic|classical|raga|temple|flute|violin|nadaswaram|sloka|stotram|om|shiva|krishna|murugan|ayyappa|bakthi|bhakti|suprabhatam|gospel|worship)\b/i;
+  const ROMANTIC_VIBE_RE = /\b(kadhal|kaadhal|love|romance|romantic|melody|anbe|acoustic|nee|nenjam|kanne|penne|vizhi|heart|soft|sweet|duet|priya|prema|ishq|pyaar|mohabbat|tum hi ho|kesariya|perfect|ennavale|munbe vaa|vaseegara|poongatrile|uyire|suttrum vizhi|new york nagaram|moongil thottam|thalli pogathey|pookkale|nenjukkul|ennodu nee|hosanna|vinnaithaandi|venmathiye|all of me|thinking out loud|until i found you|lover|a thousand years)\b/i;
 
   function isVibeCompatible(seedVibe, candVibe, strict = true) {
     if (!seedVibe || !candVibe || candVibe === seedVibe) return true;
@@ -88,7 +88,7 @@
       return candVibe === 'romantic' || (!strict && candVibe === 'melodic');
     }
     if (seedVibe === 'romantic') {
-      return candVibe === 'romantic' || candVibe === 'chill' || candVibe === 'melodic';
+      return candVibe === 'romantic' || candVibe === 'chill' || (!strict && (candVibe === 'melodic' || candVibe === 'sad'));
     }
     if (seedVibe === 'chill') {
       return candVibe === 'chill' || candVibe === 'romantic' || candVibe === 'melodic';
@@ -100,14 +100,35 @@
     return candVibe === 'melodic' || candVibe === 'romantic' || candVibe === 'chill';
   }
 
-  function getVibeSearchKeyword(vibe) {
-    if (vibe === 'sad') return 'sad pathos melody';
-    if (vibe === 'dance') return 'dance kuthu party';
-    if (vibe === 'mass') return 'mass bgm theme';
-    if (vibe === 'romantic') return 'romantic melody kadhal';
-    if (vibe === 'chill') return 'chill lofi relax';
-    if (vibe === 'devotional') return 'devotional classical';
-    return 'melody';
+  function getVibeSearchKeyword(vibe, lang = '') {
+    const l = String(lang || '').toLowerCase().trim();
+    if (l === 'tamil' || !l) {
+      if (l === 'tamil') {
+        if (vibe === 'sad') return 'sad pathos melody';
+        if (vibe === 'dance') return 'dance kuthu party';
+        if (vibe === 'mass') return 'mass bgm theme';
+        if (vibe === 'romantic') return 'romantic melody kadhal';
+        if (vibe === 'chill') return 'chill lofi relax';
+        if (vibe === 'devotional') return 'devotional classical';
+        return 'melody';
+      }
+    }
+    if (l === 'hindi') {
+      if (vibe === 'sad') return 'sad emotional';
+      if (vibe === 'dance') return 'dance party club';
+      if (vibe === 'mass') return 'anthem energetic';
+      if (vibe === 'romantic') return 'romantic love';
+      if (vibe === 'chill') return 'chill lofi acoustic';
+      if (vibe === 'devotional') return 'sufi devotional';
+      return 'melody hits';
+    }
+    if (vibe === 'sad') return 'sad emotional ballad';
+    if (vibe === 'dance') return 'dance pop upbeat';
+    if (vibe === 'mass') return 'anthem energetic rock';
+    if (vibe === 'romantic') return 'romantic love ballad';
+    if (vibe === 'chill') return 'chill indie lofi';
+    if (vibe === 'devotional') return 'classical instrumental';
+    return 'pop hits';
   }
 
 
@@ -117,21 +138,24 @@
    */
   function detectVibeCategory(track) {
     if (!track) return 'melodic';
-    const raw = `${track.title || ''} ${track.artist || ''} ${track.album || ''} ${track.mood || ''} ${track.vibe || ''}`.toLowerCase();
+    if (track._vibeCategory && ['sad', 'romantic', 'dance', 'mass', 'chill', 'devotional', 'melodic'].includes(track._vibeCategory)) {
+      return track._vibeCategory;
+    }
+    const raw = `${track.title || ''} ${track.artist || ''} ${track.album || ''} ${track.mood || ''} ${track.vibe || ''} ${track.genre || ''}`.toLowerCase();
 
     // 1. Sad / Pathos / Heartbreak / Emotional Ballad
     if (SAD_VIBE_RE.test(raw)) {
       return 'sad';
     }
 
-    // 2. Energetic / Dance / Party / Kuthu
-    if (DANCE_VIBE_RE.test(raw)) {
-      return 'dance';
-    }
-
-    // 3. Mass / Anthem / Hero BGM
+    // 2. Mass / Anthem / Hero BGM
     if (MASS_VIBE_RE.test(raw)) {
       return 'mass';
+    }
+
+    // 3. Energetic / Dance / Party / Kuthu / Synthpop
+    if (DANCE_VIBE_RE.test(raw)) {
+      return 'dance';
     }
 
     // 4. Chill / Lo-Fi / Relaxing
@@ -149,6 +173,12 @@
       return 'romantic';
     }
 
+    const g = String(track.genre || '').toLowerCase();
+    if (/dance|electronic|house|edm|hip-hop|rap|disco|funk|synth/.test(g)) return 'dance';
+    if (/rock|metal/.test(g)) return 'mass';
+    if (/ambient|chill|lo-fi|jazz|folk|acoustic|indie/.test(g)) return 'chill';
+    if (/classical|devotional|gospel/.test(g)) return 'devotional';
+
     // Acoustic feature fallbacks (only apply when explicit numeric energy/bpm exist)
     const hasBpm = typeof track.bpm === 'number' && !isNaN(track.bpm);
     const hasEnergy = typeof track.energy === 'number' && !isNaN(track.energy);
@@ -160,7 +190,7 @@
     return 'melodic';
   }
 
-  const NON_SONG_RE = /\b(karaoke|instrumental|minus\s*one|party\s*tyme|prosource|ameritz|serene\s*songs|made\s*pop|backing\s*version|tribute|thirukkural|thirupathigam|namasivaya|kolaru|sloka|stotram|mantra|discourse|audiobook|speech|dialogue)\b/i;
+  const NON_SONG_RE = /\b(karaoke|instrumental|minus\s*one|party\s*tyme|prosource|ameritz|serene\s*songs|made\s*pop|made\s*famous\s*by|in\s*the\s*style\s*of|soundalike|backing\s*version|tribute|hello\s*i'?m|lullaby\s*version|piano\s*tribute|string\s*quartet|thirukkural|thirupathigam|namasivaya|kolaru|sloka|stotram|mantra|discourse|audiobook|speech|dialogue)\b/i;
 
   const CLASSIC_ARTIST_RE = /\b(t\.?\s*m\.?\s*soundararajan|l\.?\s*r\.?\s*eswari|p\.?\s*susheela|m\.?\s*s\.?\s*viswanathan|k\.?\s*v\.?\s*mahadevan|a\.?\s*m\.?\s*rajah|ghantasala|p\.?\s*b\.?\s*srinivas|malaysia\s*vasudevan|lata\s*mangeshkar|kishore\s*kumar|mohammed\s*rafi|asha\s*bhosle|mukesh|manna\s*dey)\b/i;
   const MODERN_ARTIST_RE = /\b(anirudh|sai\s*abhyankkar|hiphop\s*tamizha|g\.?\s*v\.?\s*prakash|sam\s*c\.?\s*s\.?|leon\s*james|sean\s*roldan|asal\s*kolaar|paal\s*dabba)\b/i;
@@ -197,15 +227,17 @@
   function detectLanguage(track) {
     if (!track) return '';
     let lang = (track.language || '').toLowerCase().trim();
-    if (lang && lang !== 'unknown' && lang !== 'all' && lang !== 'mixed') return lang;
-
     const text = `${track.title || ''} ${track.artist || ''} ${track.album || ''}`.toLowerCase();
+
     if (/[\u0b80-\u0bff]/.test(text)) return 'tamil';
     if (/[\u0900-\u097f]/.test(text)) return 'hindi';
     if (/[\u0c00-\u0c7f]/.test(text)) return 'telugu';
     if (/[\u0d00-\u0d7f]/.test(text)) return 'malayalam';
     if (/[\u0c80-\u0cff]/.test(text)) return 'kannada';
     if (/[\u0a00-\u0a7f]/.test(text)) return 'punjabi';
+
+    if (/kolaveri|munbe vaa|vaathi coming|arabic kuthu/i.test(text) && /anirudh|dhanush|rahman/i.test(text)) return 'tamil';
+    if (lang && lang !== 'unknown' && lang !== 'all' && lang !== 'mixed') return lang;
 
     const punjabiArtists = ['karan aujla', 'diljit dosanjh', 'ap dhillon', 'sidhu moose wala', 'guru randhawa', 'shubh', 'ammy virk', 'punjabi'];
     if (punjabiArtists.some(pa => text.includes(pa))) return 'punjabi';
@@ -219,12 +251,12 @@
     const malayalamArtists = ['sushin shyam', 'hesham abdul wahab', 'vineeth sreenivasan', 'shaan rahman', 'mollywood', 'malayalam'];
     if (malayalamArtists.some(ma => text.includes(ma))) return 'malayalam';
 
-    const englishArtists = ['taylor swift', 'the weeknd', 'ed sheeran', 'dua lipa', 'drake', 'post malone', 'billie eilish', 'justin bieber', 'coldplay', 'bruno mars', 'eminem', 'sabrina carpenter', 'madcon', 'ariana grande', 'charlie puth', 'imagine dragons'];
+    const englishArtists = ['taylor swift', 'the weeknd', 'adele', 'ed sheeran', 'dua lipa', 'drake', 'post malone', 'billie eilish', 'justin bieber', 'coldplay', 'bruno mars', 'eminem', 'sabrina carpenter', 'madcon', 'ariana grande', 'charlie puth', 'imagine dragons', 'm83', 'olivia rodrigo', 'sza', 'kendrick lamar', 'lady gaga', 'harry styles', 'shawn mendes', 'calvin harris', 'daft punk', 'sam smith'];
     if (englishArtists.some(ea => text.includes(ea))) return 'english';
 
-    if (text.includes('blackpink') || text.includes('jungkook') || text.includes('bts')) return 'korean';
-    if (text.includes('yoasobi')) return 'japanese';
-    if (text.includes('bad bunny')) return 'spanish';
+    if (text.includes('blackpink') || text.includes('jungkook') || text.includes('bts') || text.includes('newjeans')) return 'korean';
+    if (text.includes('yoasobi') || text.includes('fujii kaze')) return 'japanese';
+    if (text.includes('bad bunny') || text.includes('karol g')) return 'spanish';
 
     const tamilArtists = ['anirudh', 'a.r. rahman', 'ar rahman', 'rahman', 'harris jayaraj', 'yuvan', 'ilaiyaraaja', 'ilayaraja', 'sid sriram', 'pradeep kumar', 'santhosh narayanan', 'g.v. prakash', 'gv prakash', 'hiphop tamizha', 'dharan', 'd. imman', 'sean roldan', 'sai abhyankkar', 'vidyasagar', 'kollywood', 'tamil'];
     if (tamilArtists.some(ta => text.includes(ta))) return 'tamil';
@@ -321,14 +353,19 @@
     // 5. Artist DNA Fallback
     else {
       const art = (track.artist || '').toLowerCase();
-      if (art.includes('anirudh') || art.includes('bad bunny') || art.includes('diljit') || art.includes('karan aujla')) {
+      if (art.includes('anirudh') || art.includes('bad bunny') || art.includes('diljit') || art.includes('karan aujla') || art.includes('dua lipa') || art.includes('the weeknd') || art.includes('calvin harris')) {
         inferredBpm = hasNumericBpm ? bpm : 124;
         inferredEnergy = hasNumericEnergy ? energy : 0.82;
         inferredMood = 'energetic';
         inferredTempo = 'fast';
-      } else if (art.includes('sid sriram') || art.includes('pradeep kumar') || art.includes('arijit singh') || art.includes('shreya ghoshal') || art.includes('chinmayi')) {
-        inferredBpm = hasNumericBpm ? bpm : 84;
-        inferredEnergy = hasNumericEnergy ? energy : 0.38;
+      } else if (art.includes('adele') || art.includes('sam smith') || art.includes('billie eilish')) {
+        inferredBpm = hasNumericBpm ? bpm : 76;
+        inferredEnergy = hasNumericEnergy ? energy : 0.34;
+        inferredMood = 'sad';
+        inferredTempo = 'slow';
+      } else if (art.includes('sid sriram') || art.includes('pradeep kumar') || art.includes('arijit singh') || art.includes('shreya ghoshal') || art.includes('chinmayi') || art.includes('ed sheeran') || art.includes('taylor swift')) {
+        inferredBpm = hasNumericBpm ? bpm : 86;
+        inferredEnergy = hasNumericEnergy ? energy : 0.42;
         inferredMood = 'romantic';
         inferredTempo = 'slow';
       } else if (art.includes('harris jayaraj') || art.includes('harris')) {
@@ -559,8 +596,8 @@
     const alb = (track.album || "").replace(/\(From.*?\)/i, "").trim();
     const art = pickComposerOrPrimaryArtist(track.artist || "");
     const seedVibe = detectVibeCategory(track);
-    const vibeKeyword = getVibeSearchKeyword(seedVibe);
     const lang = detectLanguage(track);
+    const vibeKeyword = getVibeSearchKeyword(seedVibe, lang);
 
     if (art && art.length >= 3 && !/unknown|various/i.test(art)) {
       queries.push(`${art} ${vibeKeyword}`.trim());
@@ -987,7 +1024,9 @@
         artist: currentTrack.artist || '',
         album: currentTrack.album || '',
         year: seedYear ? String(seedYear) : '',
-        lang: currentTrack.language || seedLang || ''
+        lang: currentTrack.language || seedLang || '',
+        excludeIds: Array.from(historyIds).slice(-25).join(','),
+        skippedIds: Array.isArray(taste?.skippedTracks) ? taste.skippedTracks.slice(-20).join(',') : ''
       });
       const res = await fetch(`${prefix}/api/radio?${qParams.toString()}`, signal ? { signal } : undefined);
       if (signal?.aborted) return null;
@@ -1004,7 +1043,7 @@
     // Step 2: Supplement with vibe-matched search if sparse
     if (collected.length < 6 && !signal?.aborted) {
       try {
-        const vibeKeyword = getVibeSearchKeyword(seedVibe);
+        const vibeKeyword = getVibeSearchKeyword(seedVibe, seedLang);
         const composer = pickComposerOrPrimaryArtist(currentTrack.artist || '');
         const searchQueries = [];
         if (seedLang) searchQueries.push(`${seedLang} ${vibeKeyword} hits`);
@@ -1060,6 +1099,12 @@
       const scored = collected.map((cand, idx) => {
         let dist = calculateVibeDistance(currentTrack, cand, taste);
         if (cand._fromLocal) dist += 0.45;
+        else if (cand._fromYtMix && cand._fromUpstream) dist -= 0.12;
+        else if (cand._fromYtMix) dist -= 0.08;
+        else if (cand._fromUpstream) dist -= 0.04;
+        if (typeof cand._vibeScore === 'number' && cand._vibeScore > 0) {
+          dist -= Math.min(0.14, cand._vibeScore / 2600);
+        }
         const candArtKey = cleanArtistPrimaryKey(cand.artist || '');
         if (candArtKey && recentArtistsSet.has(candArtKey)) {
           dist += 0.32;
@@ -1167,7 +1212,9 @@
         artist: seedTrack.artist || '',
         album: seedTrack.album || '',
         year: seedYear ? String(seedYear) : '',
-        lang: seedTrack.language || seedLang || ''
+        lang: seedTrack.language || seedLang || '',
+        excludeIds: Array.from(historyIds).slice(-25).join(','),
+        skippedIds: Array.isArray(taste?.skippedTracks) ? taste.skippedTracks.slice(-20).join(',') : ''
       });
       const res = await fetch(`${prefix}/api/radio?${qParams.toString()}`, signal ? { signal } : undefined);
       if (signal?.aborted) return [];
@@ -1200,7 +1247,7 @@
       vibeMatched = rawCandidates;
     }
 
-    // Multi-signal TF-IDF cosine + acoustic scoring with artist cooldown & weighted top-K queue diversification
+    // Apply the personalized recommender when available, then preserve internet and vibe ranking as a fallback.
     if (global.Recommender && typeof global.Recommender.recommendQueue === 'function' && vibeMatched.length > 0) {
       const rankedQueue = global.Recommender.recommendQueue(seedTrack, vibeMatched, Math.max(1, count - 1), {
         history: effectiveHistory,
@@ -1212,10 +1259,18 @@
       }
     }
 
-    const scored = vibeMatched.map((t, idx) => ({
-      track: t,
-      distance: calculateVibeDistance(seedTrack, t, taste) + (t._fromUpstream ? (idx * 0.003) : (t._fromRadio ? 0.16 + (idx * 0.004) : 0.55 + (idx * 0.002)))
-    }));
+    const scored = vibeMatched.map((t, idx) => {
+      let distance = calculateVibeDistance(seedTrack, t, taste);
+      if (t._fromYtMix && t._fromUpstream) distance -= 0.14;
+      else if (t._fromYtMix) distance -= 0.10;
+      else if (t._fromUpstream) distance += idx * 0.003;
+      else if (t._fromRadio) distance += 0.16 + (idx * 0.004);
+      else distance += 0.55 + (idx * 0.002);
+      if (typeof t._vibeScore === 'number' && t._vibeScore > 0) {
+        distance -= Math.min(0.18, t._vibeScore / 2200);
+      }
+      return { track: t, distance };
+    });
     scored.sort((a, b) => a.distance - b.distance);
 
     const artistCounts = new Map();
@@ -1424,7 +1479,7 @@
 
     // Step 1: Query Search API for Composer / Primary Artist vibe hits
     const primaryArt = pickComposerOrPrimaryArtist(seedTrack.artist || '');
-    const vibeKeyword = getVibeSearchKeyword(seedVibe);
+    const vibeKeyword = getVibeSearchKeyword(seedVibe, seedLang);
     if (primaryArt && primaryArt.length > 2 && !/unknown|soundtrack|va|various/i.test(primaryArt)) {
       const q = `${primaryArt} ${vibeKeyword}`;
       const res = await fetchFast(prefix + '/api/search?q=' + encodeURIComponent(q) + '&limit=12');
@@ -1511,7 +1566,7 @@
 
     if (matched.length < count && typeof fetch !== 'undefined') {
       try {
-        const vibeKeyword = getVibeSearchKeyword(sourceVibe);
+        const vibeKeyword = getVibeSearchKeyword(sourceVibe, sourceLang);
         const searchQ = sourceLang ? `${sourceLang} ${vibeKeyword} hits` : `${sourceTrack.title || ''} ${vibeKeyword}`.trim();
         const res = await fetch(`${getVibeApiPrefix()}/api/search?q=${encodeURIComponent(searchQ)}&limit=15`);
         if (res.ok) {

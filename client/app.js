@@ -1355,13 +1355,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                         }
                     }
 
-                    // Precise music queries to avoid any kids rhymes or random videos
+                    // Precise music queries adapting dynamically to the user's active language
+                    const userLang = (getActiveLanguage() || 'tamil').toLowerCase();
                     let searchQuery = query;
-                    if (query === 'release radar') searchQuery = 'latest tamil hit songs 2024';
-                    else if (query === 'new music friday') searchQuery = 'new tamil trending songs';
-                    else if (query === 'fresh finds') searchQuery = 'tamil indie pop hits';
-                    else if (query === 'mood mixes') searchQuery = 'feel good tamil melodies acoustic';
-                    else if (query === 'chill vibes') searchQuery = 'tamil chill lofi melodies';
+                    if (query === 'release radar') searchQuery = `latest ${userLang} hit songs 2024`;
+                    else if (query === 'new music friday') searchQuery = `new ${userLang} trending songs`;
+                    else if (query === 'fresh finds') searchQuery = `${userLang} indie pop hits`;
+                    else if (query === 'mood mixes') searchQuery = `feel good ${userLang} melodies acoustic`;
+                    else if (query === 'chill vibes') searchQuery = `${userLang} chill lofi melodies`;
 
                     const res = await fetch(`${API_PREFIX}/api/search?q=${encodeURIComponent(searchQuery)}&limit=20`);
                     const data = await res.json();
@@ -5076,12 +5077,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const art = t.artwork || t.image || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100';
                 const tTitle = escapeHtml(decodeHtmlEntities(t.title || 'Track'));
                 const tArtist = escapeHtml(decodeHtmlEntities(t.artist || 'Lossless Artist'));
+                const vibeWhyHtml = (!AudioPlayer.isSequentialContext && t._vibeWhy)
+                    ? `<div style="font-size: 10.5px; color: var(--accent-green, #1ed760); opacity: 0.9; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">✨ ${escapeHtml(decodeHtmlEntities(t._vibeWhy))}</div>`
+                    : '';
                 html += `
                     <div class="side-queue-item" data-queue-idx="${globalIdx}">
                         <img class="side-queue-art" src="${art}" alt="${tTitle}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100';">
                         <div class="side-queue-details">
                             <div class="side-queue-title">${tTitle}</div>
                             <div class="side-queue-sub">${tArtist}</div>
+                            ${vibeWhyHtml}
                         </div>
                         <button class="side-queue-remove-btn" data-remove-queue="${globalIdx}" title="Remove track from queue">✕</button>
                     </div>
@@ -5597,9 +5602,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const fmt = AudioPlayer.getAudioFormatInfo(track);
                 playerQualityBadge.textContent = fmt.label;
                 playerQualityBadge.classList.toggle('hi-res', fmt.isLossless);
-                playerQualityBadge.title = `Cinema Audio: ${fmt.bitrate} • Click to open Technology Engine`;
+                playerQualityBadge.title = `${fmt.codec} • ${fmt.bitrate} • Click to open Audio Studio`;
             } else {
-                playerQualityBadge.textContent = track.quality || ' Hi-Res Lossless • 320kbps Master';
+                playerQualityBadge.textContent = track.quality || 'Apple Digital Master • 320kbps AAC';
+            }
+            if (typeof refreshAudioStudioTelemetry === 'function') {
+                refreshAudioStudioTelemetry(track);
             }
 
             lyricsTrackTitle.textContent = cleanTitle;
@@ -5854,91 +5862,155 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (e.target === lyricsModal) setLyricsModalOpen(false);
     });
 
-    // 7. Equalizer Modal & 10-Band Sliders
+    // 7. Apple Digital Master & 10-Band Audio Studio
+    function refreshAudioStudioTelemetry(track = null) {
+        const telemetryEl = document.getElementById('audioStudioTelemetry');
+        if (!telemetryEl || typeof AudioPlayer.getAudioFormatInfo !== 'function') return;
+        const fmt = AudioPlayer.getAudioFormatInfo(track || AudioPlayer.getCurrentTrack());
+        const srKhz = fmt.sampleRate % 1000 === 0 ? `${fmt.sampleRate / 1000} kHz` : `${(fmt.sampleRate / 1000).toFixed(1)} kHz`;
+        const soundCheckTxt = AudioPlayer.soundCheckEnabled ? '-16 LUFS ON' : 'OFF';
+        const spatialTxt = AudioPlayer.spatialAudioEnabled ? 'Spatial ON' : 'Stereo Direct';
+        const gainVal = Number(AudioPlayer.masterGainDb || 0);
+        const gainTxt = gainVal > 0 ? `+${gainVal} dB` : '0 dB Ref';
+        telemetryEl.innerHTML = `
+            <span>Signal: <strong>${escapeHtml(fmt.bitrate)} ${escapeHtml(fmt.codec)}</strong> • <strong>${fmt.bitDepth}-bit / ${srKhz}</strong></span>
+            <span>Sound Check: <strong>${soundCheckTxt}</strong> • Stage: <strong>${spatialTxt}</strong> • Gain: <strong>${gainTxt}</strong> • Limiter: <strong>-1.0 dBTP</strong></span>
+        `;
+    }
+
     function initEqualizerSliders() {
         const freqs = [32, 64, 125, 250, 500, '1k', '2k', '4k', '8k', '16k'];
+        const activePreset = AudioPlayer.currentPreset || 'flat';
+        const initialGains = typeof AudioPlayer.getEQPresetGains === 'function'
+            ? AudioPlayer.getEQPresetGains(activePreset)
+            : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
         eqSlidersWrap.innerHTML = '';
         freqs.forEach((freq, idx) => {
             const col = document.createElement('div');
             col.className = 'eq-band-col';
+            const initVal = typeof initialGains[idx] === 'number' ? initialGains[idx] : 0;
             col.innerHTML = `
                 <span class="eq-label">+12dB</span>
-                <input type="range" class="eq-slider" min="-12" max="12" step="0.5" value="0" data-band="${idx}">
+                <input type="range" class="eq-slider" min="-12" max="12" step="0.5" value="${initVal}" data-band="${idx}">
                 <span class="eq-label">${freq}Hz</span>
             `;
             const slider = col.querySelector('input');
             slider.addEventListener('input', () => {
                 AudioPlayer.setEQBand(idx, parseFloat(slider.value));
+                refreshAudioStudioTelemetry();
             });
             eqSlidersWrap.appendChild(col);
         });
 
-        const presetGains = {
-            flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            studio: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            bassBoost: [4.0, 3.0, 1.5, 0.5, 0, 0, 0, 0, 0.5, 1.0],
-            vocalClarity: [-1.0, -0.5, 0, 1.5, 3.0, 3.0, 1.5, 0.5, 0, 0],
-            electronic: [3.5, 2.5, 1.5, 0, -1.0, 1.5, 2.0, 2.5, 3.0, 3.0],
-            acoustic: [2.0, 1.5, 0.8, 1.0, 1.5, 1.5, 2.0, 2.0, 1.5, 1.0]
+        const styleActiveChip = (btn, active) => {
+            if (!btn) return;
+            btn.classList.toggle('active', active);
+            btn.style.background = active ? 'rgba(30, 215, 96, 0.24)' : '';
+            btn.style.borderColor = active ? '#1ed760' : '';
+            btn.style.color = active ? '#1ed760' : '';
+            btn.style.fontWeight = active ? '700' : '';
         };
 
         document.querySelectorAll('[data-preset]').forEach(btn => {
+            const preset = btn.getAttribute('data-preset');
+            styleActiveChip(btn, preset === activePreset);
             btn.addEventListener('click', () => {
-                document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                const preset = btn.getAttribute('data-preset');
+                document.querySelectorAll('[data-preset]').forEach(b => styleActiveChip(b, false));
+                styleActiveChip(btn, true);
                 AudioPlayer.setEQPreset(preset);
-                const gains = presetGains[preset] || presetGains.flat;
+                const gains = typeof AudioPlayer.getEQPresetGains === 'function'
+                    ? AudioPlayer.getEQPresetGains(preset)
+                    : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
                 document.querySelectorAll('.eq-slider').forEach((slider, i) => {
                     if (gains[i] !== undefined) slider.value = gains[i];
                 });
-                showToast(`EQ Preset: ${preset}`, '🎚️');
+                refreshAudioStudioTelemetry();
+                showToast(`EQ Preset: ${btn.textContent.trim()}`, '🎚️');
             });
         });
 
-        // Dedicated Reset Button (Requested by User)
+        // Dedicated Reset Button
         const eqResetBtn = document.getElementById('eqResetBtn');
         eqResetBtn?.addEventListener('click', () => {
-            document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
-            document.querySelector('[data-preset="flat"]')?.classList.add('active');
+            document.querySelectorAll('[data-preset]').forEach(b => styleActiveChip(b, false));
+            styleActiveChip(document.querySelector('[data-preset="flat"]'), true);
             AudioPlayer.setEQPreset('flat');
             document.querySelectorAll('.eq-slider').forEach(slider => {
                 slider.value = 0;
             });
-            showToast('Equalizer reset to 0 dB Flat', '↺');
+            refreshAudioStudioTelemetry();
+            showToast('Equalizer reset to 0 dB Bit-Perfect Flat', '↺');
         });
 
-        // Apple Lossless (ALAC) Master Output Calibrator Selector
-        const savedAlacGain = localStorage.getItem('alac_master_gain_db') || '9.5';
+        // Streaming Quality Tier Selector (Master 320kbps / High 160kbps / Data Saver 96kbps)
+        const currentQuality = AudioPlayer.streamQuality || 'master';
+        document.querySelectorAll('[data-stream-quality]').forEach(btn => {
+            const tier = btn.getAttribute('data-stream-quality');
+            styleActiveChip(btn, tier === currentQuality);
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-stream-quality]').forEach(b => styleActiveChip(b, false));
+                styleActiveChip(btn, true);
+                const fmt = AudioPlayer.setStreamQuality(tier);
+                refreshAudioStudioTelemetry();
+                showToast(`Streaming Quality: ${fmt.label}`, '🎧');
+            });
+        });
+
+        // Master Output Headroom Calibration Selector (0 dB Ref / +3 dB / +6 dB)
+        const savedAlacGain = String(AudioPlayer.masterGainDb ?? 0);
         document.querySelectorAll('[data-alac-gain]').forEach(btn => {
             const val = btn.getAttribute('data-alac-gain');
-            if (val === savedAlacGain) {
-                document.querySelectorAll('[data-alac-gain]').forEach(b => {
-                    b.classList.remove('active');
-                    b.style.background = '';
-                    b.style.borderColor = '';
-                    b.style.color = '';
-                });
-                btn.classList.add('active');
-                btn.style.background = 'rgba(30, 215, 96, 0.25)';
-                btn.style.borderColor = '#1ed760';
-                btn.style.color = '#1ed760';
-            }
+            styleActiveChip(btn, val === savedAlacGain);
             btn.addEventListener('click', () => {
-                document.querySelectorAll('[data-alac-gain]').forEach(b => {
-                    b.classList.remove('active');
-                    b.style.background = '';
-                    b.style.borderColor = '';
-                    b.style.color = '';
-                });
-                btn.classList.add('active');
-                btn.style.background = 'rgba(30, 215, 96, 0.25)';
-                btn.style.borderColor = '#1ed760';
-                btn.style.color = '#1ed760';
+                document.querySelectorAll('[data-alac-gain]').forEach(b => styleActiveChip(b, false));
+                styleActiveChip(btn, true);
                 const db = parseFloat(btn.getAttribute('data-alac-gain'));
                 AudioPlayer.setStudioMasterGain(db);
-                showToast(`ALAC Output: ${db > 0 ? '+' + db + ' dB (Master Match)' : '0 dB (Direct Raw)'}`, '🎧');
+                refreshAudioStudioTelemetry();
+                showToast(`Master Output: ${db > 0 ? '+' + db + ' dB' : '0 dB Reference'}`, '🎧');
             });
+        });
+
+        // Apple Sound Check (-16 LUFS) Toggle
+        const toggleSoundCheckBtn = document.getElementById('toggleSoundCheckBtn');
+        const updateSoundCheckBtnState = () => {
+            if (!toggleSoundCheckBtn) return;
+            const active = AudioPlayer.soundCheckEnabled;
+            toggleSoundCheckBtn.classList.toggle('active', active);
+            toggleSoundCheckBtn.style.background = active ? 'rgba(30, 215, 96, 0.22)' : 'rgba(255, 255, 255, 0.05)';
+            toggleSoundCheckBtn.style.borderColor = active ? '#1ed760' : 'rgba(255, 255, 255, 0.15)';
+            toggleSoundCheckBtn.style.color = active ? '#1ed760' : '#a1a1aa';
+            toggleSoundCheckBtn.innerHTML = `<span>🎚️ Sound Check (-16 LUFS): ${active ? 'ON' : 'OFF'}</span>`;
+        };
+        updateSoundCheckBtnState();
+        toggleSoundCheckBtn?.addEventListener('click', () => {
+            AudioPlayer.setSoundCheck(!AudioPlayer.soundCheckEnabled);
+            updateSoundCheckBtnState();
+            refreshAudioStudioTelemetry();
+            showToast(`Sound Check: ${AudioPlayer.soundCheckEnabled ? 'Consistent -16 LUFS ON' : 'OFF'}`, '🎚️');
+        });
+
+        // Spatial Soundstage Toggle
+        const toggleSpatialAudioBtn = document.getElementById('toggleSpatialAudioBtn');
+        const updateSpatialBtnState = () => {
+            if (!toggleSpatialAudioBtn) return;
+            const active = AudioPlayer.spatialAudioEnabled;
+            toggleSpatialAudioBtn.classList.toggle('active', active);
+            toggleSpatialAudioBtn.style.background = active ? 'rgba(30, 215, 96, 0.22)' : 'rgba(255, 255, 255, 0.05)';
+            toggleSpatialAudioBtn.style.borderColor = active ? '#1ed760' : 'rgba(255, 255, 255, 0.15)';
+            toggleSpatialAudioBtn.style.color = active ? '#1ed760' : '#a1a1aa';
+            toggleSpatialAudioBtn.innerHTML = `<span>🫧 Spatial Soundstage: ${active ? 'ON (Wide M/S)' : 'OFF'}</span>`;
+        };
+        updateSpatialBtnState();
+        toggleSpatialAudioBtn?.addEventListener('click', () => {
+            AudioPlayer.setSpatialAudio(!AudioPlayer.spatialAudioEnabled);
+            updateSpatialBtnState();
+            refreshAudioStudioTelemetry();
+            if (AudioPlayer.getCurrentTrack() && AudioPlayer.onTrackChange) {
+                AudioPlayer.onTrackChange(AudioPlayer.getCurrentTrack());
+            }
+            showToast(`Spatial Soundstage: ${AudioPlayer.spatialAudioEnabled ? 'Wide Stereo Stage ON' : 'Direct Stereo'}`, '🫧');
         });
 
         // Vocal Clarity Boost Toggle
@@ -5950,16 +6022,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             toggleVocalBoostBtn.style.background = active ? 'rgba(30, 215, 96, 0.22)' : 'rgba(255, 255, 255, 0.05)';
             toggleVocalBoostBtn.style.borderColor = active ? '#1ed760' : 'rgba(255, 255, 255, 0.15)';
             toggleVocalBoostBtn.style.color = active ? '#1ed760' : '#a1a1aa';
-            toggleVocalBoostBtn.innerHTML = `<span>🎙️ Vocal Clarity Boost: ${active ? 'ON (+3.6 dB)' : 'OFF (Bypassed)'}</span>`;
+            toggleVocalBoostBtn.innerHTML = `<span>🎙️ Vocal Clarity: ${active ? 'ON (+1.8 dB)' : 'OFF (Bypassed)'}</span>`;
         };
         updateVocalBtnState();
         toggleVocalBoostBtn?.addEventListener('click', () => {
             AudioPlayer.setVocalClarity(!AudioPlayer.vocalClarityEnabled);
             updateVocalBtnState();
-            showToast(`Vocal Clarity Boost: ${AudioPlayer.vocalClarityEnabled ? 'Active (+3.6 dB)' : 'Bypassed'}`, '🎙️');
+            refreshAudioStudioTelemetry();
+            showToast(`Vocal Clarity: ${AudioPlayer.vocalClarityEnabled ? 'Active (+1.8 dB)' : 'Bypassed'}`, '🎙️');
         });
 
-        // Earphone Anti-Vibration Filter Toggle
+        // Sub-Bass Tightener Toggle
         const toggleAntiVibrationBtn = document.getElementById('toggleAntiVibrationBtn');
         const updateAntiVibrationBtnState = () => {
             if (!toggleAntiVibrationBtn) return;
@@ -5968,27 +6041,36 @@ document.addEventListener('DOMContentLoaded', async () => {
             toggleAntiVibrationBtn.style.background = active ? 'rgba(30, 215, 96, 0.22)' : 'rgba(255, 255, 255, 0.05)';
             toggleAntiVibrationBtn.style.borderColor = active ? '#1ed760' : 'rgba(255, 255, 255, 0.15)';
             toggleAntiVibrationBtn.style.color = active ? '#1ed760' : '#a1a1aa';
-            toggleAntiVibrationBtn.innerHTML = `<span>🎧 Earphone Anti-Vibration: ${active ? 'ON (40Hz Cut)' : 'OFF (Full Sub)'}</span>`;
+            toggleAntiVibrationBtn.innerHTML = `<span>🎧 Sub-Bass Tightener: ${active ? 'ON (28Hz)' : 'OFF (Full Sub)'}</span>`;
         };
         updateAntiVibrationBtnState();
         toggleAntiVibrationBtn?.addEventListener('click', () => {
             AudioPlayer.setAntiVibration(!AudioPlayer.antiVibrationEnabled);
             updateAntiVibrationBtnState();
-            showToast(`Earphone Anti-Vibration: ${AudioPlayer.antiVibrationEnabled ? 'Active (40Hz Cut)' : 'Bypassed'}`, '🎧');
+            refreshAudioStudioTelemetry();
+            showToast(`Sub-Bass Tightener: ${AudioPlayer.antiVibrationEnabled ? 'Active (28Hz)' : 'Bypassed'}`, '🎧');
         });
-
-
     }
     initEqualizerSliders();
 
     // ==============================================================
     // 7.5. Sound & Cinema Audio Technology System & Modal Controller
     // ==============================================================
-    function initCinemaAudioSystem() {}
+    function initCinemaAudioSystem() {
+        refreshAudioStudioTelemetry();
+    }
     initCinemaAudioSystem();
 
-    openEQBtn?.addEventListener('click', () => eqModal?.classList.add('active'));
+    const openAudioStudioModal = () => {
+        refreshAudioStudioTelemetry();
+        eqModal?.classList.add('active');
+    };
+    openEQBtn?.addEventListener('click', openAudioStudioModal);
+    playerQualityBadge?.addEventListener('click', openAudioStudioModal);
     closeEQModalBtn?.addEventListener('click', () => eqModal?.classList.remove('active'));
+    eqModal?.addEventListener('click', (e) => {
+        if (e.target === eqModal) eqModal.classList.remove('active');
+    });
 
     // 8. Universal Playlist Importer Modal
     openImportModalBtn?.addEventListener('click', () => importModal?.classList.add('active'));
@@ -7157,7 +7239,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.1.0";
+    const CURRENT_APP_VERSION = "9.2.0";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;

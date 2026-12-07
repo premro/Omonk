@@ -1,9 +1,11 @@
+'use strict';
+
 const pianoEngine = require('./pianoEngine');
 const podcastsEngine = require('./podcastsEngine');
 const lyricsEngine = require('./lyricsEngine');
 const importEngine = require('./importEngine');
 const resolveEngine = require('./resolveEngine');
-'use strict';
+const vibeEngineServer = require('./vibeEngineServer');
 
 const https = require('https');
 const http = require('http');
@@ -1148,387 +1150,23 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 const parts = pathname.split('/');
                 if (parts.length >= 4) songId = parts[3];
             }
-            const seedTitle = u.searchParams.get('title') || '';
-            const seedArtist = u.searchParams.get('artist') || '';
-            const seedAlbum = u.searchParams.get('album') || '';
-            const rawLangParam = (u.searchParams.get('lang') || '').toLowerCase().trim();
-            const lang = rawLangParam && rawLangParam !== 'unknown' ? rawLangParam : '';
-            const excludeIds = new Set(String(u.searchParams.get('excludeIds') || '').split(',').map(s => s.trim()).filter(Boolean));
-            const skippedIds = new Set(String(u.searchParams.get('skippedIds') || '').split(',').map(s => s.trim()).filter(Boolean));
-            const rawSeedYear = parseInt(u.searchParams.get('year') || '0', 10);
-            const parsedYearMatch = `${seedTitle} ${seedAlbum}`.match(/\b(19[4-9]\d|20[0-2]\d)\b/);
-            let seedYear = (rawSeedYear >= 1940 && rawSeedYear <= 2030) ? rawSeedYear : (parsedYearMatch ? parseInt(parsedYearMatch[1], 10) : 0);
-            const CLASSIC_ARTIST_RE = /\b(t\.?\s*m\.?\s*soundararajan|l\.?\s*r\.?\s*eswari|p\.?\s*susheela|m\.?\s*s\.?\s*viswanathan|k\.?\s*v\.?\s*mahadevan|a\.?\s*m\.?\s*rajah|ghantasala|p\.?\s*b\.?\s*srinivas|malaysia\s*vasudevan|lata\s*mangeshkar|kishore\s*kumar|mohammed\s*rafi|asha\s*bhosle|mukesh|manna\s*dey)\b/i;
-            let isClassicSeed = (seedYear > 0 && seedYear <= 1995) || CLASSIC_ARTIST_RE.test(seedArtist);
-
-            (async () => {
-                const list = [];
-                const seen = new Set();
-                const seenCanon = new Set();
-                if (songId) seen.add(String(songId));
-                if (seedTitle) {
-                    seen.add(seedTitle.toLowerCase().trim());
-                    const sCanon = normalizeCanonicalTitle(seedTitle);
-                    if (sCanon) seenCanon.add(sCanon);
-                }
-
-                function cleanAlbumKey(alb) {
-                    if (!alb) return '';
-                    return alb.replace(/\(.*?\)/g, '')
-                              .replace(/original motion picture soundtrack|soundtrack|single|ost|ep|theme/gi, '')
-                              .trim().toLowerCase();
-                }
-
-                function cleanArtistKey(art) {
-                    if (!art) return '';
-                    return art.split(/[,&]/)[0].replace(/[.\-_]/g, ' ').trim().toLowerCase();
-                }
-
-                const KNOWN_COMPOSERS = [
-                    'yuvan shankar raja', 'a.r. rahman', 'ar rahman', 'anirudh ravichander', 'anirudh',
-                    'harris jayaraj', 'ilaiyaraaja', 'ilayaraja', 'santhosh narayanan', 'g.v. prakash',
-                    'gv prakash', 'vidyasagar', 'deva', 'd. imman', 'imman', 'hiphop tamizha',
-                    'sai abhyankkar', 'sean roldan', 'sam c.s.', 'thaman', 'devi sri prasad',
-                    'pritam', 'vishal-shekhar', 'amit trivedi', 'shankar-ehsaan-loy', 'sushin shyam',
-                    'm.m. keeravani', 'mani sharma'
-                ];
-
-                function pickComposerOrPrimaryArtist(artStr) {
-                    if (!artStr) return '';
-                    const parts = artStr.split(/[,&]/).map(p => p.replace(/[.\-_]/g, ' ').trim()).filter(Boolean);
-                    for (const p of parts) {
-                        const low = p.toLowerCase();
-                        if (KNOWN_COMPOSERS.some(c => low.includes(c.replace(/\./g, '')) || c.replace(/\./g, '').includes(low))) {
-                            return p;
-                        }
-                    }
-                    return parts[0] || '';
-                }
-
-                function detectTrackVibe(title, artist, album) {
-                    const combo = `${title || ''} ${artist || ''} ${album || ''}`.toLowerCase();
-                    if (/\b(sad|pathos|heartbreak|valikudhu|valiye|pirinthathu|pirivu|thanimai|azhugai|kanave|uyirin|kanmani|cheemayi|thenpaandi|thenpandi|thendral vandhu|amma endru|aarariraro|kanne kalaimane|poove sempoove|pogadhe|oru kal|yaen ennai|channa mereya|agar tum saath ho|tujhe bhula diya|kabira|bekhayali|judai|luka chuppi|ae dil hai|kal ho na|someone like you|fix you|the night we met|all too well|lovely|arcade|tears|cry|pain|grief|alone|soga|sogam)\b/i.test(combo)) {
-                        return 'sad';
-                    }
-                    if (/\b(kuthu|dance|party|club|edm|remix|bass|beat|dappan|item|dj|disco|thara local|jala jala|arabic kuthu|jimikki|dhol|nacho|fast|gym|power|alappara|bottle|machi|tasmac|sarakku|vethalaiya|vethala|potendi|billa|mankatha|baila|bailaa|thiruvizha|dappankuthu|aaluma|doluma|marana mass|vaathi coming|naa ready|jalabulanjangu|jalabulajangu|sodakku|otha sollaala|chinna machan|appadi podu|podu|o podu|nakka mukka|jithu jilladi|danga maari|donu donu|why this kolaveri|saroja|saman|nikolo|chennai 600028|jalsa|pannungada|manmadha raasa|taxi taxi|urvasi|mukkala|pettai|chikku bukku|rowdy baby|selfie pulla|vaadi pulla|no money|top tucker|kaavaalaa|kaavaala|chill bro|verithanam|pathala|guleba|kutti story|dandanakka|gana|gaana|whistle podu|manasilaayo|golden sparrow|matta|peppy|upbeat|funk|bhangra|lungi dance|badtameez|kar gayi chull|kala chashma|vaada bin laada)\b/i.test(combo)) {
-                        return 'dance';
-                    }
-                    if (/\b(mass|anthem|brass|hero|intro|whistle|thala|badass|hukum|tiger|jailer|master|leo|beast|vikram|roar|bgm|theme|veera|veezha veera|hunter|raavana|god mode|powerhouse|bloody sweet|kaththi|mersal|theri|kabali|neruppu da|aalaporan|petta)\b/i.test(combo)) {
-                        return 'mass';
-                    }
-                    if (/\b(chill|lofi|lo-fi|relax|peace|calm|coffee|night|breeze|ambient|aesthetic|slowed|reverb|unplugged|lullaby)\b/i.test(combo)) {
-                        return 'chill';
-                    }
-                    if (/\b(devotional|bhajan|carnatic|classical|raga|temple|flute|violin|nadaswaram|sloka|stotram|om|shiva|krishna|murugan|ayyappa|bakthi|bhakti|suprabhatam)\b/i.test(combo)) {
-                        return 'devotional';
-                    }
-                    if (/\b(kadhal|kaadhal|love|romance|romantic|melody|anbe|acoustic|nee|nenjam|kanne|penne|vizhi|heart|soft|sweet|duet|priya|prema|ishq|pyaar|mohabbat|tum hi ho|kesariya|perfect|golden hour|ennavale|munbe vaa|vaseegara|poongatrile|uyire|suttrum vizhi|new york nagaram|moongil thottam|thalli pogathey|pookkale|nenjukkul|ennodu nee|hosanna|vinnaithaandi|venmathiye)\b/i.test(combo)) {
-                        return 'romantic';
-                    }
-                    return 'melodic';
-                }
-
-                function isVibeMatch(seedVibe, candVibe, strict = true) {
-                    if (candVibe === seedVibe) return true;
-                    if (seedVibe === 'dance' || seedVibe === 'mass') {
-                        if (candVibe === 'dance' || candVibe === 'mass') return true;
-                        return !strict && candVibe === 'melodic';
-                    }
-                    if (seedVibe === 'sad') {
-                        if (candVibe === 'sad' || candVibe === 'chill') return true;
-                        return candVibe === 'romantic' || (!strict && candVibe === 'melodic');
-                    }
-                    if (seedVibe === 'romantic') {
-                        return candVibe === 'romantic' || candVibe === 'chill' || candVibe === 'melodic';
-                    }
-                    if (seedVibe === 'chill') {
-                        return candVibe === 'chill' || candVibe === 'romantic' || candVibe === 'melodic';
-                    }
-                    if (seedVibe === 'devotional') {
-                        return candVibe === 'devotional' || candVibe === 'chill';
-                    }
-                    // melodic: compatible with melodic/romantic/chill, never dance/mass/sad
-                    return candVibe === 'melodic' || candVibe === 'romantic' || candVibe === 'chill';
-                }
-
-                const seedVibe = detectTrackVibe(seedTitle, seedArtist, seedAlbum);
-
-                // Diversity & deduplication maps
-                const albumCount = new Map();
-                const artistCount = new Map();
-
-                const seedAlbKey = cleanAlbumKey(seedAlbum);
-                if (seedAlbKey && seedAlbKey.length > 2 && !/best of|romantic|melody|hits/i.test(seedAlbKey)) {
-                    albumCount.set(seedAlbKey, 1);
-                }
-
-                const seedArtKey = cleanArtistKey(seedArtist);
-                if (seedArtKey) {
-                    artistCount.set(seedArtKey, 1);
-                }
-
-                function addCandidate(s, strictVibe = true, fromUpstream = false) {
-                    if (!s || !s.title || !s.streamUrl || s.isPodcast) return false;
-                    const sId = String(s.id || '');
-                    const titleKey = (s.title || '').toLowerCase().trim();
-                    const canon = normalizeCanonicalTitle(s.title);
-
-                    if (sId && (seen.has(sId) || excludeIds.has(sId) || skippedIds.has(sId))) return false;
-                    if (seen.has(titleKey)) return false;
-                    if (canon && seenCanon.has(canon)) return false;
-                    if (isSameSongOrReprise(s.title, seedTitle)) return false;
-
-                    const fullCandStr = `${s.title} ${s.artist || ''} ${s.album || ''}`.toLowerCase();
-                    if (/karaoke|instrumental|minus\s*one|party tyme|prosource|ameritz|serene songs|made pop|tribute version|cover version|thirukkural|thirupathigam|namasivaya|kolaru|sloka|stotram|mantra|discourse|audiobook|dialogue/i.test(fullCandStr)) {
-                        return false;
-                    }
-
-                    // Era guard on non-upstream fallback tracks so modern seeds don't get 1960s/80s clutter and classic seeds keep classic vibes
-                    const effectiveSeedYear = isClassicSeed ? (seedYear > 0 && seedYear <= 1995 ? seedYear : 1978) : seedYear;
-                    let candYear = 0;
-                    const rawCY = parseInt(s.year || '0', 10);
-                    const albYearMatch = String(s.album || s.title || '').match(/\b(19[4-9]\d|20[0-2]\d)\b/);
-                    candYear = (rawCY >= 1940 && rawCY <= 2030)
-                        ? rawCY
-                        : (albYearMatch ? parseInt(albYearMatch[1], 10) : (String(s.id || '').startsWith('sp_') ? 2025 : 0));
-                    if (!fromUpstream && effectiveSeedYear && candYear) {
-                        if (effectiveSeedYear >= 2000 && candYear < 1995) return false;
-                        if (effectiveSeedYear <= 1995 && candYear >= 2015) return false;
-                    }
-                    if (!fromUpstream && isClassicSeed && !candYear && /anirudh|sai abhyankkar|hiphop tamizha|g\.?\s*v\.?\s*prakash|sam c\.?\s*s\.?|leon james|sean roldan|asal kolaar/i.test(s.artist || '')) {
-                        return false;
-                    }
-
-                    const candVibe = detectTrackVibe(s.title, s.artist, s.album);
-                    if (!isVibeMatch(seedVibe, candVibe, strictVibe)) {
-                        return false;
-                    }
-
-                    // Language relevance: strongly favor same language; reject language conflicts unless strong upstream/artist similarity
-                    const sLang = (s.language || '').toLowerCase().trim();
-                    let langScore = 0;
-                    if (lang && lang !== 'unknown') {
-                        if (sLang === lang) {
-                            langScore = 100;
-                        } else if (!sLang || sLang === 'unknown') {
-                            langScore = fromUpstream ? 25 : 0;
-                        } else {
-                            // Cross-language candidate only kept if upstream suggestion AND shares composer/artist signal
-                            const sharedArtist = Boolean(seedArtKey && cleanArtistKey(s.artist) === seedArtKey);
-                            if (!(fromUpstream && sharedArtist)) {
-                                return false;
-                            }
-                            langScore = -20;
-                        }
-                    }
-
-                    // Strict Album Diversity (Max 1 song per album/movie across radio stream)
-                    const albKey = cleanAlbumKey(s.album);
-                    if (albKey && albKey.length > 2) {
-                        const count = albumCount.get(albKey) || 0;
-                        if (count >= 1) return false;
-                    }
-
-                    // Strict Artist Diversity (Max 2 songs per primary artist so composers stay mixed)
-                    const artKey = cleanArtistKey(s.artist);
-                    if (artKey) {
-                        const aCount = artistCount.get(artKey) || 0;
-                        if (aCount >= 2) return false;
-                    }
-
-                    if (sId) seen.add(sId);
-                    seen.add(titleKey);
-                    if (canon) seenCanon.add(canon);
-                    if (albKey && albKey.length > 2) albumCount.set(albKey, (albumCount.get(albKey) || 0) + 1);
-                    if (artKey) artistCount.set(artKey, (artistCount.get(artKey) || 0) + 1);
-
-                    // Deterministic multi-signal score
-                    let score = langScore;
-                    if (fromUpstream) score += 90;
-                    if (candVibe === seedVibe) score += 80;
-                    else score += 35;
-                    if (seedArtKey && artKey === seedArtKey) score += 45;
-                    else if (artKey && KNOWN_COMPOSERS.some(c => (s.artist || '').toLowerCase().includes(c.replace(/\./g, '')))) score += 15;
-                    if (effectiveSeedYear && candYear) {
-                        const diff = Math.abs(effectiveSeedYear - candYear);
-                        if (diff <= 4) score += 35;
-                        else if (diff <= 10) score += 15;
-                        else if (diff > 20) score -= 25;
-                    }
-                    const pop = Number(s.popularity || s.playCount || 0);
-                    if (pop > 0) score += Math.min(20, Math.log10(pop + 1) * 3);
-
-                    s._vibeCategory = candVibe;
-                    s._fromUpstream = fromUpstream;
-                    s._vibeScore = Math.round(score * 10) / 10;
-                    list.push(s);
-                    return true;
-                }
-
-                // 1. Resolve real Saavn ID if missing or using an OMonk chart ID (sp_... or omonk_...)
-                const cleanSeedTitle = seedTitle.replace(/\s*\(From\s+[^)]+\)/gi, '').replace(/\s*-\s*From\s+.*$/i, '').trim();
-                const cleanSeedAlbum = seedAlbum.replace(/\s*\([^)]+\)/g, '').replace(/\s*-\s*.*$/g, '').trim();
-                const anchorComposer = pickComposerOrPrimaryArtist(seedArtist);
-                const isPlaceholderId = (idStr) => !idStr || String(idStr).startsWith('sp_') || String(idStr).startsWith('omonk_');
-                if (isPlaceholderId(songId)) {
-                    const tryQueries = [
-                        [cleanSeedTitle || seedTitle, cleanSeedAlbum].filter(Boolean).join(' ').trim(),
-                        [cleanSeedTitle || seedTitle, anchorComposer || seedArtist].filter(Boolean).join(' ').trim(),
-                        cleanSeedTitle || seedTitle
-                    ].filter(Boolean);
-                    for (const rq of tryQueries) {
-                        if (!isPlaceholderId(songId)) break;
-                        try {
-                            const resolved = await searchEngine.searchAll(rq, 10, lang);
-                            const realSong = (resolved && resolved.songs || []).find(s => !isPlaceholderId(s.id));
-                            if (realSong) {
-                                songId = realSong.id;
-                                seen.add(String(songId));
-                                const ry = parseInt(realSong.year || '0', 10);
-                                if (!seedYear && ry >= 1940 && ry <= 2030) {
-                                    seedYear = ry;
-                                    isClassicSeed = (seedYear > 0 && seedYear <= 1995) || CLASSIC_ARTIST_RE.test(seedArtist);
-                                }
-                            }
-                        } catch (e) {}
-                    }
-                }
-
-                // 2. Query Upstream native suggestions using resolved song ID (strict vibe match)
-                if (!isPlaceholderId(songId)) {
-                    try {
-                        const sug = await searchEngine.fetchHttps('/api/songs/' + encodeURIComponent(songId) + '/suggestions');
-                        if (sug && sug.data && Array.isArray(sug.data)) {
-                            sug.data.map(searchEngine.normalizeSong).forEach(s => addCandidate(s, true, true));
-                        }
-                    } catch (e) {}
-                }
-
-                // 3. Vibe-targeted queries by composer + mixed same-vibe composers in same language
-                const cleanArtist = anchorComposer || (seedArtist || '').split(/[,&]/)[0].replace(/[.\-_]/g, ' ').trim();
-                const vibeKeyword = seedVibe === 'sad' ? 'sad pathos' :
-                                    seedVibe === 'dance' ? 'kuthu dance party' :
-                                    seedVibe === 'mass' ? 'mass anthem bgm' :
-                                    seedVibe === 'romantic' ? 'romantic melody' :
-                                    seedVibe === 'chill' ? 'chill lofi acoustic' :
-                                    seedVibe === 'devotional' ? 'devotional classical' : 'melody hits';
-
-                if (list.length < 16 && cleanArtist && !/various|soundtrack|unknown/i.test(cleanArtist)) {
-                    try {
-                        const artRes = await searchEngine.searchAll(`${cleanArtist} ${vibeKeyword}`, 8, lang);
-                        if (artRes && artRes.songs) {
-                            artRes.songs.forEach(s => addCandidate(s, true, false));
-                        }
-                    } catch (e) {}
-                }
-
-                // 4. Multi-composer vibe queries (keeps composers mixed while strictly matching vibe)
-                const TAMIL_VIBE_POOLS = {
-                    dance: [
-                        'tamil kuthu dance hits', 'tamil party fast beat songs',
-                        'yuvan kuthu hits', 'anirudh dance hits',
-                        'deva kuthu tamil hits', 'harris jayaraj fast beat tamil',
-                        'gv prakash kuthu songs', 'vidyasagar peppy tamil hits'
-                    ],
-                    mass: [
-                        'tamil mass anthem songs', 'anirudh mass hits',
-                        'yuvan mass songs', 'santhosh narayanan mass songs'
-                    ],
-                    romantic: isClassicSeed ? [
-                        'ms viswanathan melody hits', 'ilaiyaraaja romantic tamil hits',
-                        'tm soundararajan duet hits', 'p susheela romantic tamil'
-                    ] : [
-                        'harris jayaraj love melody', 'yuvan love melody hits',
-                        'ar rahman romantic tamil', 'gv prakash melody hits',
-                        'sid sriram tamil romantic'
-                    ],
-                    sad: isClassicSeed ? [
-                        'ilaiyaraaja sad hits', 'ar rahman sad tamil',
-                        'spb sad tamil hits', 'ms viswanathan sad tamil'
-                    ] : [
-                        'yuvan sad pathos tamil', 'ar rahman sad tamil',
-                        'gv prakash sad melody', 'tamil heartbreak pathos hits'
-                    ],
-                    chill: [
-                        'tamil acoustic chill hits', 'pradeep kumar melody hits',
-                        'tamil lofi relax songs'
-                    ],
-                    devotional: [
-                        'tamil devotional hits', 'carnatic classical tamil songs'
-                    ],
-                    melodic: isClassicSeed ? [
-                        'ilaiyaraaja melody hits', 'ms viswanathan tamil hits',
-                        'tm soundararajan classic hits', 'p susheela tamil melody hits'
-                    ] : [
-                        'harris jayaraj melody hits', 'ar rahman tamil melody',
-                        'gv prakash melody hits', 'anirudh melody hits',
-                        'yuvan melody tamil hits'
-                    ]
-                };
-
-                const langLower = (lang || '').toLowerCase().trim();
-                let queryPool = (langLower === 'tamil' && TAMIL_VIBE_POOLS[seedVibe])
-                    ? [...TAMIL_VIBE_POOLS[seedVibe]]
-                    : (langLower ? [`${langLower} ${vibeKeyword} songs`, `${langLower} ${vibeKeyword} hits`] : [`${seedTitle} ${vibeKeyword}`, `${cleanArtist || ''} ${vibeKeyword}`.trim()].filter(Boolean));
-
-                // Exclude query focusing on the exact same artist we already queried, deterministically ordered by seed hash
-                queryPool = queryPool.filter(q => !cleanArtist || !q.toLowerCase().includes(cleanArtist.toLowerCase().split(' ')[0]));
-                const seedHash = Array.from(`${songId}:${seedTitle}`).reduce((acc, ch) => ((acc * 31) + ch.charCodeAt(0)) >>> 0, 0);
-                if (queryPool.length > 1) {
-                    const offset = seedHash % queryPool.length;
-                    queryPool = [...queryPool.slice(offset), ...queryPool.slice(0, offset)];
-                }
-
-                for (const vq of queryPool.slice(0, 3)) {
-                    if (list.length >= 20) break;
-                    try {
-                        const vRes = await searchEngine.searchAll(vq, 8, langLower);
-                        if (vRes && vRes.songs) {
-                            vRes.songs.forEach(s => addCandidate(s, true, false));
-                        }
-                    } catch (e) {}
-                }
-
-                // 5. Filtered Chart Hits (Only when language is explicitly known & contemporary)
-                if (list.length < 8 && langLower && !isClassicSeed && (!seedYear || seedYear >= 2010)) {
-                    try {
-                        const dailyHits = (chartsData.charts && chartsData.charts[langLower] && chartsData.charts[langLower].daily) || [];
-                        const weeklyHits = (chartsData.charts && chartsData.charts[langLower] && chartsData.charts[langLower].weekly) || [];
-                        const chartPool = [...dailyHits, ...weeklyHits];
-                        for (const ch of chartPool) {
-                            addCandidate(ch, true, false);
-                            if (list.length >= 20) break;
-                        }
-                    } catch (e) {}
-                }
-
-                // Deterministic ranking by multi-signal _vibeScore (upstream relevance + vibe + language + artist + era)
-                list.sort((a, b) => {
-                    const scoreDiff = (b._vibeScore || 0) - (a._vibeScore || 0);
-                    if (scoreDiff !== 0) return scoreDiff;
-                    return String(a.title || '').localeCompare(String(b.title || ''));
-                });
-
-                // Special vibe re-ranking for classic pairing
-                if (/machi|bottle/i.test(seedTitle)) {
-                    const vethIndex = list.findIndex(s => /vethalai/i.test(s.title));
-                    if (vethIndex > 0) {
-                        const [veth] = list.splice(vethIndex, 1);
-                        list.unshift(veth);
-                    }
-                }
-
+            vibeEngineServer.curateRadioQueue({
+                id: songId,
+                title: u.searchParams.get('title') || '',
+                artist: u.searchParams.get('artist') || '',
+                album: u.searchParams.get('album') || '',
+                lang: u.searchParams.get('lang') || '',
+                year: u.searchParams.get('year') || '',
+                excludeIds: u.searchParams.get('excludeIds') || '',
+                skippedIds: u.searchParams.get('skippedIds') || ''
+            }).then(payload => {
                 res.writeHead(200, {
                     'Content-Type': 'application/json',
                     'Access-Control-Allow-Origin': '*',
                     'Cache-Control': 'no-store'
                 });
-                res.end(JSON.stringify({
-                    success: true,
-                    seed: { id: songId, title: seedTitle, artist: seedArtist, album: seedAlbum, vibe: seedVibe },
-                    tracks: list
-                }));
-            })().catch(err => {
+                res.end(JSON.stringify(payload));
+            }).catch(err => {
                 res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
                 res.end(JSON.stringify({ success: false, error: err.message }));
             });
@@ -1772,7 +1410,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
             });
-            res.end(JSON.stringify({ success: true, version: '8.19.13', build: 1795720200001, timestamp: Date.now() }));
+            res.end(JSON.stringify({ success: true, version: '9.2.0', build: 1795720200002, timestamp: Date.now() }));
             return;
         }
 
