@@ -365,6 +365,12 @@ async function runAllFeatureTests() {
         streamUrl: `https://aac.saavncdn.com/mock_${idx + 1}_320.mp4`
     }));
     await sandbox.AudioPlayer.playTrack(playlist6[0], playlist6, 0, true);
+    assertTest(
+        'FEAT-MS-04: Restored queue track matches its deserialized UI copy by stable identity',
+        sandbox.AudioPlayer.isCurrentTrack({ id: 't_1', title: 'Restored copy' }) &&
+        !sandbox.AudioPlayer.isCurrentTrack({ id: 'not_the_active_track', title: 'Track 1 &amp; &#039;Mix&#039; @@Live' }),
+        `Current=${sandbox.AudioPlayer.getCurrentTrack()?.id}`
+    );
     for (let i = 1; i < 6; i++) {
         await sandbox.AudioPlayer.next();
     }
