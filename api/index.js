@@ -947,6 +947,18 @@ module.exports = async (req, res) => {
         if (pathname === '/api/charts' || pathname === '/charts') {
             const chartType = (u.searchParams.get('type') || 'daily').toLowerCase();
             const lang = (u.searchParams.get('lang') || 'tamil').toLowerCase();
+            // A serverless instance can start with an old bundled snapshot. Refresh
+            // the requested Spotify feed once per day on demand so Home and chart
+            // pages receive current tracks even when the scheduled instance cache
+            // is not shared with this request.
+            if (SPOTIFY_TIMEFRAME_PLAYLIST_MAP[lang]?.[chartType] &&
+                (!LAST_CHART_SYNC_AT || Date.now() - LAST_CHART_SYNC_AT >= ONE_DAY_MS)) {
+                try {
+                    await runChartSync([lang], [chartType]);
+                } catch (syncErr) {
+                    console.warn(`[charts] On-demand ${lang}/${chartType} sync failed:`, syncErr.message);
+                }
+            }
             const langCharts = (chartsData.charts && chartsData.charts[lang]) || (chartsData.charts && chartsData.charts['tamil']) || {};
             let hits = langCharts[chartType] || [];
 

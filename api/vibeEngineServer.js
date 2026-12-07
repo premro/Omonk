@@ -713,14 +713,7 @@ async function curateRadioQueue(params = {}) {
 
         const candAc = inferAcoustics(s);
         const candVibe = candAc.vibe;
-        if (!isVibeMatch(seedVibe, candVibe, strictVibe)) {
-            // Allow top-3 YouTube consensus tracks ONLY when energy gap isn't jarring (e.g. never dance on sad ballad)
-            const jarringMismatch = (seedVibe === 'sad' && (candVibe === 'dance' || candVibe === 'mass')) ||
-                ((seedVibe === 'dance' || seedVibe === 'mass') && candVibe === 'sad');
-            if (!(fromYtMix && ytRank < 3 && !jarringMismatch)) {
-                return false;
-            }
-        }
+        if (!isVibeMatch(seedVibe, candVibe, strictVibe)) return false;
 
         // Era guard
         const effectiveSeedYear = isClassicSeed ? (seedYear > 0 && seedYear <= 1995 ? seedYear : 1978) : seedYear;
@@ -744,10 +737,8 @@ async function curateRadioQueue(params = {}) {
         const sharedArtist = Boolean(seedArtKey && artKey && artKey === seedArtKey);
         let langScore = 0;
         if (lang && lang !== 'unknown') {
-            if (sLang === lang) langScore = 100;
-            else if (!sLang || sLang === 'unknown') langScore = (fromUpstream || fromYtMix) ? 35 : 0;
-            else if ((fromUpstream || fromYtMix) && sharedArtist) langScore = -10;
-            else return false;
+            if (sLang !== lang) return false;
+            langScore = 100;
         }
 
         // Album diversity (max 1 per album/soundtrack)

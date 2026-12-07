@@ -224,6 +224,13 @@
     );
   }
 
+  function isTrackCompatible(seedTrack, candidate) {
+    if (!seedTrack || !candidate || isPodcastTrack(seedTrack) || isPodcastTrack(candidate)) return false;
+    const seedLanguage = detectLanguage(seedTrack);
+    if (seedLanguage && detectLanguage(candidate) !== seedLanguage) return false;
+    return isVibeCompatible(detectVibeCategory(seedTrack), detectVibeCategory(candidate), true);
+  }
+
   function detectLanguage(track) {
     if (!track) return '';
     let lang = (track.language || '').toLowerCase().trim();
@@ -966,7 +973,6 @@
     const seedLang = detectLanguage(currentTrack);
     const seedVibe = detectVibeCategory(currentTrack);
     const seedArtistKey = cleanArtistPrimaryKey(currentTrack.artist || '');
-    const seedAlbumKey = (currentTrack.album || '').toLowerCase().trim();
     const seedYear = extractTrackYear(currentTrack);
 
     const isValidCandidate = (cand, strictVibe = true, fromLocal = false) => {
@@ -991,16 +997,9 @@
       // Avoid consecutive repeat of the same artist when we have other choices
       if (seedArtistKey && candArtKey && candArtKey === seedArtistKey && collected.length >= 3) return false;
 
-      // Language relevance check: prevent unrelated cross-language hits unless strong artist/album/favorite synergy
+      // Popularity and artist affinity never override the seed language.
       const candLang = detectLanguage(cand);
-      const isFavArtist = Boolean(taste && Array.isArray(taste.favoriteArtists) && taste.favoriteArtists.some(fa => (cand.artist || '').toLowerCase().includes(fa.toLowerCase())));
-      const sameArt = Boolean(seedArtistKey && candArtKey && seedArtistKey === candArtKey);
-      const candAlb = (cand.album || '').toLowerCase().trim();
-      const sameAlb = Boolean(seedAlbumKey && candAlb && seedAlbumKey === candAlb);
-      if (seedLang && candLang && candLang !== seedLang && !sameArt && !sameAlb && !isFavArtist) {
-        return false;
-      }
-      if (fromLocal && seedLang && !candLang) return false;
+      if (seedLang && candLang !== seedLang) return false;
 
       const candVibe = detectVibeCategory(cand);
       return isVibeCompatible(seedVibe, candVibe, strictVibe);
@@ -1166,7 +1165,6 @@
     const seedVibe = detectVibeCategory(seedTrack);
     const seedYear = extractTrackYear(seedTrack);
     const seedArtKey = cleanArtistPrimaryKey(seedTrack.artist || '');
-    const seedAlbRaw = (seedTrack.album || '').toLowerCase().trim();
 
     const rawCandidates = [];
     const rawSeenIds = new Set();
@@ -1193,13 +1191,9 @@
 
       // Strong language relevance check (prevents unrelated tracks like Hindi charts infiltrating Tamil radio or vice versa)
       const tLang = detectLanguage(t);
-      const tArtKey = cleanArtistPrimaryKey(t.artist || '');
-      const tAlbRaw = (t.album || '').toLowerCase().trim();
-      const isFavArt = Boolean(taste && Array.isArray(taste.favoriteArtists) && taste.favoriteArtists.some(fa => (t.artist || '').toLowerCase().includes(fa.toLowerCase())));
-      const sameArt = Boolean(seedArtKey && tArtKey && seedArtKey === tArtKey);
-      const sameAlb = Boolean(seedAlbRaw && tAlbRaw && seedAlbRaw === tAlbRaw);
-      if (seedLang && tLang && tLang !== seedLang && !sameArt && !sameAlb && !isFavArt) return;
-      if (!fromRadio && seedLang && !tLang && !sameArt && !sameAlb) return;
+      // Radio recommendations must stay in the seed language. Unknown metadata is
+      // not enough to prove a match, and artist/album affinity must not override it.
+      if (seedLang && tLang !== seedLang) return;
 
       if (tid) rawSeenIds.add(tid);
       rawCandidates.push({ ...t, _fromRadio: fromRadio });
@@ -1238,14 +1232,8 @@
       [...getAllRelatedTracks(), ...localPool].forEach(t => collectRaw(t, false));
     }
 
-    // Filter by strict bidirectional vibe compatibility first; relax only if < 5 matches
+    // Keep recommendations inside the seed's compatible mood lane.
     let vibeMatched = rawCandidates.filter(t => isVibeCompatible(seedVibe, detectVibeCategory(t), true));
-    if (vibeMatched.length < 5) {
-      vibeMatched = rawCandidates.filter(t => isVibeCompatible(seedVibe, detectVibeCategory(t), false));
-    }
-    if (vibeMatched.length === 0) {
-      vibeMatched = rawCandidates;
-    }
 
     // Apply the personalized recommender when available, then preserve internet and vibe ranking as a fallback.
     if (global.Recommender && typeof global.Recommender.recommendQueue === 'function' && vibeMatched.length > 0) {
@@ -1595,6 +1583,7 @@
     getAlgorithmicMatchingTracks,
     detectVibeCategory,
     isVibeCompatible,
+    isTrackCompatible,
     getVibeSearchKeyword,
     pickComposerOrPrimaryArtist,
     curateMatchingVibeStream,
