@@ -4940,6 +4940,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 updateSidePanel(t);
             }
             switchSidePanelTab(preferredTab);
+            // The panel may have been rendered while hidden during startup. Refresh
+            // from the player's authoritative state after making it visible so the
+            // first paint cannot be left with a stale/partial Now Playing body.
+            if (preferredTab === 'nowplaying') updateSidePanel(AudioPlayer.getCurrentTrack() || AudioPlayer.queue?.[AudioPlayer.currentIndex || 0]);
             localStorage.setItem('side_panel_state', 'open');
         }
     }
@@ -5331,7 +5335,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const trackKey = `${track.id}|${cleanTitle}|${cleanArtist}|${art}|${isPodcast ? 'pod' : 'mus'}`;
-        if (trackKey === _lastSideTrackKey && sideNowPlayingContent.querySelector('#sideNowArt')) {
+        const hasCompleteNowPlayingBody = Boolean(
+            sideNowPlayingContent.querySelector('#sideNowArt') &&
+            sideNowPlayingContent.querySelector('.side-now-header-row') &&
+            sideNowPlayingContent.querySelector('#sideRecommendations') &&
+            sideNowPlayingContent.querySelector('#sideLyricsCard')
+        );
+        if (trackKey === _lastSideTrackKey && hasCompleteNowPlayingBody) {
             const addBtn = document.getElementById('sideNowAddBtn');
             if (addBtn) addBtn.classList.toggle('active', isLiked);
             const nextCard = document.getElementById('sideNextTrackCard');
@@ -5485,6 +5495,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         `;
 
         sideNowPlayingContent.innerHTML = html;
+        // Replacing the body should always start at the artwork/title, including
+        // when the user opens the panel after it was hidden or the track changed.
+        const nowPlayingBody = document.getElementById('sideBodyNowPlaying');
+        if (nowPlayingBody) nowPlayingBody.scrollTop = 0;
         renderSideRecommendations(recommendationTracks);
 
         if (window.Lyrics && typeof window.Lyrics.syncToSidePanel === 'function') {
@@ -7264,15 +7278,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         AudioPlayer.currentIndex = 0;
         AudioPlayer.currentTrack = defaultQueue[0];
     }
-    updateSidePanel(AudioPlayer.getCurrentTrack() || AudioPlayer.queue[0]);
     renderSideQueueContent();
     if (window.innerWidth >= 1024) {
         sidePanel?.classList.remove('collapsed');
         switchSidePanelTab('nowplaying');
     }
+    updateSidePanel(AudioPlayer.getCurrentTrack() || AudioPlayer.queue?.[AudioPlayer.currentIndex || 0]);
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.2.1";
+    const CURRENT_APP_VERSION = "9.2.2";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;
