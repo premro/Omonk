@@ -53,12 +53,15 @@
             this.formatID = 'alac'; // 'alac' (Apple Lossless)
             this.pcmFormat = 'lpcm'; // 'lpcm' (Linear PCM)
             this.config = new ALACSpecificConfig();
-            this.masterGainDb = 9.5; // Calibrated 100 dB+ SPL match with anti-vibration & vocal clarity // Default +14 dB to match commercial loudness standard (100 dB+ SPL)
+            this.masterGainDb = 0.0; // Apple Digital Master unity headroom (-16 LUFS Sound Check calibrated)
+            this.targetLufs = -16.0;
+            this.truePeakCeilingDb = -1.0;
             console.log('[Apple ALAC] macOSForge Official Codec Engine loaded.');
         }
 
-        getAudioBadgeText() {
-            return `Apple Lossless (ALAC) • ${this.config.bitDepth}-bit / ${this.config.sampleRate / 1000} kHz PCM`;
+        getAudioBadgeText(sampleRateHz, bitDepth = 24) {
+            const sr = (sampleRateHz || this.config.sampleRate || 48000) / 1000;
+            return `Apple Digital Master • ${bitDepth}-bit / ${sr} kHz PCM`;
         }
     }
 

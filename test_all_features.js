@@ -102,10 +102,45 @@ async function runAllFeatureTests() {
     );
 
     // SECTION 3: VIBE MATCH RADIO (FEAT-RAD)
-    console.log('\n>>> [SECTION 3: VIBE MATCH & TRACK RADIO]');
+    console.log('\n>>> [SECTION 3: VIBE MATCH & INTERNET TRACK RADIO]');
     const resRadio = await fetch(`http://127.0.0.1:${port}/api/radio?id=kjloyEJX&artist=Siva%20C.`);
     const radioJson = await resRadio.json();
     assertTest('FEAT-RAD-01: Dynamic radio queue generation', (radioJson.songs || radioJson.tracks || []).length > 0, `Queued: ${(radioJson.songs || radioJson.tracks || []).length} tracks`);
+
+    const [munbeRadio, kuthuRadio, blindingRadio, tumHiHoRadio] = await Promise.all([
+        fetch(`http://127.0.0.1:${port}/api/radio?title=${encodeURIComponent('Munbe Vaa')}&artist=${encodeURIComponent('A.R. Rahman, Shreya Ghoshal')}&lang=tamil`).then(r => r.json()),
+        fetch(`http://127.0.0.1:${port}/api/radio?title=${encodeURIComponent('Arabic Kuthu')}&artist=${encodeURIComponent('Anirudh Ravichander')}&lang=tamil`).then(r => r.json()),
+        fetch(`http://127.0.0.1:${port}/api/radio?title=${encodeURIComponent('Blinding Lights')}&artist=${encodeURIComponent('The Weeknd')}&lang=english`).then(r => r.json()),
+        fetch(`http://127.0.0.1:${port}/api/radio?title=${encodeURIComponent('Tum Hi Ho')}&artist=${encodeURIComponent('Arijit Singh')}&lang=hindi`).then(r => r.json())
+    ]);
+    assertTest(
+        'FEAT-RAD-02: Tamil Romantic radio keeps romantic/chill Tamil mood without party leaks',
+        Array.isArray(munbeRadio.tracks) && munbeRadio.tracks.length >= 6 &&
+        munbeRadio.seed?.vibe === 'romantic' &&
+        munbeRadio.tracks.slice(0, 5).every(t => ['romantic', 'chill', 'melodic'].includes(t._vibeCategory)),
+        `Vibe=${munbeRadio.seed?.vibe}, Count=${munbeRadio.tracks?.length || 0}, YT=${munbeRadio.sources?.youtubeMixCount || 0}`
+    );
+    assertTest(
+        'FEAT-RAD-03: Tamil Dance radio returns energetic dance/mass Tamil tracks',
+        Array.isArray(kuthuRadio.tracks) && kuthuRadio.tracks.length >= 6 &&
+        kuthuRadio.seed?.vibe === 'dance' &&
+        kuthuRadio.tracks.slice(0, 5).some(t => t._vibeCategory === 'dance' || t._vibeCategory === 'mass'),
+        `Vibe=${kuthuRadio.seed?.vibe}, Top=${kuthuRadio.tracks?.[0]?.title} (${kuthuRadio.tracks?.[0]?._vibeCategory})`
+    );
+    assertTest(
+        'FEAT-RAD-04: English Pop radio uses internet enrichment (iTunes/YouTube Mix) & returns English dance/pop',
+        Array.isArray(blindingRadio.tracks) && blindingRadio.tracks.length >= 6 &&
+        blindingRadio.seed?.lang === 'english' &&
+        blindingRadio.tracks.slice(0, 5).every(t => !t.language || t.language === 'english'),
+        `Genre=${blindingRadio.seed?.genre}, Year=${blindingRadio.seed?.year}, YT=${blindingRadio.sources?.youtubeMixCount || 0}, Top=${blindingRadio.tracks?.[0]?.title}`
+    );
+    assertTest(
+        'FEAT-RAD-05: Hindi Romantic radio returns Hindi romantic/sad/chill tracks',
+        Array.isArray(tumHiHoRadio.tracks) && tumHiHoRadio.tracks.length >= 6 &&
+        tumHiHoRadio.seed?.lang === 'hindi' &&
+        tumHiHoRadio.tracks.slice(0, 5).every(t => ['romantic', 'sad', 'chill', 'melodic'].includes(t._vibeCategory)),
+        `Top=${tumHiHoRadio.tracks?.[0]?.title} (${tumHiHoRadio.tracks?.[0]?._vibeWhy || ''})`
+    );
 
     // SECTION 4: LYRICS ENGINE (FEAT-LYR)
     console.log('\n>>> [SECTION 4: SYNCHRONIZED LYRICS]');
@@ -183,6 +218,32 @@ async function runAllFeatureTests() {
         pause() { this.paused = true; },
         play() { this.paused = false; return Promise.resolve(); }
     });
+    function createMockAudioContext() {
+        const makeParam = (v = 0) => ({
+            value: v,
+            setValueAtTime(val) { this.value = val; }
+        });
+        const makeNode = (extra = {}) => ({
+            connect() { return this; },
+            disconnect() {},
+            ...extra
+        });
+        return {
+            state: 'running',
+            currentTime: 0,
+            sampleRate: 48000,
+            destination: {},
+            resume: () => Promise.resolve(),
+            createMediaElementSource: () => makeNode(),
+            createBiquadFilter: () => makeNode({ type: 'peaking', frequency: makeParam(1000), gain: makeParam(0), Q: makeParam(1) }),
+            createGain: () => makeNode({ gain: makeParam(1) }),
+            createDynamicsCompressor: () => makeNode({ threshold: makeParam(-1), knee: makeParam(6), ratio: makeParam(8), attack: makeParam(0.003), release: makeParam(0.16) }),
+            createAnalyser: () => makeNode({ fftSize: 128, smoothingTimeConstant: 0.8, frequencyBinCount: 64, getByteFrequencyData() {} }),
+            createChannelSplitter: () => makeNode(),
+            createChannelMerger: () => makeNode()
+        };
+    }
+
     const fakeAudio = createMockAudio();
     const sandbox = {
         console,
@@ -205,16 +266,22 @@ async function runAllFeatureTests() {
         clearTimeout,
         setInterval,
         clearInterval,
-        queueMicrotask,
+        queueMicrotask: (fn) => Promise.resolve().then(fn),
         requestAnimationFrame: (fn) => setTimeout(fn, 0),
+        cancelAnimationFrame: (id) => clearTimeout(id),
         fetch: async (url, options) => {
             const target = String(url).startsWith('http') ? String(url) : `http://127.0.0.1:${port}${url}`;
             return fetch(target, options);
         },
         navigator: {
             mediaSession: msMock,
+            audioSession: { type: 'auto' },
+            platform: 'MacIntel',
+            maxTouchPoints: 0,
             userAgent: 'OmonkTestRunner'
         },
+        AudioContext: createMockAudioContext,
+        webkitAudioContext: createMockAudioContext,
         MediaMetadata: function(init) { Object.assign(this, init); },
         Audio: function() { return createMockAudio(); },
         localStorage: {
@@ -224,6 +291,7 @@ async function runAllFeatureTests() {
         },
         document: {
             body: { appendChild() {} },
+            head: { appendChild() {} },
             createElement: () => createMockAudio(),
             getElementById: (id) => (id === 'audioPlayer' ? fakeAudio : null),
             addEventListener() {},
@@ -239,7 +307,7 @@ async function runAllFeatureTests() {
     sandbox.window = sandbox;
     sandbox.self = sandbox;
 
-    for (const file of ['media-session-service.js', 'algorithm.js', 'vibeEngine.js', 'recommender.js', 'player.js', 'importer.js']) {
+    for (const file of ['media-session-service.js', 'algorithm.js', 'vibeEngine.js', 'recommender.js', 'alacEngine.js', 'player.js', 'importer.js']) {
         const code = fs.readFileSync(path.join(__dirname, 'client', file), 'utf8');
         vm.runInNewContext(code, sandbox, { filename: file });
     }
@@ -367,9 +435,78 @@ async function runAllFeatureTests() {
     const dTamilSkipped = sandbox.VibeEngine.calculateVibeDistance(seedFaFaFa, candTamil, sandbox.SpotifyEngine.getProfile());
     assertTest('FEAT-VIBE-03: Skipping track (<15s) increases VibeDistance penalty deterministically', dTamilSkipped > dTamil, `Before=${dTamil.toFixed(3)}, AfterSkip=${dTamilSkipped.toFixed(3)}`);
 
-    // Podcast rejected from VibeEngine recommendations
+    // VibeEngine excluding podcast & selecting match
     const curatedMixed = await sandbox.VibeEngine.curateMatchingVibeStream(seedFaFaFa, [candHindi, candTamil, podEps[0]], 10);
     assertTest('FEAT-VIBE-04: VibeEngine excludes podcast episodes & ranks relevant track #1', Array.isArray(curatedMixed) && !curatedMixed.some(t => t.id === 'pod_ep_1') && curatedMixed[0]?.id === 'c_tam', `Order=${Array.isArray(curatedMixed) ? curatedMixed.map(t => t.id).join(',') : 'not-array'}`);
+
+    // Previous-to-Next Dynamic Vibe Chaining + Early-Skip Pivot
+    sandbox.AudioPlayer.isSequentialContext = false;
+    const romanticSeed = { id: 'seed_munbe', title: 'Munbe Vaa', artist: 'A.R. Rahman, Shreya Ghoshal', album: 'Sillunu Oru Kaadhal', language: 'tamil', streamUrl: 'https://aac.saavncdn.com/munbe_320.mp4', energy: 0.42, bpm: 84 };
+    const dancePivot = { id: 'pivot_kuthu', title: 'Arabic Kuthu', artist: 'Anirudh Ravichander', album: 'Beast', language: 'tamil', streamUrl: 'https://aac.saavncdn.com/kuthu_320.mp4', energy: 0.92, bpm: 136 };
+    sandbox.AudioPlayer.queue = [romanticSeed, dancePivot, { id: 'old_tail', title: 'Pookkale Sattru Oyivedungal', artist: 'A.R. Rahman', streamUrl: 'https://aac.saavncdn.com/old_320.mp4' }];
+    sandbox.AudioPlayer.currentIndex = 0;
+    fakeAudio.currentTime = 2.0; // Early skip (< 15s) pivots immediately!
+    fakeAudio.duration = 220;
+    sandbox.AudioPlayer.audio.currentTime = 2.0;
+    sandbox.AudioPlayer.audio.duration = 220;
+    await sandbox.AudioPlayer.next(true);
+    if (sandbox.AudioPlayer._vibeChainPromise) {
+        await Promise.race([sandbox.AudioPlayer._vibeChainPromise, new Promise(r => setTimeout(r, 12000))]);
+    } else {
+        await new Promise(r => setTimeout(r, 1500));
+    }
+    const chainedTail = sandbox.AudioPlayer.queue.slice(sandbox.AudioPlayer.currentIndex + 1);
+    assertTest(
+        'FEAT-VIBE-05: Early skip (<15s) in Vibe Flow pivots upcoming tail to match current playing track',
+        chainedTail.length >= 3 && !chainedTail.some(t => t.id === 'old_tail') && chainedTail.some(t => t._vibeCategory === 'dance' || t._vibeCategory === 'mass'),
+        `Active=${sandbox.AudioPlayer.getCurrentTrack()?.title}, TailNext=${chainedTail[0]?.title} (${chainedTail[0]?._vibeCategory})`
+    );
+
+    // Apple Music Audio Quality DSP & Stream Tier Calibration (Section 9)
+    console.log('\n>>> [SECTION 9: APPLE DIGITAL MASTER DSP, SOUND CHECK & STREAM QUALITY]');
+    const ap = sandbox.AudioPlayer;
+    assertTest(
+        'FEAT-AUD-01: Apple Digital Master defaults calibrated (0 dB ref headroom, Sound Check ON, Limiter -1.0 dBTP)',
+        ap.masterGainDb === 0 && ap.soundCheckEnabled === true && ap.limiter?.threshold?.value === -1.0 && ap.streamQuality === 'master',
+        `Gain=${ap.masterGainDb}dB, SoundCheck=${ap.soundCheckEnabled}, Limiter=${ap.limiter?.threshold?.value}dBTP`
+    );
+
+    ap.setEQPreset('bassBoost');
+    const studioGainAfterBassBoost = ap.studioGain?.gain?.value || 1;
+    assertTest(
+        'FEAT-AUD-02: Negative EQ headroom protection prevents clipping when Bass Focus (+4.5 dB) is active',
+        studioGainAfterBassBoost < 1.0 && ap.filters[0]?.gain?.value === 4.5,
+        `StudioGainMult=${studioGainAfterBassBoost.toFixed(3)}, 32Hz=+${ap.filters[0]?.gain?.value}dB`
+    );
+
+    ap.setSpatialAudio(true);
+    const spatialActiveGain = ap.spatialRL?.gain?.value;
+    ap.setSpatialAudio(false);
+    const spatialBypassGain = ap.spatialRL?.gain?.value;
+    assertTest(
+        'FEAT-AUD-03: Spatial Soundstage toggles cleanly between M/S stereo width and bit-exact bypass',
+        spatialActiveGain < 0 && spatialBypassGain === 0 && ap.spatialLL?.gain?.value === 1.0,
+        `SpatialRL=${spatialActiveGain}, BypassRL=${spatialBypassGain}`
+    );
+
+    ap.setStreamQuality('high');
+    const highUrl = ap._preparePlayableUrl({ streamUrl: 'https://aac.saavncdn.com/sample_320.mp4' });
+    const highFmt = ap.getAudioFormatInfo({ streamUrl: highUrl });
+    ap.setStreamQuality('saver');
+    const saverUrl = ap._preparePlayableUrl({ streamUrl: 'https://aac.saavncdn.com/sample_320.mp4' });
+    const saverFmt = ap.getAudioFormatInfo({ streamUrl: saverUrl });
+    ap.setStreamQuality('master');
+    const masterUrl = ap._preparePlayableUrl({ streamUrl: 'https://aac.saavncdn.com/sample_160.mp4' });
+    const masterFmt = ap.getAudioFormatInfo({ streamUrl: masterUrl });
+    const flacFmt = ap.getAudioFormatInfo({ streamUrl: 'https://example.com/track.flac', isLossless: true });
+    assertTest(
+        'FEAT-AUD-04: Stream quality tiers rewrite CDN bitrates accurately & report Apple format badges',
+        highUrl.endsWith('_160.mp4') && highFmt.bitrate === '160 kbps' &&
+        saverUrl.endsWith('_96.mp4') && saverFmt.bitrate === '96 kbps' &&
+        masterUrl.endsWith('_320.mp4') && masterFmt.isMaster === true &&
+        flacFmt.codec === 'ALAC / FLAC' && flacFmt.bitDepth === 24,
+        `Master=${masterFmt.label} | FLAC=${flacFmt.label}`
+    );
 
     // Client Importer: repairPlaylistArtwork preserves order & likes with zero duplicates
     const legacyPlaylist = {

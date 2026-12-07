@@ -44,6 +44,7 @@
     const handlers = new Map();
     let nativeHandlersInstalled = false;
     let browserHandlersInstalled = false;
+    let currentIsPodcast = false;
     let lastNativeMetaKey = null;
     let lastNativePlaybackState = null;
     let lastNativePositionAt = 0;
@@ -86,21 +87,26 @@
         }
     }
 
-    function installBrowserHandlers(force = false) {
-        if (isAndroidNative || !browserSession || (browserHandlersInstalled && !force)) return;
+    function installBrowserHandlers(force = false, isPodcast = currentIsPodcast) {
+        if (isAndroidNative || !browserSession) return;
+        const podcastModeChanged = Boolean(isPodcast) !== Boolean(currentIsPodcast);
+        if (browserHandlersInstalled && !force && !podcastModeChanged) return;
+        currentIsPodcast = Boolean(isPodcast);
         browserHandlersInstalled = true;
-        const actions = isIOSWeb
-            ? ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto']
-            : ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto', 'seekbackward', 'seekforward'];
+        const actions = (!isIOSWeb && currentIsPodcast)
+            ? ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto', 'seekbackward', 'seekforward']
+            : ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto'];
         actions.forEach(action => {
             try {
                 browserSession.setActionHandler(action, details => dispatch(action, details || {}));
             } catch (error) {}
         });
-        if (isIOSWeb) {
+        if (isIOSWeb || !currentIsPodcast) {
             try { browserSession.setActionHandler('seekbackward', null); } catch (error) {}
             try { browserSession.setActionHandler('seekforward', null); } catch (error) {}
         }
+        try { browserSession.setActionHandler('skipad', null); } catch (error) {}
+        try { browserSession.setActionHandler('stop', null); } catch (error) {}
     }
 
     function registerNativeHandlers(force = false) {
@@ -163,15 +169,15 @@
         isNative: nativeCapacitor,
         isAndroidNative,
         isIOSWeb,
-        setHandlers(nextHandlers, forceNative = false) {
+        setHandlers(nextHandlers, forceNative = false, isPodcast = currentIsPodcast) {
             Object.entries(nextHandlers || {}).forEach(([action, handler]) => {
                 if (typeof handler === 'function') handlers.set(action, handler);
             });
             registerNativeHandlers(forceNative);
-            if (!isIOSWeb && !isAndroidNative) installBrowserHandlers();
+            if (!isIOSWeb && !isAndroidNative) installBrowserHandlers(forceNative, isPodcast);
         },
-        activateBrowserHandlers(force = true) {
-            if (isIOSWeb && !isAndroidNative) installBrowserHandlers(force);
+        activateBrowserHandlers(force = true, isPodcast = currentIsPodcast) {
+            if (isIOSWeb && !isAndroidNative) installBrowserHandlers(force, isPodcast);
         },
         async setMetadata(metadata, artworkUrl, trackId) {
             const title = String(metadata?.title || '').trim() || 'Omonk';

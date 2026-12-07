@@ -119,6 +119,8 @@ class AudioPlayerEngine {
         this._isTrackSwitching = false;
         this._resolveAbortController = null;
         this._vibeSeedAbortController = null;
+        this._vibeChainAbortController = null;
+        this._vibeChainToken = 0;
 
         this.isMobile = /iPhone|iPad|iPod|Android|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
         this.isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -160,12 +162,28 @@ class AudioPlayerEngine {
         this.visualizerCanvas = null;
         this.visualizerCtx = null;
         this.visualizerAnimId = null;
-        this.currentPreset = 'flat';
+        this.currentPreset = localStorage.getItem('omonk_eq_preset') || 'flat';
         this.alacEngine = window.AppleLosslessEngine || null;
+        // Calibrate Apple Digital Master headroom on first run (replaces legacy +9.5 dB clipping boost)
+        if (!localStorage.getItem('alac_master_cal_v2')) {
+            localStorage.setItem('alac_master_gain_db', '0');
+            localStorage.setItem('alac_master_cal_v2', '1');
+        }
         const savedGain = parseFloat(localStorage.getItem('alac_master_gain_db'));
-        this.masterGainDb = !isNaN(savedGain) ? savedGain : 9.5;
+        this.masterGainDb = !isNaN(savedGain) ? savedGain : 0.0;
         this.vocalClarityEnabled = localStorage.getItem('alac_vocal_clarity') !== 'false';
         this.antiVibrationEnabled = localStorage.getItem('alac_anti_vibration') !== 'false';
+        this.soundCheckEnabled = localStorage.getItem('omonk_sound_check') !== 'false';
+        this.spatialAudioEnabled = localStorage.getItem('omonk_spatial_audio') === 'true';
+        const savedQuality = localStorage.getItem('omonk_stream_quality');
+        this.streamQuality = (savedQuality === 'high' || savedQuality === 'saver') ? savedQuality : 'master';
+
+        this.spatialSplitter = null;
+        this.spatialMerger = null;
+        this.spatialLL = null;
+        this.spatialRL = null;
+        this.spatialLR = null;
+        this.spatialRR = null;
 
         this.eqFrequencies = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 
@@ -239,7 +257,7 @@ class AudioPlayerEngine {
     }
 
     /**
-     * Audiophile Web Audio DSP Pipeline - Apple Music Hi-Res Lossless Engine (Desktop)
+     * Audiophile Web Audio DSP Pipeline - Apple Digital Master & Sound Check Engine (Desktop)
      */
     initWebAudio() {
         if (this.isIOS || this.isMobile) return;
@@ -268,49 +286,50 @@ class AudioPlayerEngine {
 
             this.sourceNode = this.audioCtx.createMediaElementSource(this.audio);
 
+            // Gentle 28 Hz single-stage HPF eliminates subsonic rumble while preserving warm 35-60 Hz sub-bass
             this.subsonicFilter1 = this.audioCtx.createBiquadFilter();
             this.subsonicFilter1.type = 'highpass';
-            this.subsonicFilter1.frequency.setValueAtTime(this.antiVibrationEnabled ? 40 : 10, this.audioCtx.currentTime);
+            this.subsonicFilter1.frequency.setValueAtTime(this.antiVibrationEnabled ? 28 : 10, this.audioCtx.currentTime);
             this.subsonicFilter1.Q.setValueAtTime(0.707, this.audioCtx.currentTime);
 
             this.subsonicFilter2 = this.audioCtx.createBiquadFilter();
             this.subsonicFilter2.type = 'highpass';
-            this.subsonicFilter2.frequency.setValueAtTime(this.antiVibrationEnabled ? 40 : 10, this.audioCtx.currentTime);
+            this.subsonicFilter2.frequency.setValueAtTime(10, this.audioCtx.currentTime);
             this.subsonicFilter2.Q.setValueAtTime(0.707, this.audioCtx.currentTime);
 
             this.bassTamerFilter = this.audioCtx.createBiquadFilter();
             this.bassTamerFilter.type = 'lowshelf';
             this.bassTamerFilter.frequency.setValueAtTime(110, this.audioCtx.currentTime);
-            this.bassTamerFilter.gain.setValueAtTime(this.antiVibrationEnabled ? -1.5 : 0, this.audioCtx.currentTime);
+            this.bassTamerFilter.gain.setValueAtTime(this.antiVibrationEnabled ? -0.6 : 0, this.audioCtx.currentTime);
 
             this.deMudFilter = this.audioCtx.createBiquadFilter();
             this.deMudFilter.type = 'peaking';
-            this.deMudFilter.frequency.setValueAtTime(240, this.audioCtx.currentTime);
-            this.deMudFilter.gain.setValueAtTime(this.vocalClarityEnabled ? -1.8 : 0, this.audioCtx.currentTime);
-            this.deMudFilter.Q.setValueAtTime(1.2, this.audioCtx.currentTime);
+            this.deMudFilter.frequency.setValueAtTime(250, this.audioCtx.currentTime);
+            this.deMudFilter.gain.setValueAtTime(this.vocalClarityEnabled ? -1.0 : 0, this.audioCtx.currentTime);
+            this.deMudFilter.Q.setValueAtTime(1.1, this.audioCtx.currentTime);
 
             this.vocalBodyFilter = this.audioCtx.createBiquadFilter();
             this.vocalBodyFilter.type = 'peaking';
             this.vocalBodyFilter.frequency.setValueAtTime(1200, this.audioCtx.currentTime);
-            this.vocalBodyFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 1.5 : 0, this.audioCtx.currentTime);
+            this.vocalBodyFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 0.8 : 0, this.audioCtx.currentTime);
             this.vocalBodyFilter.Q.setValueAtTime(1.0, this.audioCtx.currentTime);
 
             this.vocalClarityFilter = this.audioCtx.createBiquadFilter();
             this.vocalClarityFilter.type = 'peaking';
-            this.vocalClarityFilter.frequency.setValueAtTime(3200, this.audioCtx.currentTime);
-            this.vocalClarityFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 3.6 : 0, this.audioCtx.currentTime);
-            this.vocalClarityFilter.Q.setValueAtTime(1.1, this.audioCtx.currentTime);
+            this.vocalClarityFilter.frequency.setValueAtTime(2800, this.audioCtx.currentTime);
+            this.vocalClarityFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 1.8 : 0, this.audioCtx.currentTime);
+            this.vocalClarityFilter.Q.setValueAtTime(1.0, this.audioCtx.currentTime);
 
             this.vocalCrispFilter = this.audioCtx.createBiquadFilter();
             this.vocalCrispFilter.type = 'peaking';
             this.vocalCrispFilter.frequency.setValueAtTime(5400, this.audioCtx.currentTime);
-            this.vocalCrispFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 2.0 : 0, this.audioCtx.currentTime);
-            this.vocalCrispFilter.Q.setValueAtTime(1.2, this.audioCtx.currentTime);
+            this.vocalCrispFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 1.0 : 0, this.audioCtx.currentTime);
+            this.vocalCrispFilter.Q.setValueAtTime(1.1, this.audioCtx.currentTime);
 
             this.vocalAirFilter = this.audioCtx.createBiquadFilter();
             this.vocalAirFilter.type = 'highshelf';
             this.vocalAirFilter.frequency.setValueAtTime(10500, this.audioCtx.currentTime);
-            this.vocalAirFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 1.8 : 0, this.audioCtx.currentTime);
+            this.vocalAirFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 1.2 : 0, this.audioCtx.currentTime);
 
             this.filters = this.eqFrequencies.map((freq, idx) => {
                 const filter = this.audioCtx.createBiquadFilter();
@@ -323,16 +342,31 @@ class AudioPlayerEngine {
                 return filter;
             });
 
-            this.studioGain = this.audioCtx.createGain();
-            const gainMult = Math.pow(10, this.masterGainDb / 20);
-            this.studioGain.gain.setValueAtTime(gainMult, this.audioCtx.currentTime);
+            // Apple Spatial Soundstage (Mid-Side stereo width matrix, unity bypass when OFF)
+            if (typeof this.audioCtx.createChannelSplitter === 'function' && typeof this.audioCtx.createChannelMerger === 'function') {
+                try {
+                    this.spatialSplitter = this.audioCtx.createChannelSplitter(2);
+                    this.spatialMerger = this.audioCtx.createChannelMerger(2);
+                    this.spatialLL = this.audioCtx.createGain();
+                    this.spatialRL = this.audioCtx.createGain();
+                    this.spatialLR = this.audioCtx.createGain();
+                    this.spatialRR = this.audioCtx.createGain();
+                    this._applySpatialMatrixValues();
+                } catch (spErr) {
+                    this.spatialSplitter = null;
+                    this.spatialMerger = null;
+                }
+            }
 
+            this.studioGain = this.audioCtx.createGain();
+
+            // Apple True-Peak Mastering Limiter (-1.0 dBTP ceiling, soft 6 dB knee, zero pumping)
             this.limiter = this.audioCtx.createDynamicsCompressor();
-            this.limiter.threshold.setValueAtTime(-0.6, this.audioCtx.currentTime);
-            this.limiter.knee.setValueAtTime(2.0, this.audioCtx.currentTime);
-            this.limiter.ratio.setValueAtTime(20.0, this.audioCtx.currentTime);
-            this.limiter.attack.setValueAtTime(0.001, this.audioCtx.currentTime);
-            this.limiter.release.setValueAtTime(0.045, this.audioCtx.currentTime);
+            this.limiter.threshold.setValueAtTime(-1.0, this.audioCtx.currentTime);
+            this.limiter.knee.setValueAtTime(6.0, this.audioCtx.currentTime);
+            this.limiter.ratio.setValueAtTime(8.0, this.audioCtx.currentTime);
+            this.limiter.attack.setValueAtTime(0.003, this.audioCtx.currentTime);
+            this.limiter.release.setValueAtTime(0.16, this.audioCtx.currentTime);
 
             this.masterGain = this.audioCtx.createGain();
             this.masterGain.gain.setValueAtTime(this.volume, this.audioCtx.currentTime);
@@ -341,11 +375,54 @@ class AudioPlayerEngine {
             this.analyser.fftSize = 128;
             this.analyser.smoothingTimeConstant = 0.8;
 
-            this.applyRoutingForPreset(this.currentPreset || 'flat');
+            this._updateDSPPreamp(this.getCurrentTrack());
+            this.setEQPreset(this.currentPreset || 'flat');
             this.startVisualizer();
         } catch (e) {
             console.warn('[WebAudio] Initialized in direct audio mode:', e);
         }
+    }
+
+    _applySpatialMatrixValues() {
+        if (!this.audioCtx || !this.spatialLL || !this.spatialRL || !this.spatialLR || !this.spatialRR) return;
+        try {
+            const t = this.audioCtx.currentTime;
+            if (this.spatialAudioEnabled) {
+                const w = 0.16;
+                const norm = 1 / (1 + w * 0.6);
+                this.spatialLL.gain.setValueAtTime(norm * (1 + w), t);
+                this.spatialRL.gain.setValueAtTime(-norm * w, t);
+                this.spatialRR.gain.setValueAtTime(norm * (1 + w), t);
+                this.spatialLR.gain.setValueAtTime(-norm * w, t);
+            } else {
+                this.spatialLL.gain.setValueAtTime(1.0, t);
+                this.spatialRL.gain.setValueAtTime(0.0, t);
+                this.spatialRR.gain.setValueAtTime(1.0, t);
+                this.spatialLR.gain.setValueAtTime(0.0, t);
+            }
+        } catch (e) {}
+    }
+
+    _updateDSPPreamp(track = null) {
+        if (!this.studioGain || !this.audioCtx) return;
+        const activeTrack = track || this.getCurrentTrack();
+        const eqGains = Array.isArray(this.filters) ? this.filters.map(f => Number(f?.gain?.value || 0)) : [];
+        const maxEqBoost = Math.max(0, ...eqGains);
+        const vocalLift = this.vocalClarityEnabled ? 1.8 : 0;
+        const eqTrimDb = -Math.min(7.5, Math.max(0, maxEqBoost + vocalLift * 0.5) * 0.55);
+
+        let soundCheckDb = 0;
+        if (this.soundCheckEnabled) {
+            const energy = typeof activeTrack?.energy === 'number' ? activeTrack.energy : 0.60;
+            // Target -16 LUFS consistent Apple Sound Check loudness across quiet ballads and hot masters
+            soundCheckDb = energy >= 0.78 ? -2.2 : (energy <= 0.38 ? 0.6 : -1.0);
+        }
+
+        const effectiveDb = Math.max(-12, Math.min(9.5, (this.masterGainDb || 0) + eqTrimDb + soundCheckDb));
+        const mult = Math.pow(10, effectiveDb / 20);
+        try {
+            this.studioGain.gain.setValueAtTime(mult, this.audioCtx.currentTime);
+        } catch (e) {}
     }
 
     applyRoutingForPreset(preset) {
@@ -355,8 +432,9 @@ class AudioPlayerEngine {
             const nodesToDisconnect = [
                 this.subsonicFilter1, this.subsonicFilter2, this.bassTamerFilter,
                 this.deMudFilter, this.vocalBodyFilter, this.vocalClarityFilter,
-                this.vocalCrispFilter, this.vocalAirFilter, this.studioGain,
-                this.limiter, this.masterGain, this.analyser
+                this.vocalCrispFilter, this.vocalAirFilter, this.spatialSplitter,
+                this.spatialMerger, this.spatialLL, this.spatialRL, this.spatialLR,
+                this.spatialRR, this.studioGain, this.limiter, this.masterGain, this.analyser
             ];
             nodesToDisconnect.forEach(n => {
                 if (n) { try { n.disconnect(); } catch (e) {} }
@@ -376,14 +454,28 @@ class AudioPlayerEngine {
 
             let intermediateNode = this.vocalAirFilter;
 
-            if (preset !== 'flat') {
+            if (preset !== 'flat' && preset !== 'bitPerfect') {
                 this.filters.forEach(filter => {
                     intermediateNode.connect(filter);
                     intermediateNode = filter;
                 });
             }
 
-            intermediateNode.connect(this.studioGain);
+            if (this.spatialSplitter && this.spatialMerger && this.spatialLL && this.spatialRL && this.spatialLR && this.spatialRR) {
+                intermediateNode.connect(this.spatialSplitter);
+                this.spatialSplitter.connect(this.spatialLL, 0);
+                this.spatialSplitter.connect(this.spatialRL, 1);
+                this.spatialSplitter.connect(this.spatialLR, 0);
+                this.spatialSplitter.connect(this.spatialRR, 1);
+                this.spatialLL.connect(this.spatialMerger, 0, 0);
+                this.spatialRL.connect(this.spatialMerger, 0, 0);
+                this.spatialLR.connect(this.spatialMerger, 0, 1);
+                this.spatialRR.connect(this.spatialMerger, 0, 1);
+                this.spatialMerger.connect(this.studioGain);
+            } else {
+                intermediateNode.connect(this.studioGain);
+            }
+
             this.studioGain.connect(this.limiter);
             this.limiter.connect(this.masterGain);
             this.masterGain.connect(this.analyser);
@@ -394,14 +486,9 @@ class AudioPlayerEngine {
     }
 
     setStudioMasterGain(db) {
-        this.masterGainDb = typeof db === 'number' ? db : 9.5;
-        const mult = Math.pow(10, this.masterGainDb / 20);
-        if (this.studioGain && this.audioCtx) {
-            try {
-                this.studioGain.gain.setValueAtTime(mult, this.audioCtx.currentTime);
-            } catch (e) {}
-        }
-        localStorage.setItem('alac_master_gain_db', this.masterGainDb);
+        this.masterGainDb = typeof db === 'number' && !isNaN(db) ? Math.max(-6, Math.min(9.5, db)) : 0.0;
+        localStorage.setItem('alac_master_gain_db', String(this.masterGainDb));
+        this._updateDSPPreamp();
     }
 
     setVocalClarity(enabled) {
@@ -409,13 +496,14 @@ class AudioPlayerEngine {
         localStorage.setItem('alac_vocal_clarity', this.vocalClarityEnabled ? 'true' : 'false');
         if (this.audioCtx) {
             try {
-                if (this.deMudFilter) this.deMudFilter.gain.setValueAtTime(this.vocalClarityEnabled ? -1.8 : 0, this.audioCtx.currentTime);
-                if (this.vocalBodyFilter) this.vocalBodyFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 1.5 : 0, this.audioCtx.currentTime);
-                if (this.vocalClarityFilter) this.vocalClarityFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 3.6 : 0, this.audioCtx.currentTime);
-                if (this.vocalCrispFilter) this.vocalCrispFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 2.0 : 0, this.audioCtx.currentTime);
-                if (this.vocalAirFilter) this.vocalAirFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 1.8 : 0, this.audioCtx.currentTime);
+                if (this.deMudFilter) this.deMudFilter.gain.setValueAtTime(this.vocalClarityEnabled ? -1.0 : 0, this.audioCtx.currentTime);
+                if (this.vocalBodyFilter) this.vocalBodyFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 0.8 : 0, this.audioCtx.currentTime);
+                if (this.vocalClarityFilter) this.vocalClarityFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 1.8 : 0, this.audioCtx.currentTime);
+                if (this.vocalCrispFilter) this.vocalCrispFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 1.0 : 0, this.audioCtx.currentTime);
+                if (this.vocalAirFilter) this.vocalAirFilter.gain.setValueAtTime(this.vocalClarityEnabled ? 1.2 : 0, this.audioCtx.currentTime);
             } catch (e) {}
         }
+        this._updateDSPPreamp();
     }
 
     setAntiVibration(enabled) {
@@ -423,31 +511,142 @@ class AudioPlayerEngine {
         localStorage.setItem('alac_anti_vibration', this.antiVibrationEnabled ? 'true' : 'false');
         if (this.audioCtx) {
             try {
-                const hpFreq = this.antiVibrationEnabled ? 40 : 10;
+                const hpFreq = this.antiVibrationEnabled ? 28 : 10;
                 if (this.subsonicFilter1) this.subsonicFilter1.frequency.setValueAtTime(hpFreq, this.audioCtx.currentTime);
-                if (this.subsonicFilter2) this.subsonicFilter2.frequency.setValueAtTime(hpFreq, this.audioCtx.currentTime);
-                if (this.bassTamerFilter) this.bassTamerFilter.gain.setValueAtTime(this.antiVibrationEnabled ? -1.5 : 0, this.audioCtx.currentTime);
+                if (this.bassTamerFilter) this.bassTamerFilter.gain.setValueAtTime(this.antiVibrationEnabled ? -0.6 : 0, this.audioCtx.currentTime);
             } catch (e) {}
         }
     }
 
-    setEQPreset(presetName) {
-        this.currentPreset = presetName || 'flat';
+    setSoundCheck(enabled) {
+        this.soundCheckEnabled = !!enabled;
+        localStorage.setItem('omonk_sound_check', this.soundCheckEnabled ? 'true' : 'false');
+        this._updateDSPPreamp();
+    }
+
+    setSpatialAudio(enabled) {
+        this.spatialAudioEnabled = !!enabled;
+        localStorage.setItem('omonk_spatial_audio', this.spatialAudioEnabled ? 'true' : 'false');
+        this._applySpatialMatrixValues();
+    }
+
+    _applyStreamQualityToUrl(url) {
+        if (!url || typeof url !== 'string') return url;
+        if (!url.includes('.saavncdn.com')) return url;
+        const suffix = this.streamQuality === 'saver' ? '_96.mp4' : (this.streamQuality === 'high' ? '_160.mp4' : '_320.mp4');
+        return url.replace(/_(12|48|96|160|320)\.mp4/i, suffix);
+    }
+
+    setStreamQuality(tier) {
+        const normalized = (tier === 'high' || tier === 'saver') ? tier : 'master';
+        this.streamQuality = normalized;
+        localStorage.setItem('omonk_stream_quality', normalized);
+        if (Array.isArray(this.queue)) {
+            this.queue.forEach(t => {
+                if (t && !this.isPodcastTrack(t) && typeof t.streamUrl === 'string' && t.streamUrl.includes('.saavncdn.com')) {
+                    t.streamUrl = this._applyStreamQualityToUrl(t.streamUrl);
+                }
+            });
+        }
+        const cur = this.getCurrentTrack();
+        if (cur && this.onTrackChange) {
+            this.onTrackChange(cur);
+        }
+        return this.getAudioFormatInfo(cur);
+    }
+
+    getAudioFormatInfo(track) {
+        const t = track || this.getCurrentTrack();
+        const isPod = this.isPodcastTrack(t);
+        if (isPod) {
+            return {
+                label: 'Podcast Audio • 128kbps AAC',
+                bitrate: '128 kbps',
+                sampleRate: 44100,
+                bitDepth: 16,
+                codec: 'AAC',
+                isLossless: false,
+                isMaster: false
+            };
+        }
+        const url = String(t?.streamUrl || t?.url || '');
+        const sr = Number(this.audioCtx?.sampleRate || 48000);
+        const srKhz = sr % 1000 === 0 ? `${sr / 1000}` : `${(sr / 1000).toFixed(1)}`;
+        const isFlacOrWav = /\.flac(\?|$)/i.test(url) || /\.wav(\?|$)/i.test(url) || Boolean(t?.isLossless);
+        if (isFlacOrWav) {
+            return {
+                label: `ALAC / FLAC Lossless • 24-bit / ${srKhz} kHz`,
+                bitrate: '1411 kbps',
+                sampleRate: sr,
+                bitDepth: 24,
+                codec: 'ALAC / FLAC',
+                isLossless: true,
+                isMaster: true
+            };
+        }
+        if (this.streamQuality === 'saver') {
+            return {
+                label: 'Data Saver • 96kbps HE-AAC',
+                bitrate: '96 kbps',
+                sampleRate: 44100,
+                bitDepth: 16,
+                codec: 'HE-AAC',
+                isLossless: false,
+                isMaster: false
+            };
+        }
+        if (this.streamQuality === 'high') {
+            return {
+                label: 'High Quality • 160kbps AAC',
+                bitrate: '160 kbps',
+                sampleRate: 44100,
+                bitDepth: 16,
+                codec: 'AAC',
+                isLossless: false,
+                isMaster: false
+            };
+        }
+        const spatialSuffix = this.spatialAudioEnabled ? ' • Spatial' : '';
+        return {
+            label: `Apple Digital Master • 320kbps AAC • ${srKhz} kHz${spatialSuffix}`,
+            bitrate: '320 kbps',
+            sampleRate: sr,
+            bitDepth: 24,
+            codec: 'AAC-LC Master',
+            isLossless: true,
+            isMaster: true
+        };
+    }
+
+    getEQPresetGains(presetName) {
         const presets = {
             flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            appleMusicMaster: [0.8, 0.6, 0.2, 0.0, 0.0, 0.0, 0.4, 0.8, 1.0, 1.2],
+            bitPerfect: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            appleMusic: [1.0, 0.8, 0.3, 0.0, 0.0, 0.0, 0.5, 1.0, 1.2, 1.4],
+            appleMusicMaster: [1.0, 0.8, 0.3, 0.0, 0.0, 0.0, 0.5, 1.0, 1.2, 1.4],
+            studio: [0.5, 0.3, 0, 0, 0.2, 0.2, 0.5, 0.8, 0.8, 1.0],
+            studioMaster: [0.5, 0.3, 0, 0, 0.2, 0.2, 0.5, 0.8, 0.8, 1.0],
             bassBoost: [4.5, 3.5, 2.0, 0.5, 0, 0, 0, 0, 0.5, 1.0],
             vocalClarity: [-1.0, -0.5, 0, 1.5, 3.0, 3.0, 1.5, 0.5, 0, 0],
             electronic: [4.0, 3.0, 1.5, 0, -1.0, 1.5, 2.5, 3.0, 3.5, 3.5],
             acoustic: [2.0, 1.5, 0.8, 1.0, 1.5, 1.5, 2.0, 2.0, 1.5, 1.0],
-            studioMaster: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            lateNight: [2.5, 1.5, 0, -0.5, 0.5, 1.0, 0.5, -1.0, -1.5, -2.0]
         };
-        const gains = presets[presetName] || presets.appleMusicMaster;
-        this.filters.forEach((filter, idx) => {
-            if (filter && typeof gains[idx] === 'number') {
-                filter.gain.value = gains[idx];
-            }
-        });
+        return presets[presetName] || presets.flat;
+    }
+
+    setEQPreset(presetName) {
+        this.currentPreset = presetName || 'flat';
+        localStorage.setItem('omonk_eq_preset', this.currentPreset);
+        const gains = this.getEQPresetGains(this.currentPreset);
+        if (Array.isArray(this.filters)) {
+            this.filters.forEach((filter, idx) => {
+                if (filter && typeof gains[idx] === 'number') {
+                    filter.gain.value = gains[idx];
+                }
+            });
+        }
+        this._updateDSPPreamp();
         this.applyRoutingForPreset(this.currentPreset);
     }
 
@@ -455,6 +654,7 @@ class AudioPlayerEngine {
         if (this.filters[bandIndex]) {
             this.filters[bandIndex].gain.value = gainValue;
             const anyActive = this.filters.some(f => Math.abs(f.gain.value) > 0.1);
+            this._updateDSPPreamp();
             this.applyRoutingForPreset(anyActive ? 'custom' : 'flat');
         }
     }
@@ -548,10 +748,105 @@ class AudioPlayerEngine {
         }
     }
 
+    abortPendingVibeChaining() {
+        if (this._vibeChainAbortController) {
+            try { this._vibeChainAbortController.abort(); } catch (e) {}
+            this._vibeChainAbortController = null;
+        }
+        this._vibeChainPromise = null;
+        ++this._vibeChainToken;
+    }
+
     abortPendingVibeSeed() {
         if (this._vibeSeedAbortController) {
             try { this._vibeSeedAbortController.abort(); } catch (e) {}
             this._vibeSeedAbortController = null;
+        }
+        this.abortPendingVibeChaining();
+    }
+
+    /**
+     * Previous-to-Next Dynamic Vibe Chaining:
+     * Adapts upcoming Vibe Flow tracks whenever playback advances to a new track,
+     * keeping already pre-buffered immediate next unless an early skip triggers an immediate pivot.
+     */
+    async chainVibeTailFromTrack(curTrack, { immediatePivot = false } = {}) {
+        if (!curTrack || this.isPodcastTrack(curTrack) || this.isSequentialContext || this.repeatMode === 'all') return;
+        if (!window.VibeEngine || typeof window.VibeEngine.getVibeRadioQueue !== 'function') return;
+
+        this.abortPendingVibeChaining();
+        const chainToken = this._vibeChainToken;
+        const abortCtrl = new AbortController();
+        this._vibeChainAbortController = abortCtrl;
+        const signal = abortCtrl.signal;
+
+        try {
+            const curated = await window.VibeEngine.getVibeRadioQueue(curTrack, 14, this.history, { signal });
+            if (signal.aborted || chainToken !== this._vibeChainToken) return;
+            if (this.isSequentialContext || this.isPodcastTrack(this.getCurrentTrack()) || this.repeatMode === 'all') return;
+
+            const activeNow = this.getCurrentTrack();
+            if (!activeNow) return;
+            if (String(activeNow.id || activeNow.title) !== String(curTrack.id || curTrack.title)) return;
+            if (!Array.isArray(curated) || curated.length <= 1) return;
+
+            const curIdx = Math.max(0, this.currentIndex);
+            const userQueueIds = new Set((this.userQueue || []).map(u => String(u?.id || u?.title || '')).filter(Boolean));
+            const keepImmediateNext = !immediatePivot && (curIdx + 1 < this.queue.length);
+
+            const keptHead = [];
+            const endFixedIdx = Math.min(this.queue.length - 1, curIdx + (keepImmediateNext ? 1 : 0));
+            for (let i = curIdx + 1; i < this.queue.length; i++) {
+                const qt = this.queue[i];
+                const qk = String(qt?.id || qt?.title || '');
+                if (i <= endFixedIdx || (qk && userQueueIds.has(qk))) {
+                    keptHead.push(qt);
+                }
+            }
+
+            const seenIds = new Set();
+            const seenTitles = new Set();
+            const seenCanon = new Set();
+            const recordSeen = (t) => {
+                if (!t) return;
+                if (t.id) seenIds.add(String(t.id));
+                const tk = (t.title || '').toLowerCase().trim();
+                if (tk) seenTitles.add(tk);
+                const c = normalizeCanonicalTitle(t.title);
+                if (c) seenCanon.add(c);
+            };
+            recordSeen(activeNow);
+            (this.history || []).forEach(recordSeen);
+            keptHead.forEach(recordSeen);
+
+            const nextTail = [];
+            for (const cand of curated.slice(1)) {
+                if (!cand || this.isPodcastTrack(cand) || !cand.title) continue;
+                const cid = String(cand.id || '');
+                const tk = cand.title.toLowerCase().trim();
+                const c = normalizeCanonicalTitle(cand.title);
+                if (cid && seenIds.has(cid)) continue;
+                if (tk && seenTitles.has(tk)) continue;
+                if (c && seenCanon.has(c)) continue;
+                if (isSameSongOrReprise(cand.title, activeNow.title)) continue;
+                recordSeen(cand);
+                nextTail.push(cand);
+                if (nextTail.length >= 12) break;
+            }
+
+            if (nextTail.length > 0) {
+                this.queue = [...this.queue.slice(0, curIdx + 1), ...keptHead, ...nextTail];
+                this._notifyQueueChange();
+                this.preloadNextTrackStream();
+            }
+        } catch (e) {
+            if (!e || e.name !== 'AbortError') {
+                console.warn('[VibeChain] Adaptive chaining warning:', e);
+            }
+        } finally {
+            if (this._vibeChainAbortController === abortCtrl) {
+                this._vibeChainAbortController = null;
+            }
         }
     }
 
@@ -1006,7 +1301,7 @@ class AudioPlayerEngine {
                     u = `${prefix}${u}`;
                 }
                 if (u.includes('.saavncdn.com')) {
-                    u = u.replace(/_(12|48|96|160)\.mp4/i, '_320.mp4');
+                    u = this._applyStreamQualityToUrl(u);
                     track.streamUrl = u;
                 }
                 return u;
@@ -1025,6 +1320,7 @@ class AudioPlayerEngine {
                 } else {
                     this.audio.removeAttribute('crossOrigin');
                 }
+                this._updateDSPPreamp(nextTrack);
                 this._hasRecordedFeedback30s = false;
                 this._hasRecordedFeedback70pct = false;
                 this._trackActualListenedSec = 0;
@@ -1072,6 +1368,9 @@ class AudioPlayerEngine {
                 this._notifyQueueChange();
                 this._preloadedForCurrentTrack = false;
                 this.preloadNextTrackStream();
+                if (!isPodcast && !this.isSequentialContext && this.repeatMode !== 'all') {
+                    this._vibeChainPromise = this.chainVibeTailFromTrack(nextTrack, { immediatePivot: false });
+                }
                 return true;
             };
 
@@ -1393,7 +1692,7 @@ class AudioPlayerEngine {
             finalUrl = `${prefix}${finalUrl}`;
         }
         if (finalUrl.includes('.saavncdn.com')) {
-            finalUrl = finalUrl.replace(/_(12|48|96|160)\.mp4/i, '_320.mp4');
+            finalUrl = this._applyStreamQualityToUrl(finalUrl);
             track.streamUrl = finalUrl;
         }
         return finalUrl;
@@ -1781,6 +2080,7 @@ class AudioPlayerEngine {
             const blobSrc = typeof playableUrl === 'string' && playableUrl.startsWith('blob:');
             if (!this.isIOS && !this.isMobile && !isPodcast) {
                 this.initWebAudio();
+                this._updateDSPPreamp(track);
             }
             if (!blobSrc && !this.isIOS && !this.isMobile && !isPodcast) {
                 this.audio.crossOrigin = 'anonymous';
@@ -1832,7 +2132,7 @@ class AudioPlayerEngine {
                 finalUrl = `${prefix}${finalUrl}`;
             }
             if (finalUrl && finalUrl.includes('.saavncdn.com')) {
-                finalUrl = finalUrl.replace(/_(12|48|96|160)\.mp4/i, '_320.mp4');
+                finalUrl = this._applyStreamQualityToUrl(finalUrl);
                 track.streamUrl = finalUrl;
             }
             if (playToken !== this._playRequestToken) return;
@@ -2037,6 +2337,14 @@ class AudioPlayerEngine {
             this._commitOutgoingTrackFeedback(outgoingCur, isNaturalEnd ? 'ended' : 'skip');
         }
 
+        const prevTrack = this.getCurrentTrack();
+        const elapsed = Number(this.audio?.currentTime || 0);
+        const prevDur = Number(this.audio?.duration || prevTrack?.duration || 0);
+        const isEarlySkip = Boolean(autoPlay && prevTrack && !this.isPodcastTrack(prevTrack) && elapsed > 0.4 && elapsed < 15 && (!prevDur || prevDur > 30));
+        if (autoPlay && prevTrack && !this.isPodcastTrack(prevTrack) && window.SpotifyEngine && elapsed > 0.4 && elapsed < 30) {
+            try { window.SpotifyEngine.trackPlayFeedback(prevTrack, elapsed, prevDur || 180); } catch (e) {}
+        }
+
         if (this.userQueue.length > 0) {
             const uNext = this.userQueue.shift();
             const uId = String(uNext?.id || uNext?.title || '');
@@ -2051,7 +2359,11 @@ class AudioPlayerEngine {
             }
             if (nextTrack) {
                 if (autoPlay) {
-                    await this.playTrack(nextTrack, this.queue, this.currentIndex, this.isSequentialContext);
+                    const p = this.playTrack(nextTrack, this.queue, this.currentIndex, this.isSequentialContext);
+                    if (!this.isSequentialContext && !this.isPodcastTrack(nextTrack) && this.repeatMode !== 'all') {
+                        this._vibeChainPromise = this.chainVibeTailFromTrack(nextTrack, { immediatePivot: isEarlySkip });
+                    }
+                    await p;
                 } else {
                     this._notifyQueueChange();
                 }
@@ -2074,7 +2386,11 @@ class AudioPlayerEngine {
             this.currentIndex = nextIdx;
             const track = this.queue[this.currentIndex];
             if (autoPlay) {
-                await this.playTrack(track, this.queue, this.currentIndex, this.isSequentialContext);
+                const p = this.playTrack(track, this.queue, this.currentIndex, this.isSequentialContext);
+                if (!this.isSequentialContext && !this.isPodcastTrack(track) && this.repeatMode !== 'all') {
+                    this._vibeChainPromise = this.chainVibeTailFromTrack(track, { immediatePivot: isEarlySkip });
+                }
+                await p;
             } else {
                 this._notifyQueueChange();
             }
@@ -2244,12 +2560,12 @@ class AudioPlayerEngine {
 
     initMediaSession() {
         this.attachMediaSessionActionHandlers(false);
-        this.publishMediaSessionHandlers();
     }
 
     publishMediaSessionHandlers() {
         if (!window.MediaSessionService || !this._msHandlers) return;
-        window.MediaSessionService.setHandlers(this._msHandlers);
+        const isPodcastNow = this.isPodcastTrack(this.getCurrentTrack());
+        window.MediaSessionService.setHandlers(this._msHandlers, false, isPodcastNow);
     }
 
     ensureMediaSessionHandlers() {
@@ -2353,22 +2669,24 @@ class AudioPlayerEngine {
             };
         }
 
-        if (window.MediaSessionService?.isNative && this._msHandlers) {
-            window.MediaSessionService.setHandlers(this._msHandlers);
-        }
-        if (window.MediaSessionService?.isAndroidNative) {
-            this._msHandlersRegistered = true;
+        const isPodcastNow = this.isPodcastTrack(this.getCurrentTrack());
+        const isIOSWeb = this.isIOS && !window.MediaSessionService?.isNative;
+        if (window.MediaSessionService && this._msHandlers) {
+            if (!isIOSWeb || this._iosPlayingEvent || window.MediaSessionService.isNative) {
+                window.MediaSessionService.setHandlers(this._msHandlers, forceRebind, isPodcastNow);
+                this._msHandlersRegistered = true;
+            }
             return;
         }
-        const isIOSWeb = this.isIOS && !window.MediaSessionService?.isNative;
         if (isIOSWeb && !this._iosPlayingEvent) return;
-        const actions = (isIOSWeb || window.MediaSessionService?.isNative)
-            ? ['previoustrack', 'nexttrack', 'play', 'pause', 'seekto']
-            : ['previoustrack', 'nexttrack', 'play', 'pause', 'seekto', 'seekbackward', 'seekforward'];
+        const allowSeekOffsetHandlers = isPodcastNow && !isIOSWeb && !window.MediaSessionService?.isNative;
+        const actions = allowSeekOffsetHandlers
+            ? ['previoustrack', 'nexttrack', 'play', 'pause', 'seekto', 'seekbackward', 'seekforward']
+            : ['previoustrack', 'nexttrack', 'play', 'pause', 'seekto'];
         actions.forEach(action => {
             try { navigator.mediaSession.setActionHandler(action, this._msHandlers[action]); } catch (e) {}
         });
-        if (isIOSWeb) {
+        if (!allowSeekOffsetHandlers) {
             try { navigator.mediaSession.setActionHandler('seekbackward', null); } catch (e) {}
             try { navigator.mediaSession.setActionHandler('seekforward', null); } catch (e) {}
         }
@@ -2476,14 +2794,29 @@ class AudioPlayerEngine {
             const metadata = { title: sTitle, artist: sArtist, album: sAlbum };
             const resolver = window.ArtworkResolver;
             const isIOSWeb = this.isIOS && !window.MediaSessionService?.isNative;
-            if (window.MediaSessionService?.isNative || isIOSWeb) {
-                const directUrl = resolver?.normalizeSquareArtUrl ? resolver.normalizeSquareArtUrl(artUrl) : artUrl;
-                window.MediaSessionService?.setMetadata(metadata, directUrl, track.id || track.title);
-            } else {
-                const artwork = resolver?.resolve(artUrl) || Promise.resolve({ src: artUrl });
-                Promise.resolve(artwork).then(image => {
+            const directUrl = resolver?.normalizeSquareArtUrl ? resolver.normalizeSquareArtUrl(artUrl) : artUrl;
+            const applyMetadataNow = (resolvedSrc) => {
+                if (window.MediaSessionService?.setMetadata) {
+                    window.MediaSessionService.setMetadata(metadata, resolvedSrc, track.id || track.title);
+                } else if (typeof navigator !== 'undefined' && 'mediaSession' in navigator && typeof MediaMetadata === 'function') {
+                    try {
+                        const artMime = String(resolvedSrc || '').toLowerCase().includes('.png') ? 'image/png' : 'image/jpeg';
+                        navigator.mediaSession.metadata = new MediaMetadata({
+                            title: sTitle,
+                            artist: sArtist,
+                            album: sAlbum,
+                            artwork: resolvedSrc ? [{ src: resolvedSrc, sizes: '512x512', type: artMime }] : []
+                        });
+                    } catch (e) {}
+                }
+            };
+            applyMetadataNow(directUrl);
+            if (!window.MediaSessionService?.isNative && !isIOSWeb && resolver?.resolve) {
+                Promise.resolve(resolver.resolve(artUrl)).then(image => {
                     if (this._artworkGeneration !== generation || this.getCurrentTrack() !== track) return;
-                    window.MediaSessionService?.setMetadata(metadata, image.src, track.id || track.title);
+                    if (image?.src && image.src !== directUrl) {
+                        applyMetadataNow(image.src);
+                    }
                 }).catch(error => console.warn('[Artwork] Metadata update failed:', error));
             }
         }

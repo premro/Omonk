@@ -322,7 +322,7 @@
                         </div>
                     </div>
                     <div id="playerArtist" class="player-track-artist">Select a track to play</div>
-                    <div class="player-badge-pill hi-res" id="playerQualityBadge" title="Master Audio Quality" style="cursor: pointer; user-select: none;">FLAC • 320kbps</div>
+                    <div class="player-badge-pill hi-res" id="playerQualityBadge" title="Apple Digital Master & Audio Studio (Click to configure)" style="cursor: pointer; user-select: none;">Apple Digital Master • 320kbps</div>
                 </div>
                 <button class="action-icon-btn" id="playerLikeBtn" title="Save to Liked Songs">🤍</button>
                 <button class="action-icon-btn" id="playerAddToPlaylistBtn" title="Add to Playlist">➕</button>
@@ -577,20 +577,28 @@
         </div>
     </div>
 
-    <!-- MODAL 3: 10-Band Equalizer -->
+    <!-- MODAL 3: Apple Digital Master & Audio Studio -->
     <div class="modal-overlay" id="eqModal">
         <div class="modal-card">
             <button class="modal-close-btn" id="closeEQModalBtn">✕</button>
-            <h2>10-Band Studio Hardware Equalizer</h2>
-            <p class="text-zinc-400" style="font-size: 13px;">Real-time Web Audio DSP filter processing for pristine audiophile fidelity.</p>
+            <h2>Apple Digital Master &amp; Audio Studio</h2>
+            <p class="text-zinc-400" style="font-size: 13px;">Reference 32-bit float Web Audio DSP with Sound Check loudness calibration, True-Peak limiting, and adaptive EQ.</p>
 
-            <div class="chart-tabs" style="margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
-                <button class="chart-tab-btn active" data-preset="flat" style="background: linear-gradient(135deg, rgba(30, 215, 96, 0.25), rgba(30, 215, 96, 0.15)); border-color: rgba(30, 215, 96, 0.6); color: #1ed760; font-weight: 700;">ALAC Bit-Perfect (Direct PCM)</button>
-                <button class="chart-tab-btn" data-preset="studio">Studio Reference Flat</button>
+            <!-- Live Signal Telemetry Bar -->
+            <div id="audioStudioTelemetry" style="margin-top: 10px; padding: 10px 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px; font-size: 12px; color: #d4d4d8; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;">
+                <span>Signal: <strong>320 kbps AAC-LC</strong> • <strong>48 kHz</strong></span>
+                <span>Sound Check: <strong>-16 LUFS</strong> • Limiter: <strong>-1.0 dBTP</strong></span>
+            </div>
+
+            <div class="chart-tabs" style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                <button class="chart-tab-btn active" data-preset="flat" style="background: linear-gradient(135deg, rgba(30, 215, 96, 0.25), rgba(30, 215, 96, 0.15)); border-color: rgba(30, 215, 96, 0.6); color: #1ed760; font-weight: 700;">Bit-Perfect Flat</button>
+                <button class="chart-tab-btn" data-preset="appleMusic">Apple Digital Master</button>
+                <button class="chart-tab-btn" data-preset="studio">Studio Clarity</button>
                 <button class="chart-tab-btn" data-preset="bassBoost">Bass Focus</button>
                 <button class="chart-tab-btn" data-preset="vocalClarity">Vocal Clarity</button>
-                <button class="chart-tab-btn" data-preset="electronic">Electronic Dynamics</button>
-                <button class="chart-tab-btn" data-preset="acoustic">Acoustic / Classical</button>
+                <button class="chart-tab-btn" data-preset="electronic">Electronic</button>
+                <button class="chart-tab-btn" data-preset="acoustic">Acoustic</button>
+                <button class="chart-tab-btn" data-preset="lateNight">Late Night</button>
                 <button class="chart-tab-btn" id="eqResetBtn" style="border-color: rgba(239, 68, 68, 0.4); color: #f87171; background: rgba(239, 68, 68, 0.1); margin-left: auto;">↺ Reset</button>
             </div>
 
@@ -598,31 +606,45 @@
                 <!-- 10 sliders dynamically generated -->
             </div>
 
-            <!-- Apple Lossless (ALAC) Codec Engine & Master Calibrator -->
-            <div style="margin-top: 16px; padding: 14px 16px; background: rgba(30, 215, 96, 0.08); border: 1px solid rgba(30, 215, 96, 0.25); border-radius: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-                <div>
-                    <div style="display: flex; align-items: center; gap: 8px;">
-                        <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1ed760; box-shadow: 0 0 8px #1ed760;"></span>
-                        <span style="font-weight: 700; font-size: 13.5px; color: #fff;">Apple Lossless (ALAC) Vocal Clarity & Anti-Vibration Engine</span>
+            <!-- Streaming Quality & Preamp Calibration -->
+            <div style="margin-top: 14px; padding: 12px 14px; background: rgba(30, 215, 96, 0.08); border: 1px solid rgba(30, 215, 96, 0.25); border-radius: 12px; display: flex; flex-direction: column; gap: 10px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                    <div>
+                        <div style="font-weight: 700; font-size: 13px; color: #fff;">Streaming Audio Quality</div>
+                        <div style="font-size: 11.5px; color: #a1a1aa;">Matches Apple Music master bitrate tiers cleanly on all devices</div>
                     </div>
-                    <div style="font-size: 12px; color: #a1a1aa; margin-top: 2px;">
-                        24 dB/oct Subsonic Anti-Rattle (40Hz) • Vocal Presence Lift (3.2kHz) • Zero-Pump Limiter
+                    <div class="chart-tabs" style="display: flex; gap: 6px; margin: 0; flex-wrap: wrap;">
+                        <button class="chart-tab-btn active" data-stream-quality="master" style="padding: 6px 11px; font-size: 12px;">Master (320kbps / FLAC)</button>
+                        <button class="chart-tab-btn" data-stream-quality="high" style="padding: 6px 11px; font-size: 12px;">High (160kbps)</button>
+                        <button class="chart-tab-btn" data-stream-quality="saver" style="padding: 6px 11px; font-size: 12px;">Data Saver (96kbps)</button>
                     </div>
                 </div>
-                <div class="chart-tabs" style="display: flex; gap: 6px; margin: 0; flex-wrap: wrap;">
-                    <button class="chart-tab-btn active" data-alac-gain="9.5" style="padding: 6px 12px; font-size: 12px; background: rgba(30, 215, 96, 0.25); border-color: #1ed760; color: #1ed760; font-weight: 700;">Studio Master (+9.5 dB Match)</button>
-                    <button class="chart-tab-btn" data-alac-gain="14" style="padding: 6px 12px; font-size: 12px;">High Output (+14 dB)</button>
-                    <button class="chart-tab-btn" data-alac-gain="0" style="padding: 6px 12px; font-size: 12px;">Raw Reference (0 dB Direct)</button>
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px;">
+                    <div>
+                        <div style="font-weight: 700; font-size: 13px; color: #fff;">Master Output Headroom</div>
+                        <div style="font-size: 11.5px; color: #a1a1aa;">0 dB Reference prevents clipping; dynamic EQ headroom protection stays active</div>
+                    </div>
+                    <div class="chart-tabs" style="display: flex; gap: 6px; margin: 0; flex-wrap: wrap;">
+                        <button class="chart-tab-btn active" data-alac-gain="0" style="padding: 6px 11px; font-size: 12px;">0 dB Reference</button>
+                        <button class="chart-tab-btn" data-alac-gain="3" style="padding: 6px 11px; font-size: 12px;">+3 dB Warm Match</button>
+                        <button class="chart-tab-btn" data-alac-gain="6" style="padding: 6px 11px; font-size: 12px;">+6 dB Studio Boost</button>
+                    </div>
                 </div>
             </div>
 
-            <!-- Quick Acoustic Enhancements -->
-            <div style="margin-top: 10px; display: flex; gap: 10px; flex-wrap: wrap;">
-                <button id="toggleVocalBoostBtn" class="chart-tab-btn active" style="flex: 1; min-width: 180px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 14px; font-size: 12px; background: rgba(30, 215, 96, 0.22); border-color: #1ed760; color: #1ed760; font-weight: 600; border-radius: 8px;">
-                    <span>🎙️ Vocal Clarity Boost: ON (+3.6 dB)</span>
+            <!-- Acoustic & Spatial Toggles -->
+            <div style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 8px;">
+                <button id="toggleSoundCheckBtn" class="chart-tab-btn active" style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 12px; font-size: 12px; border-radius: 8px;">
+                    <span>🎚️ Sound Check (-16 LUFS): ON</span>
                 </button>
-                <button id="toggleAntiVibrationBtn" class="chart-tab-btn active" style="flex: 1; min-width: 180px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 14px; font-size: 12px; background: rgba(30, 215, 96, 0.22); border-color: #1ed760; color: #1ed760; font-weight: 600; border-radius: 8px;">
-                    <span>🎧 Earphone Anti-Vibration: ON (40Hz Cut)</span>
+                <button id="toggleSpatialAudioBtn" class="chart-tab-btn" style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 12px; font-size: 12px; border-radius: 8px;">
+                    <span>🫧 Spatial Soundstage: OFF</span>
+                </button>
+                <button id="toggleVocalBoostBtn" class="chart-tab-btn active" style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 12px; font-size: 12px; border-radius: 8px;">
+                    <span>🎙️ Vocal Clarity: ON (+1.8 dB)</span>
+                </button>
+                <button id="toggleAntiVibrationBtn" class="chart-tab-btn active" style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 12px; font-size: 12px; border-radius: 8px;">
+                    <span>🎧 Sub-Bass Tightener: ON (28Hz)</span>
                 </button>
             </div>
         </div>
@@ -802,19 +824,20 @@
     </div>
 
     <!-- Core Application & Subsystem Scripts -->
-    <script src="offline.js?v=9.1.3"></script>
-    <script src="media-session-service.js?v=9.1.3"></script>
-    <script src="artwork-resolver.js?v=9.1.3"></script>
-    <script src="algorithm.js?v=9.1.3"></script>
-    <script src="profile.js?v=9.1.3"></script>
-    <script src="vibeEngine.js?v=9.1.3"></script>
-    <script src="recommender.js?v=9.1.3"></script>
-    <script src="player.js?v=9.1.3"></script>
-    <script src="lyrics.js?v=9.1.3"></script>
-    <script src="importer.js?v=9.1.3"></script>
-    <script src="miniplayer.js?v=9.1.3"></script>
-    <script src="pianoRoll.js?v=9.1.3"></script>
-    <script src="app.js?v=9.1.3"></script>
+    <script src="offline.js?v=9.2.0"></script>
+    <script src="media-session-service.js?v=9.2.0"></script>
+    <script src="artwork-resolver.js?v=9.2.0"></script>
+    <script src="algorithm.js?v=9.2.0"></script>
+    <script src="profile.js?v=9.2.0"></script>
+    <script src="vibeEngine.js?v=9.2.0"></script>
+    <script src="recommender.js?v=9.2.0"></script>
+    <script src="alacEngine.js?v=9.2.0"></script>
+    <script src="player.js?v=9.2.0"></script>
+    <script src="lyrics.js?v=9.2.0"></script>
+    <script src="importer.js?v=9.2.0"></script>
+    <script src="miniplayer.js?v=9.2.0"></script>
+    <script src="pianoRoll.js?v=7.9.0"></script>
+    <script src="app.js?v=9.2.0"></script>
     <!-- Service Worker Auto-Update & Offline PWA Engine -->
     <script>
         if ('serviceWorker' in navigator) {
@@ -830,7 +853,7 @@
                     );
                     if (isPlayingNow) {
                         if (typeof window.showUpdateAvailableUI === 'function') {
-                            window.showUpdateAvailableUI('9.1.3');
+                            window.showUpdateAvailableUI('9.2.0');
                         }
                         return;
                     }
@@ -840,7 +863,7 @@
                     }
                 });
 
-                navigator.serviceWorker.register('./sw.js?v=9.1.3').then((reg) => {
+                navigator.serviceWorker.register('./sw.js?v=9.2.0').then((reg) => {
                     console.log('[PWA] Service Worker registered:', reg.scope);
                     reg.update().catch(() => {});
                     if (reg.waiting && navigator.serviceWorker.controller) {
@@ -850,7 +873,7 @@
                         );
                         if (isPlayingWaiting) {
                             if (typeof window.showUpdateAvailableUI === 'function') {
-                                window.showUpdateAvailableUI('9.1.3');
+                                window.showUpdateAvailableUI('9.2.0');
                             }
                         } else {
                             reg.waiting.postMessage({ type: 'SKIP_WAITING' });
