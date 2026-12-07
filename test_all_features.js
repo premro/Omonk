@@ -7,6 +7,7 @@ const app = require('./api/index.js');
 const searchEngine = require('./api/searchEngine.js');
 const podcastsEngine = require('./api/podcastsEngine.js');
 const { importSpotify, importYouTube, normalizeSpotifyUrl, repairTracksArtwork } = require('./api/importEngine.js');
+const vibeEngine = require('./client/vibeEngine.js');
 
 async function runAllFeatureTests() {
     console.log('================================================================================');
@@ -24,6 +25,13 @@ async function runAllFeatureTests() {
             failed++;
         }
     }
+
+    console.log('\n>>> [SECTION 0: STRICT LANGUAGE AND VIBE RECOMMENDATIONS]');
+    const sadTamilSeed = { title: 'Thenpandi Cheemayile', artist: 'Ilaiyaraaja', language: 'tamil' };
+    assertTest('FEAT-VIBE-01: Tamil sad seed accepts a Tamil sad match', vibeEngine.isTrackCompatible(sadTamilSeed, { title: 'Poove Sempoove', artist: 'Ilaiyaraaja', language: 'tamil' }));
+    assertTest('FEAT-VIBE-02: Tamil seed rejects an English recommendation', !vibeEngine.isTrackCompatible(sadTamilSeed, { title: 'Someone Like You', artist: 'Adele', language: 'english', mood: 'sad' }));
+    assertTest('FEAT-VIBE-03: Tamil seed rejects unknown-language recommendations', !vibeEngine.isTrackCompatible(sadTamilSeed, { title: 'Unclassified Track', artist: 'Unknown Artist' }));
+    assertTest('FEAT-VIBE-04: Tamil sad seed rejects a Tamil dance mismatch', !vibeEngine.isTrackCompatible(sadTamilSeed, { title: 'Arabic Kuthu', artist: 'Anirudh Ravichander', language: 'tamil' }));
 
     // SECTION 1: SEARCH & PHONETICS (FEAT-SRC)
     console.log('\n>>> [SECTION 1: SEARCH & PHONETIC TRANSLITERATION]');

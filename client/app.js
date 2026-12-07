@@ -5259,6 +5259,26 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
+    function renderSideRecommendations(tracks) {
+        const list = sideNowPlayingContent?.querySelector('#sideRecommendations .side-recommendations-list');
+        if (!list) return;
+        const safeTracks = (Array.isArray(tracks) ? tracks : []).filter(t => t && t.title).slice(0, 5);
+        list.innerHTML = safeTracks.length
+            ? safeTracks.map((t, index) => `
+                <button class="side-recommendation-row" type="button" data-recommendation-index="${index}">
+                    <img src="${escapeHtml(t.artwork || t.image || 'assets/omonk_logo.jpg')}" alt="" onerror="this.onerror=null;this.src='assets/omonk_logo.jpg';">
+                    <span class="side-recommendation-copy"><span class="side-recommendation-title">${escapeHtml(decodeHtmlEntities(t.title))}</span><span class="side-recommendation-artist">${escapeHtml(decodeHtmlEntities(t.artist || 'Unknown artist'))}</span></span>
+                    <span class="side-recommendation-why">${escapeHtml(t._vibeWhy || 'Vibe match')}</span>
+                </button>`).join('')
+            : '<div class="side-recommendation-empty">Finding more songs that fit this language and mood…</div>';
+        list.querySelectorAll('[data-recommendation-index]').forEach(button => {
+            button.addEventListener('click', () => {
+                const selected = safeTracks[Number(button.dataset.recommendationIndex)];
+                if (selected) AudioPlayer.playTrack(selected, [selected], 0, true);
+            });
+        });
+    }
+
     let _lastSideTrackKey = '';
     function updateSidePanel(track) {
         if (!sidePanel || !sideNowPlayingContent) return;
@@ -5296,6 +5316,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const currentIdx = AudioPlayer.currentIndex || 0;
         const upcoming = queue.slice(currentIdx + 1);
         const nextTrack = upcoming[0];
+        const recommendationTracks = upcoming.filter(candidate =>
+            !window.VibeEngine?.isTrackCompatible || window.VibeEngine.isTrackCompatible(track, candidate)
+        ).slice(0, 5);
 
         const sideQueueCount = document.getElementById('sideQueueCount');
         if (sideQueueCount) sideQueueCount.textContent = String(upcoming.length);
@@ -5352,6 +5375,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (window.Lyrics && typeof window.Lyrics.syncToSidePanel === 'function') {
                 window.Lyrics.syncToSidePanel();
             }
+            renderSideRecommendations(recommendationTracks);
             return;
         }
         _lastSideTrackKey = trackKey;
@@ -5400,6 +5424,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
                 <div class="side-now-artist" title="${escapeHtml(cleanArtist)}">${escapeHtml(cleanArtist)}</div>
             </div>
+
+            <section class="side-recommendations" id="sideRecommendations">
+                <div class="side-recommendations-heading">Recommended</div>
+                <div class="side-recommendations-subtitle">Based on this song</div>
+                <div class="side-recommendations-list"></div>
+            </section>
 
             <!-- 3. Lyrics preview Card -->
             <div class="side-lyrics-preview-card" id="sideLyricsCard">
@@ -5455,6 +5485,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         `;
 
         sideNowPlayingContent.innerHTML = html;
+        renderSideRecommendations(recommendationTracks);
 
         if (window.Lyrics && typeof window.Lyrics.syncToSidePanel === 'function') {
             window.Lyrics.syncToSidePanel();

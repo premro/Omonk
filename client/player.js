@@ -788,11 +788,23 @@ class AudioPlayerEngine {
             const activeNow = this.getCurrentTrack();
             if (!activeNow) return;
             if (String(activeNow.id || activeNow.title) !== String(curTrack.id || curTrack.title)) return;
-            if (!Array.isArray(curated) || curated.length <= 1) return;
-
             const curIdx = Math.max(0, this.currentIndex);
             const userQueueIds = new Set((this.userQueue || []).map(u => String(u?.id || u?.title || '')).filter(Boolean));
-            const keepImmediateNext = !immediatePivot && (curIdx + 1 < this.queue.length);
+            if (!Array.isArray(curated)) return;
+            if (curated.length <= 1) {
+                const compatibleTail = this.queue.slice(curIdx + 1).filter((qt) => {
+                    const key = String(qt?.id || qt?.title || '');
+                    return (key && userQueueIds.has(key)) ||
+                        (window.VibeEngine.isTrackCompatible && window.VibeEngine.isTrackCompatible(curTrack, qt));
+                });
+                this.queue.splice(curIdx + 1, this.queue.length - curIdx - 1, ...compatibleTail);
+                this._notifyQueueChange();
+                return;
+            }
+            const currentImmediateNext = this.queue[curIdx + 1];
+            const immediateCompatible = Boolean(currentImmediateNext &&
+                (!window.VibeEngine.isTrackCompatible || window.VibeEngine.isTrackCompatible(curTrack, currentImmediateNext)));
+            const keepImmediateNext = !immediatePivot && immediateCompatible;
 
             const keptHead = [];
             const endFixedIdx = Math.min(this.queue.length - 1, curIdx + (keepImmediateNext ? 1 : 0));
