@@ -570,16 +570,16 @@ class AudioPlayerEngine {
             };
         }
         const url = String(t?.streamUrl || t?.url || '');
-        const sr = Number(this.audioCtx?.sampleRate || 48000);
-        const srKhz = sr % 1000 === 0 ? `${sr / 1000}` : `${(sr / 1000).toFixed(1)}`;
-        const isFlacOrWav = /\.flac(\?|$)/i.test(url) || /\.wav(\?|$)/i.test(url) || Boolean(t?.isLossless);
+        // A 320 kbps AAC CDN URL is still lossy even when catalog metadata calls
+        // it “FLAC” or “lossless”. Only identify lossless audio from its actual URL.
+        const isFlacOrWav = /\.(flac|wav)(\?|$)/i.test(url);
         if (isFlacOrWav) {
             return {
-                label: `ALAC / FLAC Lossless • 24-bit / ${srKhz} kHz`,
-                bitrate: '1411 kbps',
-                sampleRate: sr,
-                bitDepth: 24,
-                codec: 'ALAC / FLAC',
+                label: `Lossless ${url.toLowerCase().includes('.wav') ? 'WAV' : 'FLAC'} • source resolution unavailable`,
+                bitrate: 'Lossless',
+                sampleRate: null,
+                bitDepth: null,
+                codec: url.toLowerCase().includes('.wav') ? 'WAV' : 'FLAC',
                 isLossless: true,
                 isMaster: true
             };
@@ -606,15 +606,15 @@ class AudioPlayerEngine {
                 isMaster: false
             };
         }
-        const spatialSuffix = this.spatialAudioEnabled ? ' • Spatial' : '';
+        const spatialSuffix = this.spatialAudioEnabled ? ' • Spatial DSP' : '';
         return {
-            label: `Apple Digital Master • 320kbps AAC • ${srKhz} kHz${spatialSuffix}`,
+            label: `Maximum Quality • 320 kbps AAC${spatialSuffix}`,
             bitrate: '320 kbps',
-            sampleRate: sr,
-            bitDepth: 24,
-            codec: 'AAC-LC Master',
-            isLossless: true,
-            isMaster: true
+            sampleRate: null,
+            bitDepth: null,
+            codec: 'AAC-LC',
+            isLossless: false,
+            isMaster: false
         };
     }
 
@@ -1870,7 +1870,10 @@ class AudioPlayerEngine {
                 const curNow = this.getCurrentTrack();
                 if (localRecs.length > 0 && !this.isSequentialContext && curNow && String(curNow.id) === String(track.id)) {
                     const queuedIds = new Set((this.userQueue || []).map(u => String(u.id)));
-                    const filteredLocal = localRecs.filter(t => t && t.id && String(t.id) !== String(curNow.id) && !queuedIds.has(String(t.id)) && !isSameSongOrReprise(t.title, curNow.title));
+                    const compatible = window.VibeEngine && typeof window.VibeEngine.isTrackCompatible === 'function'
+                        ? localRecs.filter(t => window.VibeEngine.isTrackCompatible(curNow, t))
+                        : [];
+                    const filteredLocal = compatible.filter(t => t && t.id && String(t.id) !== String(curNow.id) && !queuedIds.has(String(t.id)) && !isSameSongOrReprise(t.title, curNow.title));
                     if (filteredLocal.length > 0) {
                         this.queue = [curNow, ...(this.userQueue || []), ...filteredLocal];
                         this.currentIndex = 0;
@@ -1904,7 +1907,10 @@ class AudioPlayerEngine {
                 const res = await fetch(`${prefix}/api/radio?${qParams.toString()}`, { signal });
                 if (res.ok) {
                     const json = await res.json();
-                    radioTracks = [track, ...(json.tracks || [])];
+                    const serverLang = String(json?.seed?.lang || '').toLowerCase().trim();
+                    if (!track.language && serverLang) track.language = serverLang;
+                    const isCompatible = window.VibeEngine?.isTrackCompatible;
+                    radioTracks = [track, ...(json.tracks || []).filter(t => isCompatible && isCompatible(track, t))];
                 }
             }
 
@@ -1919,6 +1925,7 @@ class AudioPlayerEngine {
                         ? ve.pickComposerOrPrimaryArtist(track.artist || '')
                         : (track.artist || '').split(/[,&]/)[0].trim();
                     const langQuery = track.language || (ve && typeof ve.detectLanguage === 'function' ? ve.detectLanguage(track) : '') || '';
+                    if (!langQuery || !ve || typeof ve.isTrackCompatible !== 'function') throw new Error('Cannot verify recommendation language');
                     const sQuery = artistQuery
                         ? `${artistQuery} ${vibeKeyword}`.trim()
                         : `${langQuery} ${vibeKeyword} hits`.trim();
@@ -1926,10 +1933,7 @@ class AudioPlayerEngine {
                     if (sRes.ok) {
                         const sJson = await sRes.json();
                         let resList = sJson.results || sJson.songs || [];
-                        if (ve && typeof ve.detectVibeCategory === 'function' && typeof ve.isVibeCompatible === 'function') {
-                            const strictList = resList.filter(r => ve.isVibeCompatible(seedVibe, ve.detectVibeCategory(r), true));
-                            if (strictList.length > 0) resList = strictList;
-                        }
+                        resList = resList.filter(r => ve.isTrackCompatible(track, r));
                         if (resList.length > 0) {
                             radioTracks = [track, ...resList];
                         }
@@ -1953,6 +1957,7 @@ class AudioPlayerEngine {
                     const seenCanon = new Set([normalizeCanonicalTitle(activeCur.title)].filter(Boolean));
                     const queuedIds = new Set((this.userQueue || []).map(u => String(u.id)));
                     const remaining = radioTracks.filter(t => {
+                        if (!window.VibeEngine?.isTrackCompatible || !window.VibeEngine.isTrackCompatible(activeCur, t)) return false;
                         if (!t || this.isPodcastTrack(t)) return false;
                         const canon = normalizeCanonicalTitle(t.title);
                         if (!t.id || String(t.id) === String(activeCur.id) || queuedIds.has(String(t.id))) return false;
@@ -2461,7 +2466,7 @@ class AudioPlayerEngine {
                     ? window.MasterSongCatalog
                     : ((window.AllSongPool && window.AllSongPool.length > 0) ? window.AllSongPool : this.queue);
                 const rec = window.Recommender.recommendNextTrack(cur, catalog, { history: this.history });
-                if (rec && rec.track) newSong = rec.track;
+                if (rec?.track && window.VibeEngine?.isTrackCompatible?.(cur, rec.track)) newSong = rec.track;
             }
             if (newSong && !this.isPodcastTrack(newSong) && (newSong.streamUrl || newSong.title)) {
                 this.queue.push(newSong);

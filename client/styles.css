@@ -7200,7 +7200,7 @@ body {
 }
 
 .side-now-playing-content {
-    display: flex !important;
+    display: flex;
     flex-direction: column !important;
     gap: 18px !important;
     padding: 16px 16px 36px 16px !important;

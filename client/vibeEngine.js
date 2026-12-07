@@ -224,16 +224,32 @@
     );
   }
 
+  function normalizeLanguageTag(value) {
+    const tag = String(value || '').toLowerCase().trim().replace(/_/g, '-').split('-')[0];
+    const aliases = {
+      ta: 'tamil', tam: 'tamil', tamil: 'tamil', en: 'english', eng: 'english', english: 'english',
+      hi: 'hindi', hin: 'hindi', hindi: 'hindi', te: 'telugu', tel: 'telugu', telugu: 'telugu',
+      ml: 'malayalam', mal: 'malayalam', malayalam: 'malayalam', kn: 'kannada', kan: 'kannada', kannada: 'kannada',
+      pa: 'punjabi', pan: 'punjabi', punjabi: 'punjabi', es: 'spanish', spa: 'spanish', spanish: 'spanish',
+      ko: 'korean', kor: 'korean', korean: 'korean', kpop: 'korean', ja: 'japanese', jpn: 'japanese', japanese: 'japanese',
+      fr: 'french', fra: 'french', french: 'french'
+    };
+    return aliases[tag] || (['', 'unknown', 'all', 'mixed', 'und'].includes(tag) ? '' : tag);
+  }
+
   function isTrackCompatible(seedTrack, candidate) {
     if (!seedTrack || !candidate || isPodcastTrack(seedTrack) || isPodcastTrack(candidate)) return false;
     const seedLanguage = detectLanguage(seedTrack);
-    if (seedLanguage && detectLanguage(candidate) !== seedLanguage) return false;
-    return isVibeCompatible(detectVibeCategory(seedTrack), detectVibeCategory(candidate), true);
+    if (!seedLanguage || detectLanguage(candidate) !== seedLanguage) return false;
+    // Continuous queues require the same classified mood. Broad adjacency is
+    // useful for discovery ranking, but was allowing sad, romantic, and chill
+    // tracks to leak into one another's autoplay queues.
+    return detectVibeCategory(seedTrack) === detectVibeCategory(candidate);
   }
 
   function detectLanguage(track) {
     if (!track) return '';
-    let lang = (track.language || '').toLowerCase().trim();
+    let lang = normalizeLanguageTag(track.language || track.lang || '');
     const text = `${track.title || ''} ${track.artist || ''} ${track.album || ''}`.toLowerCase();
 
     if (/[\u0b80-\u0bff]/.test(text)) return 'tamil';
@@ -244,7 +260,7 @@
     if (/[\u0a00-\u0a7f]/.test(text)) return 'punjabi';
 
     if (/kolaveri|munbe vaa|vaathi coming|arabic kuthu/i.test(text) && /anirudh|dhanush|rahman/i.test(text)) return 'tamil';
-    if (lang && lang !== 'unknown' && lang !== 'all' && lang !== 'mixed') return lang;
+    if (lang) return lang;
 
     const punjabiArtists = ['karan aujla', 'diljit dosanjh', 'ap dhillon', 'sidhu moose wala', 'guru randhawa', 'shubh', 'ammy virk', 'punjabi'];
     if (punjabiArtists.some(pa => text.includes(pa))) return 'punjabi';
@@ -706,8 +722,8 @@
 
     // 1. Language signal from current track (or explicit targetLanguage)
     let enforcedLang = detectLanguage(currentTrack) || targetLanguage || '';
-    enforcedLang = String(enforcedLang || '').toLowerCase().trim();
-    if (enforcedLang === 'unknown') enforcedLang = '';
+    enforcedLang = normalizeLanguageTag(enforcedLang);
+    if (enforcedLang && !detectLanguage(currentTrack)) currentTrack.language = enforcedLang;
 
     // 2. Build Multi-Source Candidate Pool:
     const searchPool = (appState && Array.isArray(appState.lastSearchResults)) ? appState.lastSearchResults : [];
@@ -763,15 +779,9 @@
     }
 
     const seedVibe = detectVibeCategory(currentTrack);
-    const seedArtKey = cleanArtistPrimaryKey(currentTrack?.artist || '');
 
     const passesLanguage = (cand) => {
-      if (!enforcedLang) return true;
-      const trackLang = detectLanguage(cand);
-      if (!trackLang) return true;
-      if (trackLang === enforcedLang) return true;
-      const candArtKey = cleanArtistPrimaryKey(cand.artist || '');
-      return Boolean(seedArtKey && candArtKey && seedArtKey === candArtKey);
+      return Boolean(enforcedLang && detectLanguage(cand) === enforcedLang);
     };
 
     const passesBaseGuards = (t) => {
@@ -801,7 +811,7 @@
           if (candArt && recentArtistsSet.has(candArt)) return false;
         }
         if (langStrict && !passesLanguage(t)) return false;
-        if (vibeStrict !== null && !isVibeCompatible(seedVibe, detectVibeCategory(t), vibeStrict)) return false;
+        if (!isTrackCompatible(currentTrack, t)) return false;
         return true;
       });
     };
@@ -970,7 +980,7 @@
     const queueTitles = new Set(queueTracks.map(q => (q?.title || '').toLowerCase().trim()).filter(Boolean));
     const queueCanon = new Set(queueTracks.map(q => normalizeCanonicalTitle(q?.title)).filter(Boolean));
 
-    const seedLang = detectLanguage(currentTrack);
+    let seedLang = detectLanguage(currentTrack);
     const seedVibe = detectVibeCategory(currentTrack);
     const seedArtistKey = cleanArtistPrimaryKey(currentTrack.artist || '');
     const seedYear = extractTrackYear(currentTrack);
@@ -999,7 +1009,7 @@
 
       // Popularity and artist affinity never override the seed language.
       const candLang = detectLanguage(cand);
-      if (seedLang && candLang !== seedLang) return false;
+      if (!seedLang || candLang !== seedLang) return false;
 
       const candVibe = detectVibeCategory(cand);
       return isVibeCompatible(seedVibe, candVibe, strictVibe);
@@ -1031,6 +1041,10 @@
       if (signal?.aborted) return null;
       if (res.ok) {
         const json = await res.json();
+        if (!seedLang) {
+          seedLang = normalizeLanguageTag(json?.seed?.lang);
+          if (seedLang) currentTrack.language = seedLang;
+        }
         const candidateTracks = json.tracks || [];
         candidateTracks.forEach(c => pushIfValid(c, false));
       }
@@ -1047,7 +1061,7 @@
         const searchQueries = [];
         if (seedLang) searchQueries.push(`${seedLang} ${vibeKeyword} hits`);
         if (composer && !/unknown|various/i.test(composer)) searchQueries.push(`${composer} ${vibeKeyword}`);
-        if (searchQueries.length === 0 && currentTrack.title) searchQueries.push(`${currentTrack.title} ${vibeKeyword}`);
+        if (searchQueries.length === 0 && seedLang && currentTrack.title) searchQueries.push(`${currentTrack.title} ${vibeKeyword}`);
 
         for (const sq of searchQueries) {
           if (collected.length >= 12 || signal?.aborted) break;
@@ -1066,7 +1080,7 @@
     if (signal?.aborted) return null;
 
     // Step 3: Supplement from local catalog / related pool only when remote recommendations are sparse
-    const pool = (typeof window !== 'undefined' && window.AllSongPool && window.AllSongPool.length > 0)
+    const pool = (seedLang && typeof window !== 'undefined' && window.AllSongPool && window.AllSongPool.length > 0)
       ? window.AllSongPool
       : [];
     if (collected.length < 6) {
@@ -1161,10 +1175,9 @@
     const seedCanon = normalizeCanonicalTitle(seedTrack.title || '');
     if (seedCanon) seen.add('canon_' + seedCanon);
 
-    const seedLang = detectLanguage(seedTrack);
+    let seedLang = detectLanguage(seedTrack);
     const seedVibe = detectVibeCategory(seedTrack);
     const seedYear = extractTrackYear(seedTrack);
-    const seedArtKey = cleanArtistPrimaryKey(seedTrack.artist || '');
 
     const rawCandidates = [];
     const rawSeenIds = new Set();
@@ -1193,7 +1206,7 @@
       const tLang = detectLanguage(t);
       // Radio recommendations must stay in the seed language. Unknown metadata is
       // not enough to prove a match, and artist/album affinity must not override it.
-      if (seedLang && tLang !== seedLang) return;
+      if (!seedLang || tLang !== seedLang) return;
 
       if (tid) rawSeenIds.add(tid);
       rawCandidates.push({ ...t, _fromRadio: fromRadio });
@@ -1214,6 +1227,11 @@
       if (signal?.aborted) return [];
       if (res.ok) {
         const json = await res.json();
+        const serverSeedLang = normalizeLanguageTag(json?.seed?.lang);
+        if (!seedLang && serverSeedLang) {
+          seedLang = serverSeedLang;
+          seedTrack.language = serverSeedLang;
+        }
         const tracks = json.tracks || [];
         tracks.forEach(t => collectRaw(t, true));
       }
@@ -1226,7 +1244,7 @@
 
     // Supplement with related/local pool only when upstream /api/radio returned fewer than count tracks
     if (rawCandidates.length < count) {
-      const localPool = (typeof window !== 'undefined' && window.AllSongPool && window.AllSongPool.length > 0)
+      const localPool = (seedLang && typeof window !== 'undefined' && window.AllSongPool && window.AllSongPool.length > 0)
         ? window.AllSongPool
         : [];
       [...getAllRelatedTracks(), ...localPool].forEach(t => collectRaw(t, false));
@@ -1359,7 +1377,6 @@
 
     const seedVibe = detectVibeCategory(seedTrack);
     const seedLang = detectLanguage(seedTrack);
-    const seedArtKey = cleanArtistPrimaryKey(seedTrack.artist || '');
     const taste = getSafeUserTaste();
 
     function addCandidate(raw) {
@@ -1377,12 +1394,9 @@
 
       const rawArt = (typeof raw.artist === 'string' ? raw.artist : (raw.artists?.primary?.[0]?.name || ''));
       const rawAlb = (typeof raw.album === 'string' ? raw.album : raw.album?.name) || '';
-      const candVibe = detectVibeCategory({ title, artist: rawArt, album: rawAlb, mood: raw.mood, vibe: raw.vibe });
-      if (!isVibeCompatible(seedVibe, candVibe, true)) return;
-
-      const candLang = detectLanguage({ title, artist: rawArt, album: rawAlb, language: raw.language });
+      const candidateTrack = { ...raw, title, artist: rawArt, album: rawAlb, language: raw.language };
       const artKey = cleanArtistPrimaryKey(rawArt);
-      if (seedLang && candLang && candLang !== seedLang && (!seedArtKey || artKey !== seedArtKey)) return;
+      if (!isTrackCompatible(seedTrack, candidateTrack)) return;
 
       // Diversity Rule 1: Strict Album Diversity (max 1 track per movie/album across queue)
       const albKey = rawAlb.toLowerCase().replace(/\(.*?\)/g, '').replace(/soundtrack|theme|single|ost|ep/gi, '').trim();
@@ -1541,10 +1555,7 @@
     // 1. Gather all pool candidates matching this vibe and language
     for (const c of candidates) {
       if (!c || isPodcastTrack(c) || seen.has(c.id || c.title)) continue;
-      const cVibe = detectVibeCategory(c);
-      const cLang = detectLanguage(c);
-
-      if (isVibeCompatible(sourceVibe, cVibe, true) && (!sourceLang || !cLang || cLang === sourceLang)) {
+      if (isTrackCompatible(sourceTrack, c)) {
         seen.add(c.id || c.title);
         matched.push(c);
       }
@@ -1563,9 +1574,7 @@
           for (const ot of onlineResults) {
             if (isPodcastTrack(ot)) continue;
             if (!seen.has(ot.id || ot.title)) {
-              const otVibe = detectVibeCategory(ot);
-              const otLang = detectLanguage(ot);
-              if (isVibeCompatible(sourceVibe, otVibe, true) && (!sourceLang || !otLang || otLang === sourceLang)) {
+              if (isTrackCompatible(sourceTrack, ot)) {
                 seen.add(ot.id || ot.title);
                 matched.push(ot);
                 if (matched.length >= count) break;
