@@ -32,6 +32,26 @@ async function runAllFeatureTests() {
     assertTest('FEAT-VIBE-02: Tamil seed rejects an English recommendation', !vibeEngine.isTrackCompatible(sadTamilSeed, { title: 'Someone Like You', artist: 'Adele', language: 'english', mood: 'sad' }));
     assertTest('FEAT-VIBE-03: Tamil seed rejects unknown-language recommendations', !vibeEngine.isTrackCompatible(sadTamilSeed, { title: 'Unclassified Track', artist: 'Unknown Artist' }));
     assertTest('FEAT-VIBE-04: Tamil sad seed rejects a Tamil dance mismatch', !vibeEngine.isTrackCompatible(sadTamilSeed, { title: 'Arabic Kuthu', artist: 'Anirudh Ravichander', language: 'tamil' }));
+    assertTest('FEAT-VIBE-05: Tamil sad seed rejects a same-language romantic mismatch', !vibeEngine.isTrackCompatible(sadTamilSeed, { title: 'Vaseegara', artist: 'Bombay Jayashri', language: 'tamil' }));
+    assertTest('FEAT-VIBE-06: ISO region language tags normalize before matching', vibeEngine.detectLanguage({ title: 'Track', artist: 'Artist', language: 'ta-IN' }) === 'tamil');
+    const originalFetch = global.fetch;
+    const originalRecommender = global.Recommender;
+    try {
+        global.Recommender = null;
+        global.fetch = async () => ({ ok: true, json: async () => ({
+            seed: { lang: 'ta-IN' },
+            tracks: [
+                { id: 'radio_ta_sad', title: 'Poove Sempoove', artist: 'Ilaiyaraaja', language: 'Tamil', streamUrl: 'https://example.test/tamil.mp3' },
+                { id: 'radio_en_sad', title: 'Someone Like You', artist: 'Adele', language: 'English', streamUrl: 'https://example.test/english.mp3' },
+                { id: 'radio_ta_dance', title: 'Arabic Kuthu', artist: 'Anirudh Ravichander', language: 'Tamil', streamUrl: 'https://example.test/dance.mp3' }
+            ]
+        }) });
+        const radio = await vibeEngine.getVibeRadioQueue({ title: 'Thenpandi Cheemayile', artist: 'Unknown', streamUrl: 'https://example.test/seed.mp3' }, 8, [], {});
+        assertTest('FEAT-VIBE-07: Internet radio final queue excludes wrong language and mood tracks', radio.length === 2 && radio.slice(1).every(t => vibeEngine.isTrackCompatible(radio[0], t)), `Tracks=${radio.map(t => t.title).join(', ')}`);
+    } finally {
+        global.fetch = originalFetch;
+        global.Recommender = originalRecommender;
+    }
 
     // SECTION 1: SEARCH & PHONETICS (FEAT-SRC)
     console.log('\n>>> [SECTION 1: SEARCH & PHONETIC TRANSLITERATION]');
@@ -90,7 +110,7 @@ async function runAllFeatureTests() {
 
     const resResolve = await fetch(`http://127.0.0.1:${port}/api/resolve?title=${encodeURIComponent(spResult.tracks[0].title)}&artist=${encodeURIComponent(spResult.tracks[0].artist)}`);
     const resolveJson = await resResolve.json();
-    assertTest('FEAT-PLY-13: Dynamic resolution of 320kbps lossless stream', resolveJson.success && resolveJson.track?.streamUrl?.includes('_320.mp4'), `Stream: ${resolveJson.track?.streamUrl}`);
+    assertTest('FEAT-PLY-13: Dynamic resolution selects the maximum available AAC stream', resolveJson.success && resolveJson.track?.streamUrl?.includes('_320.mp4'), `Stream: ${resolveJson.track?.streamUrl}`);
     assertTest('FEAT-PLY-14: Resolved exact track and album', resolveJson.track?.album === 'Love Today' && resolveJson.track?.title === 'Yenna Azhago', `Track: ${resolveJson.track?.title}`);
 
     // Artwork differentiation & repair verification
@@ -111,7 +131,7 @@ async function runAllFeatureTests() {
 
     // SECTION 3: VIBE MATCH RADIO (FEAT-RAD)
     console.log('\n>>> [SECTION 3: VIBE MATCH & INTERNET TRACK RADIO]');
-    const resRadio = await fetch(`http://127.0.0.1:${port}/api/radio?id=kjloyEJX&artist=Siva%20C.`);
+    const resRadio = await fetch(`http://127.0.0.1:${port}/api/radio?id=kjloyEJX&artist=Siva%20C.&lang=tamil`);
     const radioJson = await resRadio.json();
     assertTest('FEAT-RAD-01: Dynamic radio queue generation', (radioJson.songs || radioJson.tracks || []).length > 0, `Queued: ${(radioJson.songs || radioJson.tracks || []).length} tracks`);
 
@@ -123,30 +143,30 @@ async function runAllFeatureTests() {
     ]);
     assertTest(
         'FEAT-RAD-02: Tamil Romantic radio keeps romantic/chill Tamil mood without party leaks',
-        Array.isArray(munbeRadio.tracks) && munbeRadio.tracks.length >= 6 &&
+        Array.isArray(munbeRadio.tracks) && munbeRadio.tracks.length > 0 &&
         munbeRadio.seed?.vibe === 'romantic' &&
-        munbeRadio.tracks.slice(0, 5).every(t => ['romantic', 'chill', 'melodic'].includes(t._vibeCategory)),
+        munbeRadio.tracks.every(t => t._vibeCategory === 'romantic' && t.language === 'tamil'),
         `Vibe=${munbeRadio.seed?.vibe}, Count=${munbeRadio.tracks?.length || 0}, YT=${munbeRadio.sources?.youtubeMixCount || 0}`
     );
     assertTest(
         'FEAT-RAD-03: Tamil Dance radio returns energetic dance/mass Tamil tracks',
-        Array.isArray(kuthuRadio.tracks) && kuthuRadio.tracks.length >= 6 &&
+        Array.isArray(kuthuRadio.tracks) && kuthuRadio.tracks.length > 0 &&
         kuthuRadio.seed?.vibe === 'dance' &&
-        kuthuRadio.tracks.slice(0, 5).some(t => t._vibeCategory === 'dance' || t._vibeCategory === 'mass'),
+        kuthuRadio.tracks.every(t => t._vibeCategory === 'dance' && t.language === 'tamil'),
         `Vibe=${kuthuRadio.seed?.vibe}, Top=${kuthuRadio.tracks?.[0]?.title} (${kuthuRadio.tracks?.[0]?._vibeCategory})`
     );
     assertTest(
         'FEAT-RAD-04: English Pop radio uses internet enrichment (iTunes/YouTube Mix) & returns English dance/pop',
-        Array.isArray(blindingRadio.tracks) && blindingRadio.tracks.length >= 6 &&
+        Array.isArray(blindingRadio.tracks) && blindingRadio.tracks.length > 0 &&
         blindingRadio.seed?.lang === 'english' &&
-        blindingRadio.tracks.slice(0, 5).every(t => !t.language || t.language === 'english'),
+        blindingRadio.tracks.every(t => t.language === 'english'),
         `Genre=${blindingRadio.seed?.genre}, Year=${blindingRadio.seed?.year}, YT=${blindingRadio.sources?.youtubeMixCount || 0}, Top=${blindingRadio.tracks?.[0]?.title}`
     );
     assertTest(
         'FEAT-RAD-05: Hindi Romantic radio returns Hindi romantic/sad/chill tracks',
-        Array.isArray(tumHiHoRadio.tracks) && tumHiHoRadio.tracks.length >= 6 &&
+        Array.isArray(tumHiHoRadio.tracks) && tumHiHoRadio.tracks.length > 0 &&
         tumHiHoRadio.seed?.lang === 'hindi' &&
-        tumHiHoRadio.tracks.slice(0, 5).every(t => ['romantic', 'sad', 'chill', 'melodic'].includes(t._vibeCategory)),
+        tumHiHoRadio.tracks.every(t => t._vibeCategory === 'romantic' && t.language === 'hindi'),
         `Top=${tumHiHoRadio.tracks?.[0]?.title} (${tumHiHoRadio.tracks?.[0]?._vibeWhy || ''})`
     );
 
@@ -506,14 +526,16 @@ async function runAllFeatureTests() {
     ap.setStreamQuality('master');
     const masterUrl = ap._preparePlayableUrl({ streamUrl: 'https://aac.saavncdn.com/sample_160.mp4' });
     const masterFmt = ap.getAudioFormatInfo({ streamUrl: masterUrl });
+    const falselyTaggedAacFmt = ap.getAudioFormatInfo({ streamUrl: 'https://aac.saavncdn.com/sample_320.mp4', isLossless: true, audioQuality: 'FLAC 24-bit/96kHz' });
     const flacFmt = ap.getAudioFormatInfo({ streamUrl: 'https://example.com/track.flac', isLossless: true });
     assertTest(
-        'FEAT-AUD-04: Stream quality tiers rewrite CDN bitrates accurately & report Apple format badges',
+        'FEAT-AUD-04: Stream tiers report the actual codec and never label AAC as lossless',
         highUrl.endsWith('_160.mp4') && highFmt.bitrate === '160 kbps' &&
         saverUrl.endsWith('_96.mp4') && saverFmt.bitrate === '96 kbps' &&
-        masterUrl.endsWith('_320.mp4') && masterFmt.isMaster === true &&
-        flacFmt.codec === 'ALAC / FLAC' && flacFmt.bitDepth === 24,
-        `Master=${masterFmt.label} | FLAC=${flacFmt.label}`
+        masterUrl.endsWith('_320.mp4') && masterFmt.codec === 'AAC-LC' && masterFmt.isLossless === false &&
+        falselyTaggedAacFmt.isLossless === false && falselyTaggedAacFmt.isMaster === false &&
+        flacFmt.codec === 'FLAC' && flacFmt.isLossless === true && flacFmt.bitDepth === null,
+        `Max=${masterFmt.label} | FalseTag=${falselyTaggedAacFmt.label} | FLAC=${flacFmt.label}`
     );
 
     // Client Importer: repairPlaylistArtwork preserves order & likes with zero duplicates

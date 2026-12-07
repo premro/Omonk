@@ -61,7 +61,7 @@
 
         getAudioBadgeText(sampleRateHz, bitDepth = 24) {
             const sr = (sampleRateHz || this.config.sampleRate || 48000) / 1000;
-            return `Apple Digital Master • ${bitDepth}-bit / ${sr} kHz PCM`;
+            return `Studio DSP • PCM output at ${bitDepth}-bit / ${sr} kHz (source may be compressed)`;
         }
     }
 

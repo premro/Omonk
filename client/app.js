@@ -799,9 +799,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (window.location.href !== canonicalUrl) {
                 const stateObj = { view: 'home', isCanonicalHome: true };
                 if (pushHistory) {
-                    window.history.pushState(stateObj, 'Omonk • Hi-Res Lossless Player', canonicalUrl);
+                    window.history.pushState(stateObj, 'Omonk • Music Player', canonicalUrl);
                 } else {
-                    window.history.replaceState(stateObj, 'Omonk • Hi-Res Lossless Player', canonicalUrl);
+                    window.history.replaceState(stateObj, 'Omonk • Music Player', canonicalUrl);
                 }
             }
         } catch (e) {
@@ -809,7 +809,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         const curTrack = (typeof AudioPlayer !== 'undefined' && AudioPlayer.getCurrentTrack) ? AudioPlayer.getCurrentTrack() : null;
         if (!curTrack || !(AudioPlayer.isPlaying || !AudioPlayer.audio?.paused)) {
-            document.title = 'Omonk • Hi-Res Lossless Player';
+            document.title = 'Omonk • Music Player';
         }
         if (render) {
             await renderView('home');
@@ -4208,7 +4208,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const parts = [`${rankedCombined.length} Songs`];
                 if (playlists.length > 0) parts.push(`${playlists.length} Playlists`);
                 if (albums.length > 0) parts.push(`${albums.length} Albums`);
-                sub.textContent = parts.join(' • ') + ' • Lossless Studio Audio';
+                sub.textContent = parts.join(' • ') + ' • Stream quality varies by source';
             }
 
             renderCurrentSearchTab();
@@ -5255,7 +5255,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             name: primaryName || 'Lossless Master',
             avatar: 'assets/omonk_logo.jpg',
             listeners: '14,800,000',
-            bio: `${primaryName} is streaming in Bit-Perfect Apple ALAC Lossless Studio Master quality on Omonk.`
+            bio: `${primaryName} is available through Omonk's high quality streaming catalog.`
         };
     }
 
@@ -5479,8 +5479,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
                 <div style="font-size: 13px; color: #fff; font-weight: 600;">${escapeHtml(cleanArtist)}</div>
                 <div style="font-size: 11.5px; color: #a1a1aa;">${isPodcast ? 'Podcast Host • Creator' : 'Main Artist • Vocals'}</div>
-                <div style="font-size: 13px; color: #fff; font-weight: 600; margin-top: 4px;">${isPodcast ? 'Podcast Audio Stream' : 'Lossless Audio Master'}</div>
-                <div style="font-size: 11.5px; color: #a1a1aa;">${isPodcast ? 'Official RSS / Direct Audio' : 'ALAC Bit-Perfect • 24-Bit / 96kHz Direct Stream'}</div>
+                <div style="font-size: 13px; color: #fff; font-weight: 600; margin-top: 4px;">${isPodcast ? 'Podcast Audio Stream' : 'Playback format'}</div>
+                <div style="font-size: 11.5px; color: #a1a1aa;">${isPodcast ? 'Official RSS / Direct Audio' : escapeHtml(AudioPlayer.getAudioFormatInfo(track).label)}</div>
             </div>
         `;
 
@@ -5635,7 +5635,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 playerQualityBadge.classList.toggle('hi-res', fmt.isLossless);
                 playerQualityBadge.title = `${fmt.codec} • ${fmt.bitrate} • Click to open Audio Studio`;
             } else {
-                playerQualityBadge.textContent = track.quality || 'Apple Digital Master • 320kbps AAC';
+                playerQualityBadge.textContent = track.quality || 'Maximum Quality • 320 kbps AAC';
             }
             if (typeof refreshAudioStudioTelemetry === 'function') {
                 refreshAudioStudioTelemetry(track);
@@ -5893,18 +5893,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (e.target === lyricsModal) setLyricsModalOpen(false);
     });
 
-    // 7. Apple Digital Master & 10-Band Audio Studio
+    // 7. Studio DSP & 10-Band Audio Studio
     function refreshAudioStudioTelemetry(track = null) {
         const telemetryEl = document.getElementById('audioStudioTelemetry');
         if (!telemetryEl || typeof AudioPlayer.getAudioFormatInfo !== 'function') return;
         const fmt = AudioPlayer.getAudioFormatInfo(track || AudioPlayer.getCurrentTrack());
-        const srKhz = fmt.sampleRate % 1000 === 0 ? `${fmt.sampleRate / 1000} kHz` : `${(fmt.sampleRate / 1000).toFixed(1)} kHz`;
+        const resolution = fmt.sampleRate && fmt.bitDepth
+            ? `${fmt.bitDepth}-bit / ${fmt.sampleRate % 1000 === 0 ? fmt.sampleRate / 1000 : (fmt.sampleRate / 1000).toFixed(1)} kHz`
+            : 'source resolution unavailable';
         const soundCheckTxt = AudioPlayer.soundCheckEnabled ? '-16 LUFS ON' : 'OFF';
         const spatialTxt = AudioPlayer.spatialAudioEnabled ? 'Spatial ON' : 'Stereo Direct';
         const gainVal = Number(AudioPlayer.masterGainDb || 0);
         const gainTxt = gainVal > 0 ? `+${gainVal} dB` : '0 dB Ref';
         telemetryEl.innerHTML = `
-            <span>Signal: <strong>${escapeHtml(fmt.bitrate)} ${escapeHtml(fmt.codec)}</strong> • <strong>${fmt.bitDepth}-bit / ${srKhz}</strong></span>
+            <span>Signal: <strong>${escapeHtml(fmt.bitrate)} ${escapeHtml(fmt.codec)}</strong> • <strong>${resolution}</strong></span>
             <span>Sound Check: <strong>${soundCheckTxt}</strong> • Stage: <strong>${spatialTxt}</strong> • Gain: <strong>${gainTxt}</strong> • Limiter: <strong>-1.0 dBTP</strong></span>
         `;
     }
@@ -6414,7 +6416,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const shareUrl = getShareUrlForTrack(track);
         const artistName = (track.artist && track.artist !== 'undefined') ? track.artist : 'Lossless Artist';
         const shareTitle = `${track.title} - ${artistName}`;
-        const shareText = `Listen to "${track.title}" by ${artistName} in Hi-Res Lossless Master on Omonk:`;
+        const shareText = `Listen to "${track.title}" by ${artistName} on Omonk:`;
 
         if (navigator.share && typeof navigator.share === 'function') {
             try {

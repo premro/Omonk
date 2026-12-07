@@ -3,13 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Omonk • Hi-Res Lossless Player</title>
-    <link rel="stylesheet" href="styles.css?v=9.1.3">
-        <link rel="icon" type="image/x-icon" href="favicon.ico?v=9.1.3">
-    <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=9.1.3">
-    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=9.1.3">
-    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=9.1.3">
-    <link rel="manifest" href="manifest.json?v=9.1.3">
+    <title>Omonk • Music Player</title>
+    <link rel="stylesheet" href="styles.css?v=9.2.0">
+        <link rel="icon" type="image/x-icon" href="favicon.ico?v=9.2.0">
+    <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=9.2.0">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=9.2.0">
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=9.2.0">
+    <link rel="manifest" href="manifest.json?v=9.2.0">
     <meta name="theme-color" content="#090817">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -17,13 +17,13 @@
     <meta name="mobile-web-app-capable" content="yes">
     <script>
         (function() {
-            const CURRENT_BUILD = '9.1.3';
+            const CURRENT_BUILD = '9.2.0';
             const storedBuild = localStorage.getItem('omonk_build_v');
             if (storedBuild !== CURRENT_BUILD) {
                 localStorage.setItem('omonk_build_v', CURRENT_BUILD);
                 if ('caches' in window) {
                     caches.keys().then(keys => Promise.all(
-                        keys.filter(k => k !== 'lossless-studio-v9.1.3').map(k => caches.delete(k))
+                        keys.filter(k => k !== 'lossless-studio-v9.2.0').map(k => caches.delete(k))
                     ));
                 }
             }
@@ -322,7 +322,7 @@
                         </div>
                     </div>
                     <div id="playerArtist" class="player-track-artist">Select a track to play</div>
-                    <div class="player-badge-pill hi-res" id="playerQualityBadge" title="Apple Digital Master & Audio Studio (Click to configure)" style="cursor: pointer; user-select: none;">Apple Digital Master • 320kbps</div>
+                    <div class="player-badge-pill" id="playerQualityBadge" title="Playback format and Audio Studio (Click to configure)" style="cursor: pointer; user-select: none;">Maximum Quality • 320 kbps AAC</div>
                 </div>
                 <button class="action-icon-btn" id="playerLikeBtn" title="Save to Liked Songs">🤍</button>
                 <button class="action-icon-btn" id="playerAddToPlaylistBtn" title="Add to Playlist">➕</button>
@@ -577,22 +577,22 @@
         </div>
     </div>
 
-    <!-- MODAL 3: Apple Digital Master & Audio Studio -->
+    <!-- MODAL 3: Studio DSP & Audio Studio -->
     <div class="modal-overlay" id="eqModal">
         <div class="modal-card">
             <button class="modal-close-btn" id="closeEQModalBtn">✕</button>
-            <h2>Apple Digital Master &amp; Audio Studio</h2>
-            <p class="text-zinc-400" style="font-size: 13px;">Reference 32-bit float Web Audio DSP with Sound Check loudness calibration, True-Peak limiting, and adaptive EQ.</p>
+            <h2>Studio DSP &amp; Audio Studio</h2>
+            <p class="text-zinc-400" style="font-size: 13px;">32-bit float Web Audio processing with Sound Check loudness calibration, true-peak limiting, and adaptive EQ. Playback is limited by the source stream format.</p>
 
             <!-- Live Signal Telemetry Bar -->
             <div id="audioStudioTelemetry" style="margin-top: 10px; padding: 10px 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px; font-size: 12px; color: #d4d4d8; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;">
-                <span>Signal: <strong>320 kbps AAC-LC</strong> • <strong>48 kHz</strong></span>
+                <span>Signal: <strong>Maximum available source quality</strong> • <strong>source resolution shown when known</strong></span>
                 <span>Sound Check: <strong>-16 LUFS</strong> • Limiter: <strong>-1.0 dBTP</strong></span>
             </div>
 
             <div class="chart-tabs" style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
                 <button class="chart-tab-btn active" data-preset="flat" style="background: linear-gradient(135deg, rgba(30, 215, 96, 0.25), rgba(30, 215, 96, 0.15)); border-color: rgba(30, 215, 96, 0.6); color: #1ed760; font-weight: 700;">Bit-Perfect Flat</button>
-                <button class="chart-tab-btn" data-preset="appleMusic">Apple Digital Master</button>
+                <button class="chart-tab-btn" data-preset="appleMusic">Warm Reference</button>
                 <button class="chart-tab-btn" data-preset="studio">Studio Clarity</button>
                 <button class="chart-tab-btn" data-preset="bassBoost">Bass Focus</button>
                 <button class="chart-tab-btn" data-preset="vocalClarity">Vocal Clarity</button>

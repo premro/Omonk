@@ -152,9 +152,22 @@ const ROMANTIC_VIBE_RE = /\b(kadhal|kaadhal|love|romance|romantic|anbe|nee|nenja
 
 const CLASSIC_ARTIST_RE = /\b(t\.?\s*m\.?\s*soundararajan|l\.?\s*r\.?\s*eswari|p\.?\s*susheela|m\.?\s*s\.?\s*viswanathan|k\.?\s*v\.?\s*mahadevan|a\.?\s*m\.?\s*rajah|ghantasala|p\.?\s*b\.?\s*srinivas|malaysia\s*vasudevan|lata\s*mangeshkar|kishore\s*kumar|mohammed\s*rafi|asha\s*bhosle|mukesh|manna\s*dey|elvis|frank\s*sinatra|beatles|queen|michael\s*jackson|abba|bee\s*gees)\b/i;
 
+function normalizeLanguageTag(value) {
+    const tag = String(value || '').toLowerCase().trim().replace(/_/g, '-').split('-')[0];
+    const aliases = {
+        ta: 'tamil', tam: 'tamil', tamil: 'tamil', en: 'english', eng: 'english', english: 'english',
+        hi: 'hindi', hin: 'hindi', hindi: 'hindi', te: 'telugu', tel: 'telugu', telugu: 'telugu',
+        ml: 'malayalam', mal: 'malayalam', malayalam: 'malayalam', kn: 'kannada', kan: 'kannada', kannada: 'kannada',
+        pa: 'punjabi', pan: 'punjabi', punjabi: 'punjabi', es: 'spanish', spa: 'spanish', spanish: 'spanish',
+        ko: 'korean', kor: 'korean', korean: 'korean', ja: 'japanese', jpn: 'japanese', japanese: 'japanese',
+        fr: 'french', fra: 'french', french: 'french'
+    };
+    return aliases[tag] || (['', 'unknown', 'all', 'mixed', 'und'].includes(tag) ? '' : tag);
+}
+
 function detectLanguage(track) {
     if (!track) return '';
-    const rawLang = String(track.language || '').toLowerCase().trim();
+    const rawLang = normalizeLanguageTag(track.language || track.lang || '');
     const text = `${track.title || ''} ${track.artist || ''} ${track.album || ''}`.toLowerCase();
 
     if (/[\u0b80-\u0bff]/.test(text)) return 'tamil';
@@ -166,11 +179,11 @@ function detectLanguage(track) {
 
     // Guard against upstream mis-tags (e.g. Tamil hits mis-tagged hindi by Saavn)
     if (/(anirudh|a\.?\s*r\.?\s*rahman|harris jayaraj|yuvan|ilaiyaraaja|ilayaraja|sid sriram|santhosh narayanan|g\.?\s*v\.?\s*prakash|vidyasagar|kolaveri|tamil)/i.test(text)) {
-        if (!rawLang || rawLang === 'unknown' || rawLang === 'tamil') return 'tamil';
+        if (!rawLang || rawLang === 'tamil') return 'tamil';
         if (/kolaveri|munbe vaa|vaathi|arabic kuthu|why this/i.test(text)) return 'tamil';
     }
 
-    if (rawLang && rawLang !== 'unknown' && rawLang !== 'all' && rawLang !== 'mixed') return rawLang;
+    if (rawLang) return rawLang;
 
     if (/(karan aujla|diljit dosanjh|ap dhillon|sidhu moose wala|guru randhawa|shubh|ammy virk|punjabi)/i.test(text)) return 'punjabi';
     if (/(arijit singh|neha kakkar|badshah|kumar sanu|lata mangeshkar|pritam|shreya ghoshal|atif aslam|vishal mishra|sonu nigam|mithoon|jubin nautiyal|mohit chauhan|tanishk bagchi|tum hi ho|bollywood|hindi)/i.test(text)) return 'hindi';
@@ -583,7 +596,7 @@ async function curateRadioQueue(params = {}) {
     const seedTitle = String(params.title || '').trim();
     const seedArtist = String(params.artist || '').trim();
     const seedAlbum = String(params.album || '').trim();
-    const rawLangParam = String(params.lang || '').toLowerCase().trim();
+    const rawLangParam = normalizeLanguageTag(params.lang);
     const excludeIds = new Set(String(params.excludeIds || '').split(',').map(s => s.trim()).filter(Boolean));
     const skippedIds = new Set(String(params.skippedIds || '').split(',').map(s => s.trim()).filter(Boolean));
     const rawSeedYear = parseInt(params.year || '0', 10);
@@ -713,7 +726,7 @@ async function curateRadioQueue(params = {}) {
 
         const candAc = inferAcoustics(s);
         const candVibe = candAc.vibe;
-        if (!isVibeMatch(seedVibe, candVibe, strictVibe)) return false;
+        if (candVibe !== seedVibe) return false;
 
         // Era guard
         const effectiveSeedYear = isClassicSeed ? (seedYear > 0 && seedYear <= 1995 ? seedYear : 1978) : seedYear;
@@ -736,10 +749,8 @@ async function curateRadioQueue(params = {}) {
         const artKey = cleanArtistKey(s.artist);
         const sharedArtist = Boolean(seedArtKey && artKey && artKey === seedArtKey);
         let langScore = 0;
-        if (lang && lang !== 'unknown') {
-            if (sLang !== lang) return false;
-            langScore = 100;
-        }
+        if (!lang || sLang !== lang) return false;
+        langScore = 100;
 
         // Album diversity (max 1 per album/soundtrack)
         const albKey = cleanAlbumKey(s.album);
@@ -804,7 +815,7 @@ async function curateRadioQueue(params = {}) {
         s.energy = candAc.energy;
         s.mood = candAc.mood;
         s.genre = s.genre || candAc.genre;
-        if (sLang && !s.language) s.language = sLang;
+        if (sLang) s.language = sLang;
         s._vibeCategory = candVibe;
         s._fromUpstream = Boolean(inYtMix || inSaavnSug || fromUpstream);
         s._fromYtMix = Boolean(inYtMix);
