@@ -185,8 +185,42 @@
         },
         {
           "id": "sp_tamil_daily_7",
-          "spotifyId": "55ePB3CmrchPFWCZKWZvhW",
+          "spotifyId": "5DM9FesTYD1piLenjk4WBL",
           "rank": 7,
+          "title": "Rathinamo - Female Version",
+          "artist": "Saurav Srisan, Tanisha Gnanavel",
+          "album": "Hot Hits Tamil",
+          "duration": 177,
+          "artwork": "https://i.scdn.co/image/ab67706f000000023088e22bf5c76310f42aa673",
+          "streamUrl": "",
+          "language": "tamil",
+          "quality": "FLAC / 320kbps Hi-Fi",
+          "bitrate": "Lossless Studio 24-bit/48kHz",
+          "source": "Spotify Live Charts",
+          "spotifyUri": "spotify:track:5DM9FesTYD1piLenjk4WBL",
+          "previewUrl": "https://p.scdn.co/mp3-preview/c4e75e449af51fbabeb7d4eb4da2cab101d5d3e4"
+        },
+        {
+          "id": "sp_tamil_daily_8",
+          "spotifyId": "2lo95sXI2RkrXLOYTXpZwe",
+          "rank": 8,
+          "title": "Pesamale",
+          "artist": "Siri Xander, Arra Aria Khayal",
+          "album": "Hot Hits Tamil",
+          "duration": 178,
+          "artwork": "https://i.scdn.co/image/ab67706f000000023088e22bf5c76310f42aa673",
+          "streamUrl": "",
+          "language": "tamil",
+          "quality": "FLAC / 320kbps Hi-Fi",
+          "bitrate": "Lossless Studio 24-bit/48kHz",
+          "source": "Spotify Live Charts",
+          "spotifyUri": "spotify:track:2lo95sXI2RkrXLOYTXpZwe",
+          "previewUrl": "https://p.scdn.co/mp3-preview/3a023046ff5c71fdb654822b08516b1f77bee3f2"
+        },
+        {
+          "id": "sp_tamil_daily_9",
+          "spotifyId": "55ePB3CmrchPFWCZKWZvhW",
+          "rank": 9,
           "title": "Putaapu Gang",
           "artist": "Anirudh Ravichander, Thamizh Aadhavan",
           "album": "Jailer 2 (Original Motion Picture Soundtrack)",
@@ -201,9 +235,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/5be977596b30f1a5c911d8e06c7e1998584f069f"
         },
         {
-          "id": "sp_tamil_daily_8",
+          "id": "sp_tamil_daily_10",
           "spotifyId": "0xYYUicaDPp0VPyL0z7xzB",
-          "rank": 8,
+          "rank": 10,
           "title": "Aura 10/10 (From \"Meesaya Murukku 2\")",
           "artist": "Hiphop Tamizha, Thamizh Aadhavan",
           "album": "Meesaya Murukku 2",
@@ -218,9 +252,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/bf9c180b91ac45560fbe1b22601011b42d6023f3"
         },
         {
-          "id": "sp_tamil_daily_9",
+          "id": "sp_tamil_daily_11",
           "spotifyId": "1PoZvgFh4po4cusxu0u6vq",
-          "rank": 9,
+          "rank": 11,
           "title": "Pattampoochi",
           "artist": "G. V. Prakash, Sublahshini, Arunraja Kamaraj",
           "album": "Pattampoochi (From \"Vishwanath & Sons\")(Tamil)",
@@ -235,9 +269,26 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/756f7b61e61d6e4a726a2640e3ba1202f68ab512"
         },
         {
-          "id": "sp_tamil_daily_10",
+          "id": "sp_tamil_daily_12",
+          "spotifyId": "2eYuxYcxVcKcVIJFNfbfgU",
+          "rank": 12,
+          "title": "FA FA FA (From \"O.M: Operation Mole\")",
+          "artist": "Sai Abhyankkar, Thamizh Aadhavan",
+          "album": "Hot Hits Tamil",
+          "duration": 176,
+          "artwork": "https://i.scdn.co/image/ab67706f000000023088e22bf5c76310f42aa673",
+          "streamUrl": "",
+          "language": "tamil",
+          "quality": "FLAC / 320kbps Hi-Fi",
+          "bitrate": "Lossless Studio 24-bit/48kHz",
+          "source": "Spotify Live Charts",
+          "spotifyUri": "spotify:track:2eYuxYcxVcKcVIJFNfbfgU",
+          "previewUrl": "https://p.scdn.co/mp3-preview/c0142b360bc782b03b3d616a13f9986df340c4b4"
+        },
+        {
+          "id": "sp_tamil_daily_13",
           "spotifyId": "2mrFZyyfPr5hFUoeJD8GqZ",
-          "rank": 10,
+          "rank": 13,
           "title": "Ala Bolelo",
           "artist": "Anirudh Ravichander, Arunraja Kamaraj",
           "album": "Ala Bolelo (From \"Jailer 2\")",
@@ -252,14 +303,14 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/c5febe5c5fcae5e72655164ed4e3f2720245e655"
         },
         {
-          "id": "sp_tamil_daily_11",
+          "id": "sp_tamil_daily_14",
           "spotifyId": "0JiGoqPHbvK65rBHadXYoB",
-          "rank": 11,
+          "rank": 14,
           "title": "Alaakaa Loova (From \"O.M: Operation Mole\")",
           "artist": "Sai Abhyankkar, Rokesh",
           "album": "Hot Hits Tamil",
           "duration": 210,
-          "artwork": "https://image-cdn-ak.spotifycdn.com/image/ab67706f000000023088e22bf5c76310f42aa673",
+          "artwork": "https://i.scdn.co/image/ab67706f000000023088e22bf5c76310f42aa673",
           "streamUrl": "",
           "language": "tamil",
           "quality": "FLAC / 320kbps Hi-Fi",
@@ -269,9 +320,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/eba9623c513459122b358eecbdba5049a188ccb6"
         },
         {
-          "id": "sp_tamil_daily_12",
+          "id": "sp_tamil_daily_15",
           "spotifyId": "7MP6jngkoEGUXKdpVeTXAT",
-          "rank": 12,
+          "rank": 15,
           "title": "Raavana Mavandaa (From \"Jana Nayagan\")",
           "artist": "Anirudh Ravichander, Vivek",
           "album": "Raavana Mavandaa (From \"Jana Nayagan\")",
@@ -286,9 +337,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/6e1d75f23b4963fe8d05c5453f8cb43cc15bcd9b"
         },
         {
-          "id": "sp_tamil_daily_13",
+          "id": "sp_tamil_daily_16",
           "spotifyId": "5IA1BVN8OKwpCxkgeOR8YM",
-          "rank": 13,
+          "rank": 16,
           "title": "God Mode",
           "artist": "Sai Abhyankkar, Gana Muthu, Vishnu Edavan",
           "album": "Karuppu - Side B (God Mode Begins) (Original Score)",
@@ -303,9 +354,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/f3c0cee57191bd36574a07cbbb363434bd135b28"
         },
         {
-          "id": "sp_tamil_daily_14",
+          "id": "sp_tamil_daily_17",
           "spotifyId": "4pibaSwz8vWyQQcFlDafFz",
-          "rank": 14,
+          "rank": 17,
           "title": "Goindhamma (From \"Meesaya Murukku 2\")",
           "artist": "Hiphop Tamizha, Kaushik Krish, Gana Vinoth, Gana Ulagam Dharani, Gana Sudhakar",
           "album": "Meesaya Murukku 2",
@@ -320,9 +371,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/e38f8bbbb29289430c3ccbd4182783c332cef3ba"
         },
         {
-          "id": "sp_tamil_daily_15",
+          "id": "sp_tamil_daily_18",
           "spotifyId": "5JWHSTAUiaCSeWwWlaVnyg",
-          "rank": 15,
+          "rank": 18,
           "title": "One Sun One Moon",
           "artist": "Anirudh Ravichander, Super Subu, M.S Krsna, Heisenberg",
           "album": "Jailer 2 (Original Motion Picture Soundtrack)",
@@ -337,9 +388,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/f99356a56d270555fb78ecf912f1deef3ddb25aa"
         },
         {
-          "id": "sp_tamil_daily_16",
+          "id": "sp_tamil_daily_19",
           "spotifyId": "7sNHxjkI4mzpmz6ZVS6TF7",
-          "rank": 16,
+          "rank": 19,
           "title": "Bum Baa Diga Diga",
           "artist": "Anirudh Ravichander, Vedan, Heisenberg",
           "album": "DC (Original Motion Picture Soundtrack)",
@@ -354,9 +405,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/3a0497dadd8cc344f7ba851963bedda124bc1e12"
         },
         {
-          "id": "sp_tamil_daily_17",
+          "id": "sp_tamil_daily_20",
           "spotifyId": "40rsaNsQOa4jFd15CvdUFX",
-          "rank": 17,
+          "rank": 20,
           "title": "Ekavali (From \"Renigunta 2\")",
           "artist": "Sid Sriram, Yugabharathi, Manu Ravichandran",
           "album": "Ekavali (From \"Renigunta 2\")",
@@ -371,9 +422,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/e0cb90cb45b71ffa1fa851395a2f12ac0cc516a8"
         },
         {
-          "id": "sp_tamil_daily_18",
+          "id": "sp_tamil_daily_21",
           "spotifyId": "42XT1ZPONGnwbQsc4EPnoY",
-          "rank": 18,
+          "rank": 21,
           "title": "Bindaas",
           "artist": "Deepthi Suresh, Anirudh Ravichander, Super Subu",
           "album": "Jailer 2 (Original Motion Picture Soundtrack)",
@@ -388,9 +439,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/c3f2b94c272527393ec2588add64fc9c44a41c29"
         },
         {
-          "id": "sp_tamil_daily_19",
+          "id": "sp_tamil_daily_22",
           "spotifyId": "3GNlsHDf3OH7V3LgccGAFc",
-          "rank": 19,
+          "rank": 22,
           "title": "Mutta Kalakki (From \"Youth\")",
           "artist": "G. V. Prakash, Ken Karunaas",
           "album": "Youth",
@@ -405,9 +456,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/5709e91d6448e3f6324e2d3cf17b45f07ac54c2a"
         },
         {
-          "id": "sp_tamil_daily_20",
+          "id": "sp_tamil_daily_23",
           "spotifyId": "1KJ8JKkGayN6BJ2kX3FGUj",
-          "rank": 20,
+          "rank": 23,
           "title": "Vari Vari (Unna Kaadhaliche)",
           "artist": "Dhee",
           "album": "Vari Vari (Unna Kaadhaliche)",
@@ -422,9 +473,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/e4832b38ae8d9d10cf1e6b6f10949212735b36ac"
         },
         {
-          "id": "sp_tamil_daily_21",
+          "id": "sp_tamil_daily_24",
           "spotifyId": "3FDZKPorPuhOZYw9WileCl",
-          "rank": 21,
+          "rank": 24,
           "title": "Verappa - Extended",
           "artist": "Sai Abhyankkar, Arivu, Arun Srinivasan",
           "album": "Karuppu (Original Motion Picture Soundtrack)",
@@ -439,9 +490,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/742df461a9efd7cb8aad4cec559bc2f735d8444d"
         },
         {
-          "id": "sp_tamil_daily_22",
+          "id": "sp_tamil_daily_25",
           "spotifyId": "7B5cRMFpi32kh7fpty0sJx",
-          "rank": 22,
+          "rank": 25,
           "title": "Pattuma",
           "artist": "Anirudh Ravichander, Ananthakrrishnan, Vignesh Shivan",
           "album": "Pattuma (From \"Love Insurance Kompany\")",
@@ -456,9 +507,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/ae3d7c38c4ed4d407e5fd4b4530ef3f742228287"
         },
         {
-          "id": "sp_tamil_daily_23",
+          "id": "sp_tamil_daily_26",
           "spotifyId": "2Q4O7NWY1EmqbHOMLuVbDd",
-          "rank": 23,
+          "rank": 26,
           "title": "Naanga Naalu Peru",
           "artist": "Sai Abhyankkar, Silambarasan TR, Asal Kolaar, Arun Srinivasan",
           "album": "Naanga Naalu Peru (From \"Karuppu\")",
@@ -473,9 +524,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/e6ed97a5260ed4c6e07c5473162eb549def02ece"
         },
         {
-          "id": "sp_tamil_daily_24",
+          "id": "sp_tamil_daily_27",
           "spotifyId": "4yur1GSBfuS1VADyUYocqd",
-          "rank": 24,
+          "rank": 27,
           "title": "Pavazha Malli - From \"Think Indie\"",
           "artist": "Sai Abhyankkar, Shruti Haasan, Vivek",
           "album": "Pavazha Malli (From \"Think Indie\")",
@@ -490,9 +541,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/c4fead1f5afae67a148d453d78d58ea1ebaaff69"
         },
         {
-          "id": "sp_tamil_daily_25",
+          "id": "sp_tamil_daily_28",
           "spotifyId": "4lGLdCZSzH7A4Ue9kmVbfh",
-          "rank": 25,
+          "rank": 28,
           "title": "ICEBOY",
           "artist": "Asal Kolaar, SHIV PAUL",
           "album": "ICEBOY",
@@ -507,9 +558,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/77a3f54ba36d99eeececb7921b5ddef260b3faef"
         },
         {
-          "id": "sp_tamil_daily_26",
+          "id": "sp_tamil_daily_29",
           "spotifyId": "6an0MY3T2cKqk8kzHsAMYq",
-          "rank": 26,
+          "rank": 29,
           "title": "Pappali Pazhamey (From \"Meesaya Murukku 2\")",
           "artist": "Hiphop Tamizha, Gana Vinoth, Gana Ulagam Dharani, K.R.Dharan",
           "album": "Meesaya Murukku 2",
@@ -524,9 +575,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/a91c3f080a8a550ced9708ec65940500cecb2e5d"
         },
         {
-          "id": "sp_tamil_daily_27",
+          "id": "sp_tamil_daily_30",
           "spotifyId": "1W8MIxJT69pJTJpAbmIBGM",
-          "rank": 27,
+          "rank": 30,
           "title": "Hangova",
           "artist": "Anirudh Ravichander, Heisenberg",
           "album": "DC (Original Motion Picture Soundtrack)",
@@ -541,9 +592,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/9abe1078fb8de1f4eff4551852225ba7e984219e"
         },
         {
-          "id": "sp_tamil_daily_28",
+          "id": "sp_tamil_daily_31",
           "spotifyId": "1eebSj055Majk9EiQ8Jinn",
-          "rank": 28,
+          "rank": 31,
           "title": "Adaavadi",
           "artist": "Anirudh Ravichander, Mathichiyam Bala, Rokesh, Heisenberg, Vignesh Shivan",
           "album": "Anirudh Certified Bangers",
@@ -558,9 +609,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/9e4d86e1d64303799ece31dcc2849e011d1138ce"
         },
         {
-          "id": "sp_tamil_daily_29",
+          "id": "sp_tamil_daily_32",
           "spotifyId": "3x5kHjT5YrxaiC9wOm6nxU",
-          "rank": 29,
+          "rank": 32,
           "title": "Raathu Raasan",
           "artist": "Sai Abhyankkar, V.M. Mahalingam, Paal Dabba, Vivek",
           "album": "Karuppu - Side B (God Mode Begins) (Original Score)",
@@ -575,9 +626,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/a25458262523fa1f775204f2e815c2170d9f3674"
         },
         {
-          "id": "sp_tamil_daily_30",
+          "id": "sp_tamil_daily_33",
           "spotifyId": "6EzB9lIW27iSTd0c2V4t3K",
-          "rank": 30,
+          "rank": 33,
           "title": "Oorum Blood - From \"Dude\"",
           "artist": "Sai Abhyankkar, Paal Dabba, Bhumi, Deepthi Suresh",
           "album": "Oorum Blood (From \"Dude\")",
@@ -592,9 +643,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/056220b949907e8594db1d877e025477a116bf5b"
         },
         {
-          "id": "sp_tamil_daily_31",
+          "id": "sp_tamil_daily_34",
           "spotifyId": "6wqwVre9LoGnsUUzukxUy3",
-          "rank": 31,
+          "rank": 34,
           "title": "Neelothi (From \"Sirai\")",
           "artist": "Sooraj Santhosh, Chinmayi, Justin Prabhakaran, Sarathi",
           "album": "Neelothi (From \"Sirai\")",
@@ -609,9 +660,9 @@
           "previewUrl": "https://p.scdn.co/mp3-preview/acbadf5de485ef2a61a0ba4e0a5fc80b54313648"
         },
         {
-          "id": "sp_tamil_daily_32",
+          "id": "sp_tamil_daily_35",
           "spotifyId": "0otC5nlgJZ27Q38AA8z6zj",
-          "rank": 32,
+          "rank": 35,
           "title": "Karuppa Kooda Va",
           "artist": "Sai Abhyankkar, V.M. Mahalingam, Pa. Vijay",
           "album": "Karuppa Kooda Va (From \"Karuppu\")",
@@ -624,57 +675,6 @@
           "source": "Spotify Live Charts",
           "spotifyUri": "spotify:track:0otC5nlgJZ27Q38AA8z6zj",
           "previewUrl": "https://p.scdn.co/mp3-preview/99864c0d75e1f43a329fbccb63f305971e551193"
-        },
-        {
-          "id": "sp_tamil_daily_33",
-          "spotifyId": "0pxE2MKJnBMR9c0giy7v5J",
-          "rank": 33,
-          "title": "Singari",
-          "artist": "Sai Abhyankkar, Pradeep Ranganathan, Sai Smriti, Semv.iii",
-          "album": "Singari (From \"Dude\")",
-          "duration": 208,
-          "artwork": "https://c.saavncdn.com/815/Singari-From-Dude-Tamil-2025-20251004190656-500x500.jpg",
-          "streamUrl": "https://aac.saavncdn.com/815/3dc9e10086415f14ccef9f11471e2c0a_320.mp4",
-          "language": "tamil",
-          "quality": "FLAC / 320kbps Hi-Fi",
-          "bitrate": "Lossless Studio 24-bit/48kHz",
-          "source": "Spotify Live Charts",
-          "spotifyUri": "spotify:track:0pxE2MKJnBMR9c0giy7v5J",
-          "previewUrl": "https://p.scdn.co/mp3-preview/eab26d1e152203fd714cdd61f59bf9de3e572aac"
-        },
-        {
-          "id": "sp_tamil_daily_34",
-          "spotifyId": "6PgUh29KzuIcI5QhK452Mb",
-          "rank": 34,
-          "title": "Aiyo Kadhaley",
-          "artist": "Sean Roldan, Vijaynarain, Mohan Rajan",
-          "album": "With Love",
-          "duration": 206,
-          "artwork": "https://c.saavncdn.com/908/With-Love-Tamil-2026-20260203162054-500x500.jpg",
-          "streamUrl": "https://aac.saavncdn.com/908/3dc5b7542eb5ed2885c144a144f716ab_320.mp4",
-          "language": "tamil",
-          "quality": "FLAC / 320kbps Hi-Fi",
-          "bitrate": "Lossless Studio 24-bit/48kHz",
-          "source": "Spotify Live Charts",
-          "spotifyUri": "spotify:track:6PgUh29KzuIcI5QhK452Mb",
-          "previewUrl": "https://p.scdn.co/mp3-preview/b534328f467d29ab771fb4ee049a54ef8d24f4a0"
-        },
-        {
-          "id": "sp_tamil_daily_35",
-          "spotifyId": "48BbN48KQ6iamih9AQclkC",
-          "rank": 35,
-          "title": "Enakenna Yaarum Illaye",
-          "artist": "Anirudh Ravichander, Vignesh Shivan",
-          "album": "This is Kaadhal",
-          "duration": 261,
-          "artwork": "https://c.saavncdn.com/868/This-is-Kaadhal-3-Tamil-2026-20260206191032-500x500.jpg",
-          "streamUrl": "https://aac.saavncdn.com/868/6ebd85922b90f91f3a6100917ab8d05f_320.mp4",
-          "language": "tamil",
-          "quality": "FLAC / 320kbps Hi-Fi",
-          "bitrate": "Lossless Studio 24-bit/48kHz",
-          "source": "Spotify Live Charts",
-          "spotifyUri": "spotify:track:48BbN48KQ6iamih9AQclkC",
-          "previewUrl": "https://p.scdn.co/mp3-preview/3054fa42e47c1582c4aadc9dff9246408bf6548a"
         }
       ],
       "weekly": [
@@ -11812,7 +11812,16 @@
           "streamUri": "track:track:4LfCY65LvojKjWEnU7fNN4",
           "chartTrackId": "4LfCY65LvojKjWEnU7fNN4",
           "chartType": "daily",
-          "streamUrl": "https://aac.saavncdn.com/410/e5ee959c44d3e26bb837afe97b492379_320.mp4"
+          "streamUrl": "https://aac.saavncdn.com/410/e5ee959c44d3e26bb837afe97b492379_320.mp4",
+          "bpm": 126,
+          "energy": 0.86,
+          "mood": "energetic",
+          "genre": "dance",
+          "_vibeCategory": "dance",
+          "_fromUpstream": false,
+          "_fromYtMix": false,
+          "_vibeScore": 227,
+          "_vibeWhy": "Same dance mood"
         },
         {
           "id": "sp_english_daily_21",

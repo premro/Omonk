@@ -672,7 +672,12 @@
             };
             const ac = inferAcoustics(formattedTrack);
             formattedTrack.bpm = item.bpm || ac.bpm;
-            formattedTrack.energy = item.energy || ac.energy;
+            formattedTrack.energy = item.energy ?? ac.energy;
+            if (item.gain !== undefined && item.gain !== null) formattedTrack.gain = item.gain;
+            if (item.loudness !== undefined && item.loudness !== null) formattedTrack.loudness = item.loudness;
+            if (item.valence !== undefined && item.valence !== null) formattedTrack.valence = item.valence;
+            if (item.danceability !== undefined && item.danceability !== null) formattedTrack.danceability = item.danceability;
+            if (item.acousticness !== undefined && item.acousticness !== null) formattedTrack.acousticness = item.acousticness;
             formattedTrack.mood = item.mood || ac.mood;
             formattedTrack.tempo = item.tempo || ac.tempo;
             formattedTrack.genre = item.genre || ac.genre;
@@ -781,7 +786,8 @@
     const seedVibe = detectVibeCategory(currentTrack);
 
     const passesLanguage = (cand) => {
-      return Boolean(enforcedLang && detectLanguage(cand) === enforcedLang);
+      if (!enforcedLang) return true;
+      return detectLanguage(cand) === enforcedLang;
     };
 
     const passesBaseGuards = (t) => {
@@ -811,7 +817,11 @@
           if (candArt && recentArtistsSet.has(candArt)) return false;
         }
         if (langStrict && !passesLanguage(t)) return false;
-        if (!isTrackCompatible(currentTrack, t)) return false;
+        if (vibeStrict === true) {
+          if (detectVibeCategory(t) !== seedVibe) return false;
+        } else if (vibeStrict === false) {
+          if (!isVibeCompatible(seedVibe, detectVibeCategory(t), false)) return false;
+        }
         return true;
       });
     };
@@ -1007,9 +1017,13 @@
       // Avoid consecutive repeat of the same artist when we have other choices
       if (seedArtistKey && candArtKey && candArtKey === seedArtistKey && collected.length >= 3) return false;
 
-      // Popularity and artist affinity never override the seed language.
+      // Popularity and artist affinity never override a known seed language.
       const candLang = detectLanguage(cand);
-      if (!seedLang || candLang !== seedLang) return false;
+      if (seedLang) {
+        if (candLang !== seedLang) return false;
+      } else if (fromLocal) {
+        return false;
+      }
 
       const candVibe = detectVibeCategory(cand);
       return isVibeCompatible(seedVibe, candVibe, strictVibe);
@@ -1044,6 +1058,12 @@
         if (!seedLang) {
           seedLang = normalizeLanguageTag(json?.seed?.lang);
           if (seedLang) currentTrack.language = seedLang;
+        }
+        if (json?.seed) {
+          if (json.seed.bpm && !currentTrack.bpm) currentTrack.bpm = json.seed.bpm;
+          if (json.seed.gain !== null && json.seed.gain !== undefined && currentTrack.gain === undefined) currentTrack.gain = json.seed.gain;
+          if (json.seed.loudness !== null && json.seed.loudness !== undefined && currentTrack.loudness === undefined) currentTrack.loudness = json.seed.loudness;
+          if (json.seed.energy && currentTrack.energy === undefined) currentTrack.energy = json.seed.energy;
         }
         const candidateTracks = json.tracks || [];
         candidateTracks.forEach(c => pushIfValid(c, false));
@@ -1204,9 +1224,13 @@
 
       // Strong language relevance check (prevents unrelated tracks like Hindi charts infiltrating Tamil radio or vice versa)
       const tLang = detectLanguage(t);
-      // Radio recommendations must stay in the seed language. Unknown metadata is
+      // Radio recommendations must stay in the seed language when known. Unknown metadata is
       // not enough to prove a match, and artist/album affinity must not override it.
-      if (!seedLang || tLang !== seedLang) return;
+      if (seedLang) {
+        if (tLang !== seedLang) return;
+      } else if (!fromRadio) {
+        return;
+      }
 
       if (tid) rawSeenIds.add(tid);
       rawCandidates.push({ ...t, _fromRadio: fromRadio });
@@ -1231,6 +1255,12 @@
         if (!seedLang && serverSeedLang) {
           seedLang = serverSeedLang;
           seedTrack.language = serverSeedLang;
+        }
+        if (json?.seed) {
+          if (json.seed.bpm && !seedTrack.bpm) seedTrack.bpm = json.seed.bpm;
+          if (json.seed.gain !== null && json.seed.gain !== undefined && seedTrack.gain === undefined) seedTrack.gain = json.seed.gain;
+          if (json.seed.loudness !== null && json.seed.loudness !== undefined && seedTrack.loudness === undefined) seedTrack.loudness = json.seed.loudness;
+          if (json.seed.energy && seedTrack.energy === undefined) seedTrack.energy = json.seed.energy;
         }
         const tracks = json.tracks || [];
         tracks.forEach(t => collectRaw(t, true));
@@ -1395,6 +1425,7 @@
       const rawArt = (typeof raw.artist === 'string' ? raw.artist : (raw.artists?.primary?.[0]?.name || ''));
       const rawAlb = (typeof raw.album === 'string' ? raw.album : raw.album?.name) || '';
       const candidateTrack = { ...raw, title, artist: rawArt, album: rawAlb, language: raw.language };
+      const candLang = detectLanguage(candidateTrack);
       const artKey = cleanArtistPrimaryKey(rawArt);
       if (!isTrackCompatible(seedTrack, candidateTrack)) return;
 
@@ -1452,7 +1483,14 @@
         artwork: artwork || 'icon-512.png',
         streamUrl,
         quality: raw.quality || 'FLAC / 320kbps Lossless',
-        language: raw.language || candLang || seedLang || ''
+        language: raw.language || candLang || seedLang || '',
+        ...(raw.bpm !== undefined ? { bpm: raw.bpm } : {}),
+        ...(raw.energy !== undefined ? { energy: raw.energy } : {}),
+        ...(raw.gain !== undefined ? { gain: raw.gain } : {}),
+        ...(raw.loudness !== undefined ? { loudness: raw.loudness } : {}),
+        ...(raw.valence !== undefined ? { valence: raw.valence } : {}),
+        ...(raw.danceability !== undefined ? { danceability: raw.danceability } : {}),
+        ...(raw.acousticness !== undefined ? { acousticness: raw.acousticness } : {})
       };
 
       seen.add(key);

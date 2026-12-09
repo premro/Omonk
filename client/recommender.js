@@ -443,8 +443,14 @@
     let finalDance = Number.isFinite(Number(track?.danceability)) ? Number(track.danceability) : (spFeat?.danceability ?? prior?.danceability ?? 0.64);
     let finalAcoustic = Number.isFinite(Number(track?.acousticness)) ? Number(track.acousticness) : (spFeat?.acousticness ?? prior?.acousticness ?? 0.36);
 
-    // Additional Spotify-style 12-feature dimensions (Working_Notebook.ipynb)
-    let loudness = Number.isFinite(Number(track?.loudness)) ? Number(track.loudness) : (prior?.loudness ?? (-11 + finalEnergy * 6.5));
+    // Additional Spotify-style 12-feature dimensions (Working_Notebook.ipynb & virajbhutada/music-recommendation-system)
+    const explicitGain = Number(track?.gain);
+    const gainDerivedLoudness = (track?.gain !== undefined && track?.gain !== null && track?.gain !== '' && Number.isFinite(explicitGain))
+      ? Math.max(-24, Math.min(-1, -14 - explicitGain))
+      : NaN;
+    let loudness = (track?.loudness !== undefined && track?.loudness !== null && track?.loudness !== '' && Number.isFinite(Number(track?.loudness)))
+      ? Number(track.loudness)
+      : (Number.isFinite(gainDerivedLoudness) ? gainDerivedLoudness : (prior?.loudness ?? (-11 + finalEnergy * 6.5)));
     let instrumentalness = Number.isFinite(Number(track?.instrumentalness))
       ? Number(track.instrumentalness)
       : (/\b(bgm|theme|instrumental|ost|score|teaser|interlude)\b/i.test(rawText) || durSec <= 95 ? 0.55 : (prior?.instrumentalness ?? 0.04));

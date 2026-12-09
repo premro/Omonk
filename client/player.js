@@ -175,6 +175,8 @@ class AudioPlayerEngine {
         this.antiVibrationEnabled = localStorage.getItem('alac_anti_vibration') !== 'false';
         this.soundCheckEnabled = localStorage.getItem('omonk_sound_check') !== 'false';
         this.spatialAudioEnabled = localStorage.getItem('omonk_spatial_audio') === 'true';
+        this.crossfadeEnabled = localStorage.getItem('omonk_crossfade') !== 'false';
+        this._crossfadeTransitionActive = false;
         const savedQuality = localStorage.getItem('omonk_stream_quality');
         this.streamQuality = (savedQuality === 'high' || savedQuality === 'saver') ? savedQuality : 'master';
 
@@ -257,10 +259,11 @@ class AudioPlayerEngine {
     }
 
     /**
-     * Audiophile Web Audio DSP Pipeline - Apple Digital Master & Sound Check Engine (Desktop)
+     * Audiophile Web Audio DSP Pipeline - Apple Digital Master & Sound Check Engine (Desktop & Android)
      */
     initWebAudio() {
-        if (this.isIOS || this.isMobile) return;
+        const isIOSWebOnly = this.isIOS && !window.MediaSessionService?.isNative;
+        if (isIOSWebOnly) return;
 
         if (this.audioCtx) {
             if (this.audioCtx.state === 'suspended') {
@@ -413,9 +416,19 @@ class AudioPlayerEngine {
 
         let soundCheckDb = 0;
         if (this.soundCheckEnabled) {
-            const energy = typeof activeTrack?.energy === 'number' ? activeTrack.energy : 0.60;
-            // Target -16 LUFS consistent Apple Sound Check loudness across quiet ballads and hot masters
-            soundCheckDb = energy >= 0.78 ? -2.2 : (energy <= 0.38 ? 0.6 : -1.0);
+            const trackGain = activeTrack?.gain !== undefined && activeTrack?.gain !== null && activeTrack?.gain !== '' ? Number(activeTrack.gain) : NaN;
+            const trackLoudness = activeTrack?.loudness !== undefined && activeTrack?.loudness !== null && activeTrack?.loudness !== '' ? Number(activeTrack.loudness) : NaN;
+            if (Number.isFinite(trackGain)) {
+                // Deezer / ReplayGain track gain calibrated toward Apple -16 LUFS target
+                soundCheckDb = Math.max(-6.0, Math.min(4.0, trackGain - 1.5));
+            } else if (Number.isFinite(trackLoudness)) {
+                // Direct integrated loudness LUFS calibration toward -16 LUFS
+                soundCheckDb = Math.max(-6.0, Math.min(4.0, -16.0 - trackLoudness));
+            } else {
+                const energy = typeof activeTrack?.energy === 'number' ? activeTrack.energy : 0.60;
+                // Target -16 LUFS consistent Apple Sound Check loudness across quiet ballads and hot masters
+                soundCheckDb = energy >= 0.78 ? -2.2 : (energy <= 0.38 ? 0.6 : -1.0);
+            }
         }
 
         const effectiveDb = Math.max(-12, Math.min(9.5, (this.masterGainDb || 0) + eqTrimDb + soundCheckDb));
@@ -528,6 +541,16 @@ class AudioPlayerEngine {
         this.spatialAudioEnabled = !!enabled;
         localStorage.setItem('omonk_spatial_audio', this.spatialAudioEnabled ? 'true' : 'false');
         this._applySpatialMatrixValues();
+    }
+
+    setCrossfade(enabled) {
+        this.crossfadeEnabled = !!enabled;
+        localStorage.setItem('omonk_crossfade', this.crossfadeEnabled ? 'true' : 'false');
+        if (!this.crossfadeEnabled && this.masterGain && this.audioCtx) {
+            try {
+                this.masterGain.gain.setValueAtTime(this.volume, this.audioCtx.currentTime);
+            } catch (e) {}
+        }
     }
 
     _applyStreamQualityToUrl(url) {
@@ -1232,6 +1255,26 @@ class AudioPlayerEngine {
 
             const remaining = el.duration - el.currentTime;
             if (
+                this.crossfadeEnabled &&
+                this.isPlaying &&
+                !el.paused &&
+                this.masterGain &&
+                this.audioCtx &&
+                !this.isSequentialContext &&
+                this.repeatMode !== 'one' &&
+                el.duration > 15 &&
+                Number.isFinite(remaining) &&
+                remaining > 0.25 &&
+                remaining <= 1.25
+            ) {
+                try {
+                    const fadeFactor = Math.max(0.18, Math.min(1.0, (remaining - 0.15) / 1.1));
+                    this.masterGain.gain.setTargetAtTime(this.volume * fadeFactor, this.audioCtx.currentTime, 0.08);
+                    this._crossfadeTransitionActive = true;
+                } catch (e) {}
+            }
+
+            if (
                 this.isPlaying &&
                 !el.paused &&
                 Number.isFinite(remaining) &&
@@ -1327,12 +1370,30 @@ class AudioPlayerEngine {
                 this.currentIndex = targetIdx;
                 const isPodcast = this.isPodcastTrack(nextTrack);
                 const isBlobSource = typeof handoffSrc === 'string' && handoffSrc.startsWith('blob:');
-                if (!isBlobSource && !this.isIOS && !this.isMobile && !isPodcast) {
+                const isIOSWebOnly = this.isIOS && !window.MediaSessionService?.isNative;
+                if (!isPodcast) {
+                    this.initWebAudio();
+                    this._updateDSPPreamp(nextTrack);
+                }
+                if (!isBlobSource && !isIOSWebOnly && !isPodcast) {
                     this.audio.crossOrigin = 'anonymous';
                 } else {
                     this.audio.removeAttribute('crossOrigin');
                 }
-                this._updateDSPPreamp(nextTrack);
+                if (this.masterGain && this.audioCtx) {
+                    this.audio.volume = 1.0;
+                    try {
+                        const tNow = this.audioCtx.currentTime;
+                        if (this.crossfadeEnabled && this._crossfadeTransitionActive) {
+                            this.masterGain.gain.cancelScheduledValues(tNow);
+                            this.masterGain.gain.setValueAtTime(Math.max(0.05, this.volume * 0.25), tNow);
+                            this.masterGain.gain.linearRampToValueAtTime(this.volume, tNow + 0.4);
+                        } else {
+                            this.masterGain.gain.setValueAtTime(this.volume, tNow);
+                        }
+                    } catch (e) {}
+                }
+                this._crossfadeTransitionActive = false;
                 this._hasRecordedFeedback30s = false;
                 this._hasRecordedFeedback70pct = false;
                 this._trackActualListenedSec = 0;
@@ -1451,13 +1512,22 @@ class AudioPlayerEngine {
             const isPodcast = cur && (cur.isPodcast || cur.quality === 'Podcast Audio Stream' || (typeof cur.id === 'string' && cur.id.startsWith('pod_')));
             const prefix = getOmonkApiPrefix();
 
-            if (isPodcast && cur && cur.streamUrl && !cur.streamUrl.includes('/api/stream') && !this._retriedWithProxy) {
+            if (cur && cur.streamUrl && !cur.streamUrl.includes('/api/stream') && !this._retriedWithProxy && (isPodcast || this.audio.crossOrigin === 'anonymous')) {
                 this._retriedWithProxy = true;
+                this.audio.crossOrigin = 'anonymous';
                 this.audio.src = `${prefix}/api/stream?url=${encodeURIComponent(cur.streamUrl)}`;
                 this.audio.play().catch(() => {});
                 return;
             }
+            if (this.audio.crossOrigin === 'anonymous' && !this._retriedWithoutCors && cur && cur.streamUrl) {
+                this._retriedWithoutCors = true;
+                this.audio.removeAttribute('crossOrigin');
+                this.audio.src = cur.streamUrl;
+                this.audio.play().catch(() => {});
+                return;
+            }
             this._retriedWithProxy = false;
+            this._retriedWithoutCors = false;
 
             this._consecutiveErrors = (this._consecutiveErrors || 0) + 1;
             if (this._consecutiveErrors >= 3) {
@@ -1909,8 +1979,22 @@ class AudioPlayerEngine {
                     const json = await res.json();
                     const serverLang = String(json?.seed?.lang || '').toLowerCase().trim();
                     if (!track.language && serverLang) track.language = serverLang;
-                    const isCompatible = window.VibeEngine?.isTrackCompatible;
-                    radioTracks = [track, ...(json.tracks || []).filter(t => isCompatible && isCompatible(track, t))];
+                    if (json?.seed) {
+                        if (json.seed.bpm && !track.bpm) track.bpm = json.seed.bpm;
+                        if (json.seed.gain !== null && json.seed.gain !== undefined && track.gain === undefined) track.gain = json.seed.gain;
+                        if (json.seed.loudness !== null && json.seed.loudness !== undefined && track.loudness === undefined) track.loudness = json.seed.loudness;
+                        if (json.seed.energy && track.energy === undefined) track.energy = json.seed.energy;
+                    }
+                    const ve = window.VibeEngine;
+                    const seedLangKnown = Boolean(track.language || ve?.detectLanguage?.(track));
+                    const seedVibe = ve?.detectVibeCategory ? ve.detectVibeCategory(track) : 'melodic';
+                    const isCompatible = ve?.isTrackCompatible;
+                    const compatible = (json.tracks || []).filter(t => {
+                        if (seedLangKnown) return Boolean(isCompatible && isCompatible(track, t));
+                        const candVibe = ve?.detectVibeCategory ? ve.detectVibeCategory(t) : 'melodic';
+                        return ve?.isVibeCompatible ? ve.isVibeCompatible(seedVibe, candVibe, false) : true;
+                    });
+                    radioTracks = [track, ...compatible];
                 }
             }
 
@@ -1957,7 +2041,13 @@ class AudioPlayerEngine {
                     const seenCanon = new Set([normalizeCanonicalTitle(activeCur.title)].filter(Boolean));
                     const queuedIds = new Set((this.userQueue || []).map(u => String(u.id)));
                     const remaining = radioTracks.filter(t => {
-                        if (!window.VibeEngine?.isTrackCompatible || !window.VibeEngine.isTrackCompatible(activeCur, t)) return false;
+                        const ve = window.VibeEngine;
+                        const activeLangKnown = Boolean(activeCur.language || ve?.detectLanguage?.(activeCur));
+                        if (activeLangKnown) {
+                            if (!ve?.isTrackCompatible || !ve.isTrackCompatible(activeCur, t)) return false;
+                        } else if (ve?.isVibeCompatible && ve?.detectVibeCategory) {
+                            if (!ve.isVibeCompatible(ve.detectVibeCategory(activeCur), ve.detectVibeCategory(t), false)) return false;
+                        }
                         if (!t || this.isPodcastTrack(t)) return false;
                         const canon = normalizeCanonicalTitle(t.title);
                         if (!t.id || String(t.id) === String(activeCur.id) || queuedIds.has(String(t.id))) return false;
@@ -2000,6 +2090,8 @@ class AudioPlayerEngine {
         this._consecutiveErrors = 0;
         this._retriedCurrentTrackOnError = false;
         this._retriedWithProxy = false;
+        this._retriedWithoutCors = false;
+        this._crossfadeTransitionActive = false;
 
         // Clean track text once before UI, MediaSession, and URL updates
         track.title = decodeMediaSessionText(track.title || '');
@@ -2095,11 +2187,12 @@ class AudioPlayerEngine {
 
         const configureAndPlaySync = (playableUrl) => {
             const blobSrc = typeof playableUrl === 'string' && playableUrl.startsWith('blob:');
-            if (!this.isIOS && !this.isMobile && !isPodcast) {
+            const isIOSWebOnly = this.isIOS && !window.MediaSessionService?.isNative;
+            if (!isIOSWebOnly && !isPodcast) {
                 this.initWebAudio();
                 this._updateDSPPreamp(track);
             }
-            if (!blobSrc && !this.isIOS && !this.isMobile && !isPodcast) {
+            if (!blobSrc && !isIOSWebOnly && !isPodcast) {
                 this.audio.crossOrigin = 'anonymous';
             } else {
                 this.audio.removeAttribute('crossOrigin');

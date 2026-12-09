@@ -731,9 +731,7 @@ async function searchAll(rawQuery, limit = 30, targetLang = '') {
     }
 
     const parsed = parseQuery(rawQuery);
-    if (!parsed.language && langKey && !parsed.isInternational) {
-        parsed.language = langKey;
-    }
+    // Universal search: never inject UI language into parsed.language or restrict results by language
     const effectiveLang = (parsed.language === 'english' || parsed.isInternational) ? '' : langKey;
     const variants = generateVariants(parsed.cleanText);
     parsed.variants = variants;
@@ -812,12 +810,8 @@ async function searchAll(rawQuery, limit = 30, targetLang = '') {
     const songMap = new Map();
     for (const s of rawSongs) {
         if (s && s.id) {
-            // Strictly exclude devotional songs/albums and non-Tamil tracks (Bhojpuri, Hindi, Punjabi) for Gana / Kuthu search
+            // Exclude devotional chants for Gana / Kuthu search without restricting by language
             if (isGanaQuery) {
-                const sLang = (s.language || '').toLowerCase();
-                if (sLang && sLang !== 'tamil' && sLang !== 'unknown') {
-                    continue;
-                }
                 const sTitle = (s.name || s.title || '').toLowerCase();
                 const sAlbum = (typeof s.album === 'string' ? s.album : s.album?.name || '').toLowerCase();
                 if (/devotional|bhakti|bakthi|krishna ganam|ganam|gananadha|gananayak|ganesh|vinayak|stotram|suprabhatam|sahasranamam|ayyappan|murugan|keerthana/i.test(sTitle) ||
@@ -988,27 +982,7 @@ async function searchAll(rawQuery, limit = 30, targetLang = '') {
     scoredAlbums.sort((a, b) => ((b.trackCount > 1 ? 1 : 0) - (a.trackCount > 1 ? 1 : 0)) || (b.score - a.score) || (b.popularity - a.popularity));
     scoredArtists.sort(sorter);
 
-    // If targetLang is Tamil, prefer Tamil items while preserving exact/prefix normalized title matches across languages (e.g. FA FA -> FA FA FA)
-    if (langKey === 'tamil' && effectiveLang === 'tamil') {
-        const qNormProtect = normalize(parsed.cleanText);
-        const tamilSongs = dedupedSongs.filter(s => {
-            const l = (s.language || '').toLowerCase();
-            const tNorm = normalize(s.title || '');
-            const isExactOrPrefix = qNormProtect.length >= 2 && (tNorm === qNormProtect || tNorm.startsWith(qNormProtect + ' ') || tNorm.startsWith(qNormProtect));
-            return l === 'tamil' || l === 'unknown' || !l || isExactOrPrefix;
-        });
-        if (tamilSongs.length >= 3) {
-            dedupedSongs = tamilSongs;
-        }
-
-        const tamilAlbums = scoredAlbums.filter(a => {
-            const l = (a.language || '').toLowerCase();
-            return l === 'tamil' || l === 'unknown';
-        });
-        if (tamilAlbums.length > 0) {
-            scoredAlbums.splice(0, scoredAlbums.length, ...tamilAlbums);
-        }
-    }
+    // Universal search: preserve songs and albums across all languages without language filtering
 
     // Determine Top Result (Spotify-Grade)
     let topResult = null;
@@ -1131,17 +1105,7 @@ async function searchAll(rawQuery, limit = 30, targetLang = '') {
     }
 
     let scoredPlaylists = Array.from(playlistMap.values());
-    if (langKey === 'tamil' || qLower.includes('tamil')) {
-        // Discard completely irrelevant languages for Tamil searches
-        scoredPlaylists = scoredPlaylists.filter(p => {
-            const pLang = (p.language || '').toLowerCase();
-            const pTitle = (p.title || '').toLowerCase();
-            if (pLang === 'tamil') return true;
-            if (/tamil|deva|gana|kuthu|anirudh|rahman|yuvan|harris|illayaraja|spb|vijay|ajith|rajini|kamal/i.test(pTitle)) return true;
-            if (pLang === 'hindi' || pLang === 'punjabi' || pLang === 'bengali' || pLang === 'gujarati' || pLang === 'marathi') return false;
-            return true;
-        });
-
+    if (qLower.includes('tamil')) {
         scoredPlaylists.sort((a, b) => {
             const aTam = (a.language === 'tamil' || /tamil|gana|deva/i.test(a.title)) ? 1 : 0;
             const bTam = (b.language === 'tamil' || /tamil|gana|deva/i.test(b.title)) ? 1 : 0;

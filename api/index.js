@@ -1115,7 +1115,7 @@ module.exports = async (req, res) => {
         if (pathname === '/api/search' || pathname === '/search' || pathname === '/api/search/all' || pathname === '/search/all') {
             const q = u.searchParams.get('q') || u.searchParams.get('query') || '';
             const limit = parseInt(u.searchParams.get('limit') || '30', 10);
-            const lang = u.searchParams.get('lang') || u.searchParams.get('language') || 'tamil';
+            const lang = u.searchParams.get('lang') || u.searchParams.get('language') || '';
             searchEngine.searchAll(q, limit, lang).then(results => {
                 res.writeHead(200, {
                     'Content-Type': 'application/json',
@@ -1422,7 +1422,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
             });
-            res.end(JSON.stringify({ success: true, version: '9.2.2', build: 1795720200002, timestamp: Date.now() }));
+            res.end(JSON.stringify({ success: true, version: '9.2.3', build: 1796800000003, timestamp: Date.now() }));
             return;
         }
 
@@ -1737,24 +1737,8 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 return img.replace('50x50', '500x500').replace('150x150', '500x500');
             };
 
-            const isMismatchLang = (itemLang) => {
-                if (!reqLang || reqLang === 'all') return false;
-                if (!itemLang) return false;
-                const il = itemLang.toLowerCase();
-                if (reqLang === 'tamil' && ['hindi', 'gujarati', 'sanskrit', 'bhojpuri', 'marathi', 'punjabi', 'bengali'].includes(il)) {
-                    return true;
-                }
-                if (reqLang === 'telugu' && ['hindi', 'gujarati', 'sanskrit', 'bhojpuri', 'marathi', 'punjabi', 'bengali'].includes(il)) {
-                    return true;
-                }
-                if (reqLang === 'malayalam' && ['hindi', 'gujarati', 'sanskrit', 'bhojpuri', 'marathi', 'punjabi'].includes(il)) {
-                    return true;
-                }
-                if (reqLang === 'kannada' && ['hindi', 'gujarati', 'sanskrit', 'bhojpuri', 'marathi', 'punjabi'].includes(il)) {
-                    return true;
-                }
-                return false;
-            };
+            // Universal autocomplete: never drop suggestions or tracks based on language
+            const isMismatchLang = () => false;
 
             const saavnUrl = `https://www.jiosaavn.com/api.php?__call=autocomplete.get&_format=json&_marker=0&cc=in&includeMetaTags=1&query=${encodeURIComponent(q)}`;
             const suggestReq = https.get(saavnUrl, { headers: { 'User-Agent': 'Mozilla/5.0' }, timeout: 2500 }, (saavnRes) => {
