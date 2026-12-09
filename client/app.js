@@ -72,41 +72,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.LATEST_TAMIL_PLAYLIST = LATEST_TAMIL_PLAYLIST;
 
     let previousViewBeforeSearch = 'home';
-    const DEFAULT_LANGUAGES = [
-        { code: 'tamil', name: 'Tamil', flag: '🇮🇳', native: 'தமிழ்', color: 'from-amber-500 to-rose-600' },
-        { code: 'telugu', name: 'Telugu', flag: '🇮🇳', native: 'తెలుగు', color: 'from-red-500 to-orange-500' },
-        { code: 'hindi', name: 'Hindi', flag: '🇮🇳', native: 'हिन्दी', color: 'from-emerald-500 to-teal-600' },
-        { code: 'malayalam', name: 'Malayalam', flag: '🇮🇳', native: 'മലയാളം', color: 'from-cyan-500 to-blue-600' },
-        { code: 'kannada', name: 'Kannada', flag: '🇮🇳', native: 'ಕನ್ನಡ', color: 'from-yellow-500 to-amber-600' },
-        { code: 'punjabi', name: 'Punjabi', flag: '🇮🇳', native: 'ਪੰਜਾਬੀ', color: 'from-pink-500 to-rose-500' },
-        { code: 'english', name: 'English / Global', flag: '🌐', native: 'Global', color: 'from-purple-500 to-indigo-600' },
-        { code: 'spanish', name: 'Spanish / Latin', flag: '🇪🇸', native: 'Español', color: 'from-orange-500 to-red-600' },
-        { code: 'kpop', name: 'K-Pop', flag: '🇰🇷', native: '한국어', color: 'from-fuchsia-500 to-purple-600' },
-        { code: 'japanese', name: 'Japanese / Anime', flag: '🇯🇵', native: '日本語', color: 'from-indigo-500 to-sky-600' },
-        { code: 'french', name: 'French', flag: '🇫🇷', native: 'Français', color: 'from-blue-500 to-violet-600' }
-    ];
-    let availableLanguages = [...DEFAULT_LANGUAGES];
-    let selectedLanguages = JSON.parse(localStorage.getItem('preferred_languages') || '[]');
-    if (!Array.isArray(selectedLanguages) || selectedLanguages.length === 0) {
-        const single = localStorage.getItem('preferred_language');
-        selectedLanguages = single ? [single] : ['tamil'];
-    }
+    const availableLanguages = [];
+    let selectedLanguages = [];
     window.selectedLanguages = selectedLanguages;
 
     function getActiveLanguage() {
-        if (Array.isArray(selectedLanguages) && selectedLanguages.length > 0) return selectedLanguages[0];
-        if (Array.isArray(window.selectedLanguages) && window.selectedLanguages.length > 0) return window.selectedLanguages[0];
-        try {
-            const stored = JSON.parse(localStorage.getItem('preferred_languages') || '[]');
-            if (Array.isArray(stored) && stored.length > 0) return stored[0];
-        } catch (e) {}
-        const single = localStorage.getItem('preferred_language');
-        if (single) return single;
-        return 'english';
+        return 'all';
     }
     window.getActiveLanguage = getActiveLanguage;
     let currentChartType = 'daily'; // 'daily' | 'weekly' | 'monthly'
-    let currentChartLang = '';
+    let currentChartLang = 'all';
     let currentArtistLang = 'all';
     let likedTrackIds = new Set();
     let likedTracksMap = new Map();
@@ -319,8 +294,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         get queue() { return AudioPlayer.queue || []; },
         get currentTrack() { return AudioPlayer.getCurrentTrack(); },
         get history_ids() { return (AudioPlayer.history || []).map(t => t.id); },
-        get activeLanguage() { return (Array.isArray(selectedLanguages) && selectedLanguages[0]) || 'tamil'; },
-        get preferredLanguages() { return Array.isArray(selectedLanguages) ? selectedLanguages : ['tamil']; }
+        get activeLanguage() { return 'all'; },
+        get preferredLanguages() { return []; }
     };
 
 
@@ -353,13 +328,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     applyAppTheme(localStorage.getItem('omonk_theme') || 'dark');
 
     const globalSearchInput = document.getElementById('globalSearchInput');
-    const openLangPickerBtn = document.getElementById('openLangPickerBtn');
-    const headerLangText = document.getElementById('headerLangText');
-    const headerLangFlag = document.getElementById('headerLangFlag');
-    const langModal = document.getElementById('langModal');
-    const closeLangModalBtn = document.getElementById('closeLangModalBtn');
-    const langModalGrid = document.getElementById('langModalGrid');
-    const saveLangModalBtn = document.getElementById('saveLangModalBtn');
     const offlineModeToggle = document.getElementById('offlineModeToggle');
     const mobileToolsToggleBtn = document.getElementById('mobileToolsToggleBtn');
     const headerActions = document.getElementById('headerActions');
@@ -670,100 +638,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         return `${m}:${s < 10 ? '0' : ''}${s}`;
     }
 
-    // 1. Fetch Languages & Check Startup Modal
-    async function loadLanguages() {
-        try {
-            const res = await fetch(`${API_PREFIX}/api/languages`);
-            if (res.ok) {
-                const data = await res.json();
-                if (data.success && Array.isArray(data.languages) && data.languages.length > 0) {
-                    availableLanguages = data.languages;
-                    if (langModal && langModal.classList.contains('active')) {
-                        openLanguageModal();
-                    }
-                }
-            }
-        } catch (e) {
-            console.warn('Using built-in languages catalog:', e);
-        }
-
-        const storedPref = localStorage.getItem('preferred_languages');
-        if (!storedPref) {
-            openLanguageModal();
-        } else {
-            updateHeaderLanguageDisplay();
-        }
-    }
-
-    function updateHeaderLanguageDisplay() {
-        if (!selectedLanguages || selectedLanguages.length === 0) {
-            headerLangText.textContent = "Select Language";
-            headerLangFlag.textContent = "🌐";
-            return;
-        }
-        const names = selectedLanguages.map(code => {
-            const found = availableLanguages.find(l => l.code === code) || DEFAULT_LANGUAGES.find(l => l.code === code);
-            return found ? found.name.split('/')[0].trim() : code;
-        });
-        headerLangText.textContent = names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
-        const first = availableLanguages.find(l => l.code === selectedLanguages[0]) || DEFAULT_LANGUAGES.find(l => l.code === selectedLanguages[0]);
-        headerLangFlag.textContent = first ? first.flag : "🌐";
-        currentChartLang = selectedLanguages[0] || 'tamil';
-        window.selectedLanguages = selectedLanguages;
-        localStorage.setItem('preferred_language', selectedLanguages[0] || 'tamil');
-        SpotifyEngine.setPreferredLanguages(selectedLanguages);
-    }
-
-    function openLanguageModal() {
-        if (!langModalGrid) return;
-        langModalGrid.innerHTML = '';
-        const listToRender = (availableLanguages && availableLanguages.length > 0) ? availableLanguages : DEFAULT_LANGUAGES;
-        listToRender.forEach(lang => {
-            const isSelected = selectedLanguages.includes(lang.code);
-            const card = document.createElement('div');
-            card.className = `lang-card-item ${isSelected ? 'selected' : ''}`;
-            card.setAttribute('data-code', lang.code);
-            card.innerHTML = `
-                <div class="lang-flag">${lang.flag}</div>
-                <div class="lang-name">${lang.name}</div>
-                <div class="lang-native">${lang.native}</div>
-                <div class="lang-check">${isSelected ? '✓' : '+'}</div>
-            `;
-            card.addEventListener('click', () => {
-                if (card.classList.contains('selected')) {
-                    card.classList.remove('selected');
-                    const chk = card.querySelector('.lang-check');
-                    if (chk) chk.textContent = '+';
-                } else {
-                    card.classList.add('selected');
-                    const chk = card.querySelector('.lang-check');
-                    if (chk) chk.textContent = '✓';
-                }
-            });
-            langModalGrid.appendChild(card);
-        });
-        langModal?.classList.add('active');
-    }
-
-    saveLangModalBtn.addEventListener('click', () => {
-        const selectedEls = langModalGrid.querySelectorAll('.lang-card-item.selected');
-        const codes = Array.from(selectedEls).map(el => el.getAttribute('data-code'));
-        if (codes.length === 0) {
-            showToast('Please pick at least one language', '⚠️');
-            return;
-        }
-        selectedLanguages = codes;
-        window.selectedLanguages = selectedLanguages;
-        localStorage.setItem('preferred_languages', JSON.stringify(selectedLanguages));
-        localStorage.setItem('preferred_language', selectedLanguages[0]);
-        updateHeaderLanguageDisplay();
-        langModal.classList.remove('active');
-        showToast('Language preferences updated!', '✨');
-        renderView(currentView);
-    });
-
-    openLangPickerBtn.addEventListener('click', openLanguageModal);
-    closeLangModalBtn.addEventListener('click', () => langModal.classList.remove('active'));
+    // 1. Universal Catalog Mode (No language selection lock or startup modal)
+    SpotifyEngine.setPreferredLanguages([]);
 
     // 2. Navigation Handling
     function updateSidebarActiveState(viewName) {
@@ -882,7 +758,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             showToast('Chart synchronization already in progress...', '⏳');
             return _activeManualChartSyncPromise;
         }
-        const targetLang = (lang || getActiveLanguage() || 'tamil').toLowerCase();
+        const targetLang = (lang || 'all').toLowerCase();
         const prevHtml = buttonEl ? (restoreHtml || buttonEl.innerHTML) : '';
         if (buttonEl) {
             buttonEl.disabled = true;
@@ -903,7 +779,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     showToast(
                         timeframe === 'all'
                             ? 'Charts synchronized live without interrupting playback!'
-                            : `${targetLang.toUpperCase()} ${timeframe} charts synced live!`,
+                            : `${targetLang === 'all' ? 'All' : targetLang.toUpperCase()} ${timeframe} charts synced live!`,
                         '✨'
                     );
                 } else {
@@ -1023,7 +899,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 3A. Home View (High-Fidelity Omonk Implementation)
     async function renderHomeView() {
-        const lang = selectedLanguages[0] || 'tamil';
+        const lang = 'all';
         let dailyTracks = [];
         let artists = [];
 
@@ -1067,9 +943,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             quality: "FLAC / 320kbps Lossless",
             artwork: "assets/foryou_radar.jpg"
         };
-        const homeLang = (getActiveLanguage() || 'tamil').toLowerCase();
-        const homeLangLabel = homeLang === 'english' ? 'Global' : (homeLang.charAt(0).toUpperCase() + homeLang.slice(1));
-        const isTamilHome = homeLang === 'tamil';
 
         let html = `
             <!-- Hero Banner -->
@@ -1119,13 +992,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </button>
                 </div>
                 <div class="for-you-cards-grid">
-                    <div class="for-you-card" data-foryou-query="latest songs" data-foryou-title="Latest ${homeLangLabel}" data-foryou-id="${isTamilHome ? 'playlist_latest_tamil' : ''}">
+                    <div class="for-you-card" data-foryou-query="latest songs" data-foryou-title="Latest Releases">
                         <div class="for-you-art-wrap">
-                            <img class="for-you-art-img" src="assets/foryou_latest_tamil.jpg" alt="Latest ${homeLangLabel}" loading="lazy">
+                            <img class="for-you-art-img" src="assets/foryou_latest_tamil.jpg" alt="Latest Releases" loading="lazy">
                             <button class="for-you-hover-play" title="Play">▶</button>
                         </div>
-                        <div class="for-you-card-title">Latest ${homeLangLabel}</div>
-                        <div class="for-you-card-sub">${isTamilHome ? 'New music from Kollywood' : `New ${homeLangLabel} releases`}</div>
+                        <div class="for-you-card-title">Latest Releases</div>
+                        <div class="for-you-card-sub">Fresh music drops</div>
                     </div>
 
                     <div class="for-you-card" data-foryou-query="release radar" data-foryou-title="Release Radar">
@@ -1146,13 +1019,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <div class="for-you-card-sub">Indie sounds &amp; more</div>
                     </div>
 
-                    <div class="for-you-card" data-foryou-query="top 50" data-foryou-title="${homeLangLabel} Top 50">
+                    <div class="for-you-card" data-foryou-query="top 50" data-foryou-title="Top 50 Hits">
                         <div class="for-you-art-wrap">
-                            <img class="for-you-art-img" src="assets/foryou_tamil50.jpg" alt="${homeLangLabel} Top 50" loading="lazy">
+                            <img class="for-you-art-img" src="assets/foryou_tamil50.jpg" alt="Top 50 Hits" loading="lazy">
                             <button class="for-you-hover-play" title="Play">▶</button>
                         </div>
-                        <div class="for-you-card-title">${homeLangLabel} Top 50</div>
-                        <div class="for-you-card-sub">Trending in ${homeLangLabel}</div>
+                        <div class="for-you-card-title">Top 50 Hits</div>
+                        <div class="for-you-card-sub">Most played tracks</div>
                     </div>
 
                     <div class="for-you-card" data-foryou-query="mood mixes" data-foryou-title="Mood Mixes">
@@ -1185,19 +1058,19 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </button>
                 </div>
                 <div class="trending-horizontal-grid">
-                    <div class="trending-h-card" data-trend-query="kollywood hits" data-trend-title="${isTamilHome ? 'Kollywood Cream' : `${homeLangLabel} Cream`}">
-                        <img class="trending-h-thumb" src="assets/foryou_radar.jpg" alt="${isTamilHome ? 'Kollywood Cream' : `${homeLangLabel} Cream`}">
+                    <div class="trending-h-card" data-trend-query="studio cream" data-trend-title="Studio Cream">
+                        <img class="trending-h-thumb" src="assets/foryou_radar.jpg" alt="Studio Cream">
                         <div class="trending-h-info">
-                            <div class="trending-h-title">${isTamilHome ? 'Kollywood Cream' : `${homeLangLabel} Cream`}</div>
-                            <div class="trending-h-sub">Top ${homeLangLabel} Master Tracks</div>
+                            <div class="trending-h-title">Studio Cream</div>
+                            <div class="trending-h-sub">Top Lossless Master Tracks</div>
                         </div>
                         <button class="trending-h-play" title="Play">▶</button>
                     </div>
 
-                    <div class="trending-h-card" data-trend-query="hot hits" data-trend-title="Hot Hits ${homeLangLabel}">
-                        <img class="trending-h-thumb" src="assets/foryou_finds.jpg" alt="Hot Hits ${homeLangLabel}">
+                    <div class="trending-h-card" data-trend-query="hot hits" data-trend-title="Hot Hits">
+                        <img class="trending-h-thumb" src="assets/foryou_finds.jpg" alt="Hot Hits">
                         <div class="trending-h-info">
-                            <div class="trending-h-title">Hot Hits ${homeLangLabel}</div>
+                            <div class="trending-h-title">Hot Hits</div>
                             <div class="trending-h-sub">Chartbusters &amp; Viral Drops</div>
                         </div>
                         <button class="trending-h-play" title="Play">▶</button>
@@ -1230,10 +1103,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <button class="trending-h-play" title="Play">▶</button>
                     </div>
 
-                    <div class="trending-h-card" data-trend-query="language romance" data-trend-title="${homeLangLabel} Romance">
-                        <img class="trending-h-thumb" src="assets/artists/anirudh.jpg" alt="${homeLangLabel} Romance">
+                    <div class="trending-h-card" data-trend-query="evergreen romance" data-trend-title="Evergreen Romance">
+                        <img class="trending-h-thumb" src="assets/artists/anirudh.jpg" alt="Evergreen Romance">
                         <div class="trending-h-info">
-                            <div class="trending-h-title">${homeLangLabel} Romance</div>
+                            <div class="trending-h-title">Evergreen Romance</div>
                             <div class="trending-h-sub">Evergreen Heart Melodies</div>
                         </div>
                         <button class="trending-h-play" title="Play">▶</button>
@@ -1327,47 +1200,30 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         });
 
-        // For You Cards (Fixed: Never query raw YouTube search for Tamil Top 50 to prevent kids rhymes!)
+        // For You Cards
         document.querySelectorAll('.for-you-card').forEach(card => {
             card.addEventListener('click', async (e) => {
                 const query = card.getAttribute('data-foryou-query');
                 const title = card.getAttribute('data-foryou-title');
-                const plId = card.getAttribute('data-foryou-id');
-                const isPlayBtn = e.target.classList.contains('for-you-hover-play') || e.target.closest('.for-you-hover-play');
-                const userLang = (getActiveLanguage() || 'tamil').toLowerCase();
-
-                if (plId === 'playlist_latest_tamil' || (userLang === 'tamil' && (query === 'latest songs' || query === 'new music friday'))) {
-                    const pl = (typeof Importer !== 'undefined' && Importer.getPlaylistById('playlist_latest_tamil')) || window.LATEST_TAMIL_PLAYLIST;
-                    window.currentPlaylistContextName = 'Latest Tamil';
-                    if (isPlayBtn && pl && pl.tracks && pl.tracks.length > 0) {
-                        AudioPlayer.playTrack(pl.tracks[0], pl.tracks, 0, true);
-                        showToast('Playing "Latest Tamil"', '▶️');
-                    }
-                    await renderPlaylistDetailView('playlist_latest_tamil');
-                    return;
-                }
                 showToast(`Loading: ${title}`, '▶️');
                 try {
-                    if (query === 'tamil top 50' || query === 'top 50') {
-                        // Load official Daily Top 50 Charts for active language
-                        const chartLang = query === 'tamil top 50' ? 'tamil' : userLang;
-                        const res = await fetch(`${API_PREFIX}/api/charts?type=daily&lang=${encodeURIComponent(chartLang)}&resolve=false`);
+                    if (query === 'top 50') {
+                        const res = await fetch(`${API_PREFIX}/api/charts?type=daily&lang=all&resolve=false`);
                         const data = await res.json();
                         if (data.tracks && data.tracks.length > 0) {
                             AudioPlayer.playTrack(data.tracks[0], data.tracks, 0, true);
-                            showToast(`Playing ${title || `${chartLang} Top 50`}`, '🔥');
+                            showToast(`Playing ${title || 'Top 50 Hits'}`, '🔥');
                             return;
                         }
                     }
 
-                    // Precise music queries adapting dynamically to the user's active language
                     let searchQuery = query;
-                    if (query === 'latest songs') searchQuery = `latest ${userLang} hit songs`;
-                    else if (query === 'release radar') searchQuery = `latest ${userLang} hit songs 2024`;
-                    else if (query === 'new music friday') searchQuery = `new ${userLang} trending songs`;
-                    else if (query === 'fresh finds') searchQuery = `${userLang} indie pop hits`;
-                    else if (query === 'mood mixes') searchQuery = `feel good ${userLang} melodies acoustic`;
-                    else if (query === 'chill vibes') searchQuery = `${userLang} chill lofi melodies`;
+                    if (query === 'latest songs') searchQuery = 'latest trending hit songs';
+                    else if (query === 'release radar') searchQuery = 'new hit songs';
+                    else if (query === 'new music friday') searchQuery = 'new trending songs';
+                    else if (query === 'fresh finds') searchQuery = 'indie pop hits';
+                    else if (query === 'mood mixes') searchQuery = 'feel good melodies acoustic';
+                    else if (query === 'chill vibes') searchQuery = 'chill lofi melodies';
 
                     const res = await fetch(`${API_PREFIX}/api/search?q=${encodeURIComponent(searchQuery)}&limit=20`);
                     const data = await res.json();
@@ -1385,37 +1241,32 @@ document.addEventListener('DOMContentLoaded', async () => {
             renderView('browse');
         });
 
-        // Trending Horizontal Cards (Targeted Queries aligned with data-trend-query)
+        // Trending Horizontal Cards
         document.querySelectorAll('.trending-h-card').forEach(card => {
             card.addEventListener('click', async () => {
                 const query = card.getAttribute('data-trend-query');
                 const title = card.getAttribute('data-trend-title');
-                const userLang = (getActiveLanguage() || 'tamil').toLowerCase();
                 showToast(`Playing: ${title}`, '🔥');
                 try {
                     let searchQuery = query;
-                    if (query === 'kollywood hits' || query === 'kollywood cream') {
-                        searchQuery = userLang === 'tamil' ? 'anirudh ar rahman tamil hits' : `${userLang} top master hits`;
-                    } else if (query === 'hot hits' || query === 'hot hits tamil') {
-                        searchQuery = `viral ${userLang} trending songs`;
+                    if (query === 'studio cream') {
+                        searchQuery = 'top lossless master hits';
+                    } else if (query === 'hot hits') {
+                        searchQuery = 'viral trending songs';
                     } else if (query === 'dance party') {
-                        searchQuery = `${userLang} dance party hits`;
+                        searchQuery = 'dance party hits';
                     } else if (query === 'dance hits') {
-                        searchQuery = `${userLang} 00s dance throwback hits`;
+                        searchQuery = '00s dance throwback hits';
                     } else if (query === 'romantic melodies') {
-                        searchQuery = `${userLang} soulful romantic melodies`;
-                    } else if (query === 'language romance' || query === 'tamil romance') {
-                        searchQuery = `${userLang} evergreen love melodies`;
-                    } else if (query === 'pure tamil vibe') {
-                        searchQuery = 'tamil melodies evergreen hits';
-                    } else if (query === 'top viral tamil') {
-                        searchQuery = 'viral tamil trending songs';
+                        searchQuery = 'soulful romantic melodies';
+                    } else if (query === 'evergreen romance') {
+                        searchQuery = 'evergreen love melodies';
                     } else if (query === 'katchi sera hits') {
                         searchQuery = 'sai abhyankkar songs';
                     } else if (query === 'anirudh rockstar') {
                         searchQuery = 'anirudh ravichander hits';
                     } else if (query === 'ar rahman classics') {
-                        searchQuery = 'ar rahman tamil hits';
+                        searchQuery = 'ar rahman hits';
                     }
 
                     const res = await fetch(`${API_PREFIX}/api/search?q=${encodeURIComponent(searchQuery)}&limit=20`);
@@ -1439,7 +1290,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 document.querySelectorAll('[data-charts-filter]').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
                 const f = btn.getAttribute('data-charts-filter') || 'daily';
-                const lang = selectedLanguages[0] || 'tamil';
+                const lang = 'all';
                 const trackListEl = document.getElementById('homeTrackList');
                 if (trackListEl) {
                     trackListEl.innerHTML = '<div style="text-align: center; padding: 24px;"><div class="pulse-loader"></div></div>';
@@ -1479,7 +1330,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function renderArtistsView() {
         let artists = [];
         try {
-            const res = await fetch(`${API_PREFIX}/api/artists?lang=${currentArtistLang}`);
+            const res = await fetch(`${API_PREFIX}/api/artists?lang=all`);
             const data = await res.json();
             artists = data.artists || [];
         } catch (e) {
@@ -1492,18 +1343,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <h1 class="section-title">🧑‍🎤 Artist Wise Catalog</h1>
                     <span class="section-subtitle">Explore top musicians, composers, and vocalists with full lossless discographies</span>
                 </div>
-            </div>
-
-            <!-- Language Filter Horizontal Bar -->
-            <div class="lang-filter-bar">
-                <button class="lang-pill ${currentArtistLang === 'all' ? 'active' : ''}" data-artist-lang="all">
-                    🌐 All Languages
-                </button>
-                ${availableLanguages.map(l => `
-                    <button class="lang-pill ${l.code === currentArtistLang ? 'active' : ''}" data-artist-lang="${l.code}">
-                        ${l.flag} ${l.name}
-                    </button>
-                `).join('')}
             </div>
 
             <!-- Artists Grid -->
@@ -1525,14 +1364,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         `;
 
         contentScroll.innerHTML = html;
-
-        // Filter pills
-        document.querySelectorAll('[data-artist-lang]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                currentArtistLang = btn.getAttribute('data-artist-lang');
-                renderArtistsView();
-            });
-        });
 
         // Click card to open detail
         document.querySelectorAll('.artist-card').forEach(card => {
@@ -1677,11 +1508,32 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     let embeddedChartDataPromise;
-    async function getEmbeddedChartTracks(type, lang) {
+    async function getEmbeddedChartTracks(type, lang = 'all') {
         try {
             embeddedChartDataPromise ||= fetch('chartsData.json').then(response => response.ok ? response.json() : null);
             const catalog = await embeddedChartDataPromise;
-            const tracks = catalog?.charts?.[lang]?.[type] || catalog?.charts?.tamil?.[type] || [];
+            let tracks = [];
+            if (!lang || lang === 'all') {
+                const chartsByLang = catalog?.charts || {};
+                const buckets = Object.values(chartsByLang)
+                    .map(group => Array.isArray(group?.[type]) ? group[type] : [])
+                    .filter(arr => arr.length > 0);
+                const seen = new Set();
+                const maxLen = buckets.reduce((m, b) => Math.max(m, b.length), 0);
+                for (let i = 0; i < maxLen && tracks.length < 60; i++) {
+                    for (const bucket of buckets) {
+                        const track = bucket[i];
+                        if (!track) continue;
+                        const key = String(track.id || `${track.title}::${track.artist}`);
+                        if (seen.has(key)) continue;
+                        seen.add(key);
+                        tracks.push(track);
+                        if (tracks.length >= 60) break;
+                    }
+                }
+            } else {
+                tracks = catalog?.charts?.[lang]?.[type] || catalog?.charts?.tamil?.[type] || [];
+            }
             return tracks.map(track => ({ ...track, streamUrl: track.streamUrl || track.url || '' }));
         } catch (error) {
             console.warn('[Charts] Bundled chart catalog unavailable:', error);
@@ -1689,10 +1541,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // 3D. Hits Charts View (Daily, Weekly, Monthly for All Languages)
+    // 3D. Hits Charts View (Daily, Weekly, Monthly)
     async function renderHitsView() {
-        const activeLang = currentChartLang || selectedLanguages[0] || 'tamil';
-        
+        const activeLang = 'all';
+
         let hits = [];
         try {
             const res = await fetch(`${API_PREFIX}/api/charts?type=${currentChartType}&lang=${activeLang}&resolve=false&_t=${Date.now()}`);
@@ -1713,7 +1565,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <h1 class="section-title">
                         ${currentChartType === 'daily' ? '⚡ Daily Hits' : currentChartType === 'weekly' ? '📈 Weekly Top Hits' : '🏆 Monthly Blockbuster Hits'}
                     </h1>
-                    <span class="section-subtitle">Top verified anthems in lossless audio for ${activeLang.toUpperCase()}</span>
+                    <span class="section-subtitle">Top verified anthems in lossless audio</span>
                 </div>
 
                 <!-- Timeframe Switcher Tabs -->
@@ -1722,15 +1574,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <button class="chart-tab-btn ${currentChartType === 'weekly' ? 'active' : ''}" data-chart-type="weekly">Weekly Hits</button>
                     <button class="chart-tab-btn ${currentChartType === 'monthly' ? 'active' : ''}" data-chart-type="monthly">Monthly Hits</button>
                 </div>
-            </div>
-
-            <!-- Language Filter Horizontal Bar -->
-            <div class="lang-filter-bar">
-                ${availableLanguages.map(l => `
-                    <button class="lang-pill ${l.code === activeLang ? 'active' : ''}" data-filter-lang="${l.code}">
-                        ${l.flag} ${l.name}
-                    </button>
-                `).join('')}
             </div>
 
             <!-- Action Banner -->
@@ -1761,14 +1604,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         });
 
-        // Language pill listeners
-        document.querySelectorAll('[data-filter-lang]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                currentChartLang = btn.getAttribute('data-filter-lang');
-                renderHitsView();
-            });
-        });
-
         // Live Active Sync Button (Shared single-flight lock; preserves playback)
         document.getElementById('syncLiveHitsBtn')?.addEventListener('click', () => {
             const btn = document.getElementById('syncLiveHitsBtn');
@@ -1779,7 +1614,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 buttonEl: btn,
                 loadingHtml: '⏳ Syncing...',
                 restoreHtml: `🔄 Sync ${tfLabel}`,
-                startToast: `Syncing ${activeLang.toUpperCase()} ${currentChartType} hits...`
+                startToast: `Syncing ${currentChartType} hits...`
             });
         });
 
@@ -1806,10 +1641,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         bindTrackRowEvents(hits);
     }
 
-    // 3E. Discover View - Fixed Top UI, Section Header, Language Filter & Daily Mixes
-    async function renderDiscoverView(discoverLang = null) {
+    // 3E. Discover View - Section Header & Daily Mixes
+    async function renderDiscoverView() {
         currentView = 'discover';
-        const activeLang = (discoverLang || selectedLanguages[0] || 'tamil').toLowerCase();
+        const activeLang = 'all';
         let tracks = [];
         try {
             const res = await fetch(`${API_PREFIX}/api/charts?type=weekly&lang=${activeLang}&resolve=false&_t=${Date.now()}`);
@@ -1835,15 +1670,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
             </div>
 
-            <!-- Language Filter Horizontal Bar -->
-            <div class="lang-filter-bar" style="margin-bottom: 24px;">
-                ${availableLanguages.map(l => `
-                    <button class="lang-pill ${l.code === activeLang ? 'active' : ''}" data-discover-lang="${l.code}">
-                        ${l.flag} ${l.name}
-                    </button>
-                `).join('')}
-            </div>
-
             <!-- Balanced Hero Banner with Mixtape Cover Art and Acoustic Radar Info -->
             <div class="hero-banner" style="background: linear-gradient(135deg, rgba(168, 85, 247, 0.35) 0%, rgba(6, 182, 212, 0.25) 50%, rgba(29, 185, 84, 0.2) 100%), var(--bg-surface); padding: 32px; border-radius: 20px; border: 1px solid rgba(168, 85, 247, 0.3); margin-bottom: 28px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: flex-start; gap: 28px; flex-wrap: wrap;">
                 <div style="position: relative; width: 140px; height: 140px; border-radius: 16px; overflow: hidden; flex-shrink: 0; box-shadow: 0 12px 28px rgba(0,0,0,0.6); background: linear-gradient(135deg, #a855f7, #06b6d4);">
@@ -1854,7 +1680,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <span class="hero-tag" style="color: #c084fc; background: rgba(168, 85, 247, 0.22); border: 1px solid rgba(168, 85, 247, 0.4); display: inline-flex; align-items: center; gap: 6px;">
                         <span>✨</span> ACOUSTIC MATCHING RADAR
                     </span>
-                    <h1 class="hero-title" style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -0.5px;">Discover Weekly • ${activeLang.toUpperCase()}</h1>
+                    <h1 class="hero-title" style="margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -0.5px;">Discover Weekly</h1>
                     <p class="hero-desc" style="margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; max-width: 680px;">
                         Your weekly acoustic mixtape tailored dynamically using 5-dimensional audio features (tempo, energy, valence, danceability, and acousticness).
                     </p>
@@ -1926,15 +1752,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         `;
 
         contentScroll.innerHTML = html;
-
-        // Language Pill Handlers
-        contentScroll.querySelectorAll('.lang-pill').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                e.preventDefault();
-                const lCode = btn.getAttribute('data-discover-lang');
-                if (lCode) renderDiscoverView(lCode);
-            });
-        });
 
         // Hero Play Button
         document.getElementById('playDiscoverWeeklyBtn')?.addEventListener('click', () => {
@@ -3433,13 +3250,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }
 
-            // 2. If curated playlist, search tracks matching clean title with strict Tamil language parameter
+            // 2. If curated playlist, search tracks matching clean title
             if (tracks.length === 0) {
                 try {
                     const searchKeywords = (playlistObj.title || '')
                         .replace(/[^\w\s\u0B80-\u0BFF]/gi, ' ')
                         .replace(/hits?|playlist|collection|songs?/gi, '')
-                        .trim() || 'tamil gana';
+                        .trim() || 'top hits';
                     const plLang = (playlistObj.language || '').trim();
                     const q = `${searchKeywords} ${plLang}`.trim();
                     const res = await fetch(`${API_PREFIX}/api/search?q=${encodeURIComponent(q)}&limit=30`);
@@ -4909,8 +4726,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (tabName === 'nowplaying') {
             sideTabNowPlaying?.classList.add('active');
             sideTabQueue?.classList.remove('active');
-            if (sideBodyNowPlaying) sideBodyNowPlaying.style.display = 'flex';
-            if (sideBodyQueue) sideBodyQueue.style.display = 'none';
+            if (sideBodyNowPlaying) {
+                sideBodyNowPlaying.classList.add('active');
+                sideBodyNowPlaying.style.display = 'flex';
+            }
+            if (sideBodyQueue) {
+                sideBodyQueue.classList.remove('active');
+                sideBodyQueue.style.display = 'none';
+            }
             if (_pendingSidePanelTrack) {
                 const t = _pendingSidePanelTrack;
                 _pendingSidePanelTrack = null;
@@ -4919,8 +4742,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else {
             sideTabQueue?.classList.add('active');
             sideTabNowPlaying?.classList.remove('active');
-            if (sideBodyNowPlaying) sideBodyNowPlaying.style.display = 'none';
-            if (sideBodyQueue) sideBodyQueue.style.display = 'flex';
+            if (sideBodyNowPlaying) {
+                sideBodyNowPlaying.classList.remove('active');
+                sideBodyNowPlaying.style.display = 'none';
+            }
+            if (sideBodyQueue) {
+                sideBodyQueue.classList.add('active');
+                sideBodyQueue.style.display = 'flex';
+            }
             renderSideQueueContent(_sideQueueDirty);
         }
     }
@@ -4956,7 +4785,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function toggleSidePanel(preferredTab = 'nowplaying') {
         if (sidePanel) {
-            if (sidePanel.classList.contains('collapsed')) {
+            const isMobile = window.matchMedia('(max-width: 768px)').matches;
+            const isHidden = sidePanel.classList.contains('collapsed') || (isMobile && !sidePanel.classList.contains('mobile-open'));
+            if (isHidden) {
                 openSidePanel(preferredTab);
             } else {
                 const isCurrentTab = (preferredTab === 'queue' && sideTabQueue?.classList.contains('active')) ||
@@ -5272,7 +5103,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <span class="side-recommendation-copy"><span class="side-recommendation-title">${escapeHtml(decodeHtmlEntities(t.title))}</span><span class="side-recommendation-artist">${escapeHtml(decodeHtmlEntities(t.artist || 'Unknown artist'))}</span></span>
                     <span class="side-recommendation-why">${escapeHtml(t._vibeWhy || 'Vibe match')}</span>
                 </button>`).join('')
-            : '<div class="side-recommendation-empty">Finding more songs that fit this language and mood…</div>';
+            : '<div class="side-recommendation-empty">Finding more songs that fit this vibe…</div>';
         list.querySelectorAll('[data-recommendation-index]').forEach(button => {
             button.addEventListener('click', () => {
                 const selected = safeTracks[Number(button.dataset.recommendationIndex)];
@@ -5324,13 +5155,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const sideQueueCount = document.getElementById('sideQueueCount');
         if (sideQueueCount) sideQueueCount.textContent = String(upcoming.length);
-
-        const sideCtxTitle = document.getElementById('sidePanelContextTitle');
-        if (sideCtxTitle) {
-            sideCtxTitle.textContent = isPodcast
-                ? (track.podcastTitle || track.album || 'Podcast Episode')
-                : (window.currentPlaylistContextName || 'Now Playing');
-        }
 
         const trackKey = `${track.id}|${cleanTitle}|${cleanArtist}|${art}|${isPodcast ? 'pod' : 'mus'}`;
         const hasCompleteNowPlayingBody = Boolean(
@@ -6216,27 +6040,27 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
 
-    // 3I. Screenshot 3: Browse All View
+    // 3I. Browse All View
     async function renderBrowseView() {
         const categories = [
             { id: 'music', title: 'Music', color: 'cat-pink', art: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=300', query: 'pop hits' },
             { id: 'podcasts', title: 'Podcasts', color: 'cat-emerald', art: 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=300', query: 'podcast' },
             { id: 'made_for_you', title: 'Made For You', color: 'cat-navy', art: 'https://images.unsplash.com/photo-1498038432885-c6f3f1b912ee?w=300', query: 'vibes' },
-            { id: 'new_releases', title: 'New Releases', color: 'cat-olive', art: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=300', query: 'new 2024' },
+            { id: 'new_releases', title: 'New Releases', color: 'cat-olive', art: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=300', query: 'new hits' },
             { id: 'rain', title: 'Rain & Monsoon', color: 'cat-ocean', art: 'https://images.unsplash.com/photo-1518495973542-4542c06a5843?w=300', query: 'rain melody' },
-            { id: 'hindi', title: 'Hindi', color: 'cat-bollywood', art: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=300', query: 'bollywood hits' },
-            { id: 'tamil', title: 'Tamil', color: 'cat-amber', art: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=300', query: 'tamil kuthu' },
-            { id: 'punjabi', title: 'Punjabi', color: 'cat-violet', art: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=300', query: 'punjabi party' },
-            { id: 'telugu', title: 'Telugu', color: 'cat-gold', art: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=300', query: 'telugu mass' },
-            { id: 'malayalam', title: 'Malayalam', color: 'cat-teal', art: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=300', query: 'malayalam hits' },
-            { id: 'kpop', title: 'K-Pop', color: 'cat-neon', art: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300', query: 'kpop' }
+            { id: 'party', title: 'Party & Dance', color: 'cat-bollywood', art: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=300', query: 'dance party hits' },
+            { id: 'chill', title: 'Chill & Lo-Fi', color: 'cat-amber', art: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=300', query: 'chill lofi vibes' },
+            { id: 'workout', title: 'Workout', color: 'cat-violet', art: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=300', query: 'workout high energy' },
+            { id: 'acoustic', title: 'Acoustic', color: 'cat-gold', art: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=300', query: 'acoustic unplugged' },
+            { id: 'indie', title: 'Indie & Pop', color: 'cat-teal', art: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=300', query: 'indie pop hits' },
+            { id: 'romantic', title: 'Romantic', color: 'cat-neon', art: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300', query: 'romantic love melodies' }
         ];
 
         let html = `
             <div class="section-header">
                 <div class="section-title-wrap">
                     <h1 class="section-title">Browse all</h1>
-                    <span class="section-subtitle">Explore categories, moods, genres, and languages</span>
+                    <span class="section-subtitle">Explore categories, moods, and genres</span>
                 </div>
             </div>
 
@@ -7149,12 +6973,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         try {
-            await loadLanguages();
-        } catch (err) {
-            console.warn('[Language Init]', err);
-        }
-
-        try {
             await renderView('home');
         } catch (err) {
             console.error('[Render Home Error]', err);
@@ -7305,7 +7123,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateSidePanel(AudioPlayer.getCurrentTrack() || AudioPlayer.queue?.[AudioPlayer.currentIndex || 0]);
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.2.3";
+    const CURRENT_APP_VERSION = "9.2.4";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;
@@ -7388,7 +7206,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 1. Kick off live Spotify charts sync (<500ms)
         try {
-            const lang = selectedLanguages[0] || 'tamil';
+            const lang = 'all';
             await fetch(`${API_PREFIX}/api/sync-charts?lang=${lang}&timeframe=all&_t=${Date.now()}`);
         } catch (e) {}
 

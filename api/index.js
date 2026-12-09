@@ -946,29 +946,58 @@ module.exports = async (req, res) => {
         }
         if (pathname === '/api/charts' || pathname === '/charts') {
             const chartType = (u.searchParams.get('type') || 'daily').toLowerCase();
-            const lang = (u.searchParams.get('lang') || 'tamil').toLowerCase();
+            const lang = (u.searchParams.get('lang') || 'all').toLowerCase();
             // A serverless instance can start with an old bundled snapshot. Refresh
             // the requested Spotify feed once per day on demand so Home and chart
             // pages receive current tracks even when the scheduled instance cache
             // is not shared with this request.
-            if (SPOTIFY_TIMEFRAME_PLAYLIST_MAP[lang]?.[chartType] &&
+            const syncLang = lang === 'all' ? 'tamil' : lang;
+            if (SPOTIFY_TIMEFRAME_PLAYLIST_MAP[syncLang]?.[chartType] &&
                 (!LAST_CHART_SYNC_AT || Date.now() - LAST_CHART_SYNC_AT >= ONE_DAY_MS)) {
                 try {
-                    await runChartSync([lang], [chartType]);
+                    await runChartSync(lang === 'all' ? ['tamil', 'hindi', 'english', 'telugu', 'malayalam', 'punjabi'] : [lang], [chartType]);
                 } catch (syncErr) {
                     console.warn(`[charts] On-demand ${lang}/${chartType} sync failed:`, syncErr.message);
                 }
             }
-            const langCharts = (chartsData.charts && chartsData.charts[lang]) || (chartsData.charts && chartsData.charts['tamil']) || {};
-            let hits = langCharts[chartType] || [];
+            let hits = [];
+            if (lang === 'all') {
+                const buckets = [];
+                const chartMap = chartsData.charts || {};
+                for (const l of Object.keys(chartMap)) {
+                    let list = chartMap[l]?.[chartType] || [];
+                    if ((!list || list.length === 0) && weeklyCache?.[l]?.[chartType]) {
+                        const wcEntry = weeklyCache[l][chartType];
+                        list = wcEntry.tracks || (Array.isArray(wcEntry) ? wcEntry : []);
+                    }
+                    if ((!list || list.length === 0)) list = chartMap[l]?.daily || [];
+                    if (Array.isArray(list) && list.length > 0) buckets.push(list);
+                }
+                const seen = new Set();
+                const maxLen = Math.max(0, ...buckets.map(b => b.length));
+                for (let i = 0; i < maxLen && hits.length < 60; i++) {
+                    for (const bucket of buckets) {
+                        const t = bucket[i];
+                        if (!t || !t.title) continue;
+                        const k = String(t.id || t.title).toLowerCase();
+                        if (seen.has(k)) continue;
+                        seen.add(k);
+                        hits.push(t);
+                        if (hits.length >= 60) break;
+                    }
+                }
+            } else {
+                const langCharts = (chartsData.charts && chartsData.charts[lang]) || (chartsData.charts && chartsData.charts['tamil']) || {};
+                hits = langCharts[chartType] || [];
 
-            // Graceful fallback to weekly_cache if available
-            if ((!hits || hits.length === 0) && weeklyCache && weeklyCache[lang] && weeklyCache[lang][chartType]) {
-                const wcEntry = weeklyCache[lang][chartType];
-                hits = wcEntry.tracks || (Array.isArray(wcEntry) ? wcEntry : []);
-            }
-            if (!hits || hits.length === 0) {
-                hits = langCharts['daily'] || [];
+                // Graceful fallback to weekly_cache if available
+                if ((!hits || hits.length === 0) && weeklyCache && weeklyCache[lang] && weeklyCache[lang][chartType]) {
+                    const wcEntry = weeklyCache[lang][chartType];
+                    hits = wcEntry.tracks || (Array.isArray(wcEntry) ? wcEntry : []);
+                }
+                if (!hits || hits.length === 0) {
+                    hits = langCharts['daily'] || [];
+                }
             }
 
             res.writeHead(200, {
@@ -1422,7 +1451,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
             });
-            res.end(JSON.stringify({ success: true, version: '9.2.3', build: 1796800000003, timestamp: Date.now() }));
+            res.end(JSON.stringify({ success: true, version: '9.2.4', build: 1796800000004, timestamp: Date.now() }));
             return;
         }
 

@@ -153,7 +153,7 @@ class DeviceProfileManager {
                     ? prefLangs
                     : ((spProfile && Array.isArray(spProfile.preferredLanguages) && spProfile.preferredLanguages.length > 0)
                         ? spProfile.preferredLanguages
-                        : ['tamil']),
+                        : []),
                 favoriteArtists,
                 blockedArtists,
                 blockedTracks,
@@ -161,7 +161,7 @@ class DeviceProfileManager {
             };
         } catch (e) {
             return {
-                languages: ['tamil'],
+                languages: [],
                 favoriteArtists: [],
                 blockedArtists: [],
                 blockedTracks: [],
