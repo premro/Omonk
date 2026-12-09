@@ -6,12 +6,24 @@
  */
 function normalizeCanonicalTitle(title) {
     if (!title) return '';
-    return title
+    return String(title)
         .toLowerCase()
         .replace(/\(from\s+["']?.*?["']?\)/gi, '')
         .replace(/[\(\[].*?[\)\]]/g, '')
         .replace(/\b(remastered|re-mastered|original motion picture soundtrack|full video|lyrical|lyrics|audio|video song|version|reprise|male|female|duet)\b/gi, '')
         .replace(/[^a-z0-9\u0B80-\u0BFF\u0900-\u097F\u0C00-\u0C7F\u0D00-\u0D7F]/g, '')
+        .trim();
+}
+
+function normalizeCanonicalWords(title) {
+    if (!title) return '';
+    return String(title)
+        .toLowerCase()
+        .replace(/\(from\s+["']?.*?["']?\)/gi, ' ')
+        .replace(/[\(\[].*?[\)\]]/g, ' ')
+        .replace(/\b(remastered|re-mastered|original motion picture soundtrack|ost|full video|lyrical|lyrics|audio|video song|version|reprise|male|female|duet|explicit|album version|radio edit|unplugged|acoustic|slowed|reverb|lofi|lo-fi)\b/gi, ' ')
+        .replace(/[^a-z0-9\u0B80-\u0BFF\u0900-\u097F\u0C00-\u0C7F\u0D00-\u0D7F\u0A00-\u0A7F\s]/g, ' ')
+        .replace(/\s+/g, ' ')
         .trim();
 }
 
@@ -21,7 +33,15 @@ function isSameSongOrReprise(candTitle, seedTitle) {
     const ss = normalizeCanonicalTitle(seedTitle);
     if (!sc || !ss) return false;
     if (sc === ss) return true;
-    if (sc.length >= 6 && ss.length >= 6 && (sc.includes(ss) || ss.includes(sc))) return true;
+    const sw = normalizeCanonicalWords(candTitle);
+    const rw = normalizeCanonicalWords(seedTitle);
+    if (!sw || !rw) return false;
+    if (sw === rw) return true;
+    const sNum = sw.match(/(\d+)$/);
+    const rNum = rw.match(/(\d+)$/);
+    if (sNum && rNum && sNum[1] !== rNum[1]) return false;
+    if (rw.length >= 6 && (sw.startsWith(rw + ' ') || sw.endsWith(' ' + rw) || sw.includes(' ' + rw + ' '))) return true;
+    if (sw.length >= 6 && (rw.startsWith(sw + ' ') || rw.endsWith(' ' + sw) || rw.includes(' ' + sw + ' '))) return true;
     return false;
 }
 
@@ -842,16 +862,33 @@ class AudioPlayerEngine {
             const seenIds = new Set();
             const seenTitles = new Set();
             const seenCanon = new Set();
+            const seenTitlesList = [];
             const recordSeen = (t) => {
                 if (!t) return;
+                if (typeof t === 'string') {
+                    seenIds.add(t);
+                    return;
+                }
                 if (t.id) seenIds.add(String(t.id));
                 const tk = (t.title || '').toLowerCase().trim();
-                if (tk) seenTitles.add(tk);
+                if (tk) {
+                    seenTitles.add(tk);
+                    seenTitlesList.push(t.title);
+                }
                 const c = normalizeCanonicalTitle(t.title);
                 if (c) seenCanon.add(c);
             };
             recordSeen(activeNow);
             (this.history || []).forEach(recordSeen);
+            if (window.Recommender && typeof window.Recommender.getRecentlyPlayedIds === 'function') {
+                window.Recommender.getRecentlyPlayedIds().forEach(id => seenIds.add(String(id)));
+            }
+            if (window.Recommender && typeof window.Recommender.getRecentMeta === 'function') {
+                window.Recommender.getRecentMeta().forEach(m => {
+                    if (m?.id) seenIds.add(String(m.id));
+                    if (m?.canonTitle) seenCanon.add(m.canonTitle);
+                });
+            }
             keptHead.forEach(recordSeen);
 
             const nextTail = [];
@@ -863,7 +900,8 @@ class AudioPlayerEngine {
                 if (cid && seenIds.has(cid)) continue;
                 if (tk && seenTitles.has(tk)) continue;
                 if (c && seenCanon.has(c)) continue;
-                if (isSameSongOrReprise(cand.title, activeNow.title)) continue;
+                if (seenTitlesList.some(st => isSameSongOrReprise(cand.title, st))) continue;
+                if (window.VibeEngine && typeof window.VibeEngine.isTrackCompatible === 'function' && !window.VibeEngine.isTrackCompatible(activeNow, cand)) continue;
                 recordSeen(cand);
                 nextTail.push(cand);
                 if (nextTail.length >= 12) break;
@@ -1671,6 +1709,47 @@ class AudioPlayerEngine {
         }
     }
 
+    _buildHistoryTrackSet(extraTracks = []) {
+        const ids = new Set();
+        const canons = new Set();
+        const titles = [];
+        const addItem = (t) => {
+            if (!t) return;
+            if (typeof t === 'string') {
+                ids.add(t);
+                return;
+            }
+            if (t.id) ids.add(String(t.id));
+            if (t.title) {
+                titles.push(t.title);
+                const c = normalizeCanonicalTitle(t.title);
+                if (c) canons.add(c);
+            }
+        };
+        (this.history || []).forEach(addItem);
+        (extraTracks || []).forEach(addItem);
+        if (window.Recommender && typeof window.Recommender.getRecentlyPlayedIds === 'function') {
+            window.Recommender.getRecentlyPlayedIds().forEach(id => ids.add(String(id)));
+        }
+        if (window.Recommender && typeof window.Recommender.getRecentMeta === 'function') {
+            window.Recommender.getRecentMeta().forEach(m => {
+                if (m?.id) ids.add(String(m.id));
+                if (m?.canonTitle) canons.add(m.canonTitle);
+            });
+        }
+        return { ids, canons, titles };
+    }
+
+    _isTrackInSet(track, setObj) {
+        if (!track || !setObj) return false;
+        const tid = track.id ? String(track.id) : '';
+        if (tid && setObj.ids.has(tid)) return true;
+        const c = normalizeCanonicalTitle(track.title || '');
+        if (c && setObj.canons.has(c)) return true;
+        if (track.title && setObj.titles.some(t => isSameSongOrReprise(track.title, t))) return true;
+        return false;
+    }
+
     _pickNextShuffledIndex(previewOnly = false) {
         const len = this.queue.length;
         if (len <= 1) return 0;
@@ -1681,20 +1760,21 @@ class AudioPlayerEngine {
                 return idx;
             }
         }
-        const recentWindow = Math.min(len - 1, 20);
-        const recentIds = new Set(
-            (this.history || []).slice(-recentWindow).map(h => String(h?.id || h?.title || ''))
-        );
-        if (window.Recommender && typeof window.Recommender.getRecentlyPlayedIds === 'function') {
-            window.Recommender.getRecentlyPlayedIds().forEach(id => recentIds.add(String(id)));
-        }
+        const histSet = this._buildHistoryTrackSet(cur ? [cur] : []);
         const rawStride = Math.max(1, Math.floor(len * 0.381966));
         for (let step = 1; step < len; step++) {
             const candidateIdx = (this.currentIndex + step * rawStride) % len;
             if (candidateIdx === this.currentIndex) continue;
-            const candKey = String(this.queue[candidateIdx]?.id || this.queue[candidateIdx]?.title || '');
-            if (!candKey || !recentIds.has(candKey)) {
+            const candTrack = this.queue[candidateIdx];
+            if (candTrack && !this._isTrackInSet(candTrack, histSet)) {
                 return candidateIdx;
+            }
+        }
+        for (let idx = 0; idx < len; idx++) {
+            if (idx === this.currentIndex) continue;
+            const candTrack = this.queue[idx];
+            if (candTrack && !this._isTrackInSet(candTrack, histSet)) {
+                return idx;
             }
         }
         return (this.currentIndex + 1) % len;
@@ -1878,8 +1958,10 @@ class AudioPlayerEngine {
                             const activeNow = this.getCurrentTrack();
                             if (activeNow && String(activeNow.id || activeNow.title) !== String(cur.id || cur.title)) return;
                             if (newSong && !this.isPodcastTrack(newSong) && newSong.streamUrl) {
-                                const isDup = this.queue.some(q => String(q.id) === String(newSong.id) || isSameSongOrReprise(q.title, newSong.title) || (normalizeCanonicalTitle(q.title) && normalizeCanonicalTitle(q.title) === normalizeCanonicalTitle(newSong.title)));
-                                if (!isDup) {
+                                const usedSet = this._buildHistoryTrackSet([...this.queue, ...(this.userQueue || [])]);
+                                const isDup = this._isTrackInSet(newSong, usedSet);
+                                const isVibeOk = !window.VibeEngine?.isTrackCompatible || window.VibeEngine.isTrackCompatible(activeNow || cur, newSong);
+                                if (!isDup && isVibeOk) {
                                     this.queue.push(newSong);
                                     this._notifyQueueChange();
                                 }
@@ -1927,23 +2009,33 @@ class AudioPlayerEngine {
         this._vibeSeedAbortController = abortCtrl;
         const signal = abortCtrl.signal;
 
-        // Instant 0ms local Recommender pre-seed so immediate Next clicks never stall on network radio
+        // Instant 0ms local Recommender pre-seed ONLY when seed vibe is already confidently known
+        // (unclassified tracks wait briefly for /api/radio collaborative consensus instead of flashing melodic tracks)
         try {
+            const initialSeedCls = window.VibeEngine?.classifyVibeCategory ? window.VibeEngine.classifyVibeCategory(track) : { vibe: 'melodic', confident: false };
             const localPool = (typeof window !== 'undefined' && Array.isArray(window.MasterSongCatalog) && window.MasterSongCatalog.length > 0)
                 ? window.MasterSongCatalog
                 : ((typeof window !== 'undefined' && Array.isArray(window.AllSongPool)) ? window.AllSongPool : []);
-            if (localPool.length > 1 && window.Recommender && typeof window.Recommender.recommendQueue === 'function') {
+            if (initialSeedCls.confident && localPool.length > 1 && window.Recommender && typeof window.Recommender.recommendQueue === 'function') {
                 const localRecs = window.Recommender.recommendQueue(track, localPool, 15, {
                     history: this.history,
                     corpus: localPool
                 });
                 const curNow = this.getCurrentTrack();
                 if (localRecs.length > 0 && !this.isSequentialContext && curNow && String(curNow.id) === String(track.id)) {
-                    const queuedIds = new Set((this.userQueue || []).map(u => String(u.id)));
+                    const usedSet = this._buildHistoryTrackSet([curNow, ...(this.userQueue || [])]);
                     const compatible = window.VibeEngine && typeof window.VibeEngine.isTrackCompatible === 'function'
                         ? localRecs.filter(t => window.VibeEngine.isTrackCompatible(curNow, t))
                         : [];
-                    const filteredLocal = compatible.filter(t => t && t.id && String(t.id) !== String(curNow.id) && !queuedIds.has(String(t.id)) && !isSameSongOrReprise(t.title, curNow.title));
+                    const filteredLocal = [];
+                    for (const t of compatible) {
+                        if (!t || !t.id || this._isTrackInSet(t, usedSet)) continue;
+                        usedSet.ids.add(String(t.id));
+                        const c = normalizeCanonicalTitle(t.title || '');
+                        if (c) usedSet.canons.add(c);
+                        if (t.title) usedSet.titles.push(t.title);
+                        filteredLocal.push(t);
+                    }
                     if (filteredLocal.length > 0) {
                         this.queue = [curNow, ...(this.userQueue || []), ...filteredLocal];
                         this.currentIndex = 0;
@@ -1966,13 +2058,16 @@ class AudioPlayerEngine {
                     ? window.VibeEngine.detectLanguage(track)
                     : '';
                 const effectiveLang = track.language || detectedLang || '';
+                const histObj = this._buildHistoryTrackSet([track]);
                 const qParams = new URLSearchParams({
                     id: track.id || '',
                     title: track.title || '',
                     artist: track.artist || '',
                     album: track.album || '',
                     year: track.year || '',
-                    lang: effectiveLang
+                    lang: effectiveLang,
+                    excludeIds: Array.from(histObj.ids).slice(-35).join(','),
+                    excludeTitles: Array.from(histObj.canons).slice(-35).join(',')
                 });
                 const res = await fetch(`${prefix}/api/radio?${qParams.toString()}`, { signal });
                 if (res.ok) {
@@ -1980,6 +2075,10 @@ class AudioPlayerEngine {
                     const serverLang = String(json?.seed?.lang || '').toLowerCase().trim();
                     if (!track.language && serverLang) track.language = serverLang;
                     if (json?.seed) {
+                        const veCls = window.VibeEngine?.classifyVibeCategory ? window.VibeEngine.classifyVibeCategory(track) : { confident: false };
+                        if (!veCls.confident && json.seed.vibe && ['sad', 'romantic', 'dance', 'mass', 'chill', 'devotional', 'melodic'].includes(json.seed.vibe)) {
+                            track._vibeCategory = json.seed.vibe;
+                        }
                         if (json.seed.bpm && !track.bpm) track.bpm = json.seed.bpm;
                         if (json.seed.gain !== null && json.seed.gain !== undefined && track.gain === undefined) track.gain = json.seed.gain;
                         if (json.seed.loudness !== null && json.seed.loudness !== undefined && track.loudness === undefined) track.loudness = json.seed.loudness;
@@ -2032,31 +2131,27 @@ class AudioPlayerEngine {
                 const cur = this.getCurrentTrack();
                 if (!cur || String(cur.id) === String(track.id) || (cur.title || '').toLowerCase().trim() === (track.title || '').toLowerCase().trim()) {
                     const activeCur = cur || track;
-                    const historyIds = new Set((this.history || []).map(h => String(h.id)));
-                    if (window.Recommender && typeof window.Recommender.getRecentlyPlayedIds === 'function') {
-                        window.Recommender.getRecentlyPlayedIds().forEach(id => historyIds.add(String(id)));
+                    if (track._vibeCategory && (!activeCur._vibeCategory || activeCur._vibeCategory === 'melodic')) {
+                        activeCur._vibeCategory = track._vibeCategory;
                     }
-                    const historyTitles = new Set((this.history || []).map(h => (h.title || '').toLowerCase().trim()));
-                    const historyCanon = new Set((this.history || []).map(h => normalizeCanonicalTitle(h.title)).filter(Boolean));
-                    const seenCanon = new Set([normalizeCanonicalTitle(activeCur.title)].filter(Boolean));
-                    const queuedIds = new Set((this.userQueue || []).map(u => String(u.id)));
-                    const remaining = radioTracks.filter(t => {
+                    const usedSet = this._buildHistoryTrackSet([activeCur, ...(this.userQueue || [])]);
+                    const remaining = [];
+                    for (const t of radioTracks) {
                         const ve = window.VibeEngine;
                         const activeLangKnown = Boolean(activeCur.language || ve?.detectLanguage?.(activeCur));
                         if (activeLangKnown) {
-                            if (!ve?.isTrackCompatible || !ve.isTrackCompatible(activeCur, t)) return false;
+                            if (!ve?.isTrackCompatible || !ve.isTrackCompatible(activeCur, t)) continue;
                         } else if (ve?.isVibeCompatible && ve?.detectVibeCategory) {
-                            if (!ve.isVibeCompatible(ve.detectVibeCategory(activeCur), ve.detectVibeCategory(t), false)) return false;
+                            if (!ve.isVibeCompatible(ve.detectVibeCategory(activeCur), ve.detectVibeCategory(t), false)) continue;
                         }
-                        if (!t || this.isPodcastTrack(t)) return false;
+                        if (!t || !t.id || this.isPodcastTrack(t)) continue;
+                        if (this._isTrackInSet(t, usedSet)) continue;
+                        usedSet.ids.add(String(t.id));
                         const canon = normalizeCanonicalTitle(t.title);
-                        if (!t.id || String(t.id) === String(activeCur.id) || queuedIds.has(String(t.id))) return false;
-                        if (isSameSongOrReprise(t.title, activeCur.title)) return false;
-                        if (historyIds.has(String(t.id)) || historyTitles.has((t.title || '').toLowerCase().trim())) return false;
-                        if (canon && (historyCanon.has(canon) || seenCanon.has(canon))) return false;
-                        if (canon) seenCanon.add(canon);
-                        return true;
-                    });
+                        if (canon) usedSet.canons.add(canon);
+                        if (t.title) usedSet.titles.push(t.title);
+                        remaining.push(t);
+                    }
                     if (remaining.length > 0) {
                         this.queue = [activeCur, ...(this.userQueue || []), ...remaining];
                         this.currentIndex = 0;
@@ -2506,6 +2601,27 @@ class AudioPlayerEngine {
 
         if (this.isShuffled && this.queue.length > 1) {
             nextIdx = this._pickNextShuffledIndex();
+            const curTrack = this.getCurrentTrack();
+            if (!this.isSequentialContext && !this.isPodcastTrack(curTrack) && this.repeatMode !== 'all') {
+                const histSet = this._buildHistoryTrackSet(curTrack ? [curTrack] : []);
+                const picked = this.queue[nextIdx];
+                if (!picked || this._isTrackInSet(picked, histSet) ||
+                    (curTrack && window.VibeEngine?.isTrackCompatible && !window.VibeEngine.isTrackCompatible(curTrack, picked))) {
+                    nextIdx = this.queue.length;
+                }
+            }
+        } else if (!this.isSequentialContext && this.repeatMode !== 'all') {
+            const curTrack = this.getCurrentTrack();
+            if (curTrack && !this.isPodcastTrack(curTrack)) {
+                const histSet = this._buildHistoryTrackSet([curTrack]);
+                while (nextIdx < this.queue.length) {
+                    const cand = this.queue[nextIdx];
+                    if (cand && !this._isTrackInSet(cand, histSet)) {
+                        break;
+                    }
+                    nextIdx++;
+                }
+            }
         }
 
         if (nextIdx < this.queue.length) {
@@ -2547,7 +2663,16 @@ class AudioPlayerEngine {
                     new Promise(resolve => setTimeout(resolve, 400))
                 ]);
             } catch (e) {}
-            const seededNextIdx = this.currentIndex + 1;
+            const histSet = cur ? this._buildHistoryTrackSet([cur]) : null;
+            let seededNextIdx = this.currentIndex + 1;
+            while (seededNextIdx < this.queue.length) {
+                const cand = this.queue[seededNextIdx];
+                if (cand && (!histSet || !this._isTrackInSet(cand, histSet)) &&
+                    (!cur || !window.VibeEngine?.isTrackCompatible || window.VibeEngine.isTrackCompatible(cur, cand))) {
+                    break;
+                }
+                seededNextIdx++;
+            }
             if (seededNextIdx < this.queue.length) {
                 this.currentIndex = seededNextIdx;
                 const track = this.queue[this.currentIndex];
@@ -2561,11 +2686,20 @@ class AudioPlayerEngine {
         }
 
         if (cur && !this.isPodcastTrack(cur) && !this.isSequentialContext) {
+            const usedSet = this._buildHistoryTrackSet([cur, ...(this.queue || []), ...(this.userQueue || [])]);
+            const isValidContinuation = (cand) => Boolean(
+                cand &&
+                !this.isPodcastTrack(cand) &&
+                (cand.streamUrl || cand.title) &&
+                !this._isTrackInSet(cand, usedSet) &&
+                (!window.VibeEngine?.isTrackCompatible || window.VibeEngine.isTrackCompatible(cur, cand))
+            );
             let newSong = null;
             if (window.VibeEngine && typeof window.VibeEngine.getContinuousRadioTrack === 'function') {
                 if (this.onStatusMessage) this.onStatusMessage('Curating Vibe Suggestions...');
                 try {
-                    newSong = await window.VibeEngine.getContinuousRadioTrack(cur, this.history);
+                    const cand = await window.VibeEngine.getContinuousRadioTrack(cur, this.history);
+                    if (isValidContinuation(cand)) newSong = cand;
                 } catch (err) {
                     console.warn('[VibeEngine] continuous radio flow error:', err);
                 }
@@ -2575,9 +2709,9 @@ class AudioPlayerEngine {
                     ? window.MasterSongCatalog
                     : ((window.AllSongPool && window.AllSongPool.length > 0) ? window.AllSongPool : this.queue);
                 const rec = window.Recommender.recommendNextTrack(cur, catalog, { history: this.history });
-                if (rec?.track && window.VibeEngine?.isTrackCompatible?.(cur, rec.track)) newSong = rec.track;
+                if (isValidContinuation(rec?.track)) newSong = rec.track;
             }
-            if (newSong && !this.isPodcastTrack(newSong) && (newSong.streamUrl || newSong.title)) {
+            if (newSong) {
                 this.queue.push(newSong);
                 this.currentIndex = this.queue.length - 1;
                 if (autoPlay) {

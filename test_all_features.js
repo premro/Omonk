@@ -915,6 +915,100 @@ async function runAllFeatureTests() {
         `LangModal=${htmlSrc.includes('id="langModal"')}, ForcedSideQueue=${sideQueueForcedDisplay}, AllChartsCount=${allChartsRes?.tracks?.length || 0}`
     );
 
+    // SECTION 12: KUTHU/DANCE STRICT MATCHING, CONSENSUS & ZERO-REPEAT REGRESSION SUITE
+    console.log('\n>>> [SECTION 12: KUTHU/DANCE STRICT MATCHING & ZERO-REPEAT REGRESSION]');
+    const dippamTrack = { id: 'dippam_1', title: 'Dippam Dappam', artist: 'Anirudh Ravichander, Anthony Daasan', album: 'Kaathuvaakula Rendu Kaadhal', language: 'tamil' };
+    const arabicTrack = { id: 'arabic_1', title: 'Arabic Kuthu', artist: 'Anirudh Ravichander, Jonita Gandhi', album: 'Beast', language: 'tamil' };
+    const dippamClientCls = vibeEngine.classifyVibeCategory(dippamTrack);
+    const arabicClientCls = vibeEngine.classifyVibeCategory(arabicTrack);
+    const dippamServerCls = vibeServer.classifyTrackVibe(dippamTrack);
+    const rejectsMelodicLeak =
+        !vibeEngine.isTrackCompatible(dippamTrack, { title: 'Munbe Vaa', artist: 'A.R. Rahman', language: 'tamil', _vibeCategory: 'romantic' }) &&
+        !vibeEngine.isTrackCompatible(dippamTrack, { title: 'Soft Melody Song', artist: 'G.V. Prakash', language: 'tamil', _vibeCategory: 'melodic' }) &&
+        !vibeEngine.isTrackCompatible(dippamTrack, { title: 'Slow Pathos', artist: 'Yuvan Shankar Raja', language: 'tamil', _vibeCategory: 'sad' });
+    assertTest(
+        'FEAT-VIBE-10: Kuthu tracks ignore misleading album words (Kaadhal/Beast) & block melodic/romantic/sad leaks',
+        dippamClientCls.vibe === 'dance' && dippamClientCls.confident &&
+        arabicClientCls.vibe === 'dance' && arabicClientCls.confident &&
+        dippamServerCls.vibe === 'dance' && dippamServerCls.confident &&
+        rejectsMelodicLeak,
+        `Dippam=${dippamClientCls.vibe}, Arabic=${arabicClientCls.vibe}, Server=${dippamServerCls.vibe}`
+    );
+
+    // Live /api/radio for Kuthu song verifies strict vibe match and zero duplicates
+    const dippamRadio = await fetch(`http://127.0.0.1:${port}/api/radio?title=${encodeURIComponent('Dippam Dappam')}&artist=${encodeURIComponent('Anirudh Ravichander, Anthony Daasan')}&album=${encodeURIComponent('Kaathuvaakula Rendu Kaadhal')}&lang=tamil`).then(r => r.json());
+    const dippamIds = (dippamRadio.tracks || []).map(t => String(t.id));
+    const dippamCanons = (dippamRadio.tracks || []).map(t => vibeServer.normalizeCanonicalTitle(t.title || '')).filter(Boolean);
+    const dippamHasMelodicLeak = (dippamRadio.tracks || []).some(t => ['melodic', 'romantic', 'sad', 'chill', 'devotional'].includes(t._vibeCategory));
+    assertTest(
+        'FEAT-VIBE-11: Live /api/radio for Dippam Dappam returns strict dance/mass Tamil tracks with zero melodic leaks & zero repeats',
+        dippamRadio.seed?.vibe === 'dance' &&
+        Array.isArray(dippamRadio.tracks) && dippamRadio.tracks.length >= 3 &&
+        !dippamHasMelodicLeak &&
+        new Set(dippamIds).size === dippamIds.length &&
+        new Set(dippamCanons).size === dippamCanons.length &&
+        dippamRadio.tracks.every(t => !vibeServer.isSameSongOrReprise(t.title, 'Dippam Dappam')),
+        `Seed=${dippamRadio.seed?.vibe}, Count=${dippamRadio.tracks?.length || 0}, Leaks=${dippamHasMelodicLeak}`
+    );
+
+    // Consensus upgrade on unclassified kuthu track strips melodic leaks & reprises
+    try {
+        global.Recommender = null;
+        global.fetch = async () => ({
+            ok: true,
+            json: async () => ({
+                seed: { vibe: 'dance', lang: 'tamil' },
+                tracks: [
+                    { id: 'c_k1', title: 'Kuthu Song Alpha', artist: 'Anirudh Ravichander', language: 'tamil', _vibeCategory: 'dance', streamUrl: 'https://example.test/k1.mp3' },
+                    { id: 'c_m1', title: 'Soft Melodic Song', artist: 'Harish Raghavendra', language: 'tamil', _vibeCategory: 'melodic', streamUrl: 'https://example.test/m1.mp3' },
+                    { id: 'c_r1', title: 'Romantic Ballad', artist: 'Shreya Ghoshal', language: 'tamil', _vibeCategory: 'romantic', streamUrl: 'https://example.test/r1.mp3' },
+                    { id: 'c_dup', title: 'Kuthu Song Alpha - From "Movie OST"', artist: 'Anirudh Ravichander', language: 'tamil', _vibeCategory: 'dance', streamUrl: 'https://example.test/k1_dup.mp3' },
+                    { id: 'c_k2', title: 'Local Mass Anthem', artist: 'Deva', language: 'tamil', _vibeCategory: 'mass', streamUrl: 'https://example.test/k2.mp3' }
+                ]
+            })
+        });
+        const unlistedSeed = { id: 'unlisted_k1', title: 'Pudhu Paattu 2026', artist: 'Independent Composer', language: 'tamil', streamUrl: 'https://example.test/seed.mp3' };
+        const consensusQ = await vibeEngine.getVibeRadioQueue(unlistedSeed, 8, [], {});
+        const recTitles = consensusQ.slice(1).map(t => t.title);
+        assertTest(
+            'FEAT-VIBE-12: Unlisted song adopts server consensus vibe (dance) to drop melodic/romantic leaks & reprises',
+            consensusQ[0]._vibeCategory === 'dance' &&
+            recTitles.includes('Kuthu Song Alpha') &&
+            recTitles.includes('Local Mass Anthem') &&
+            !recTitles.includes('Soft Melodic Song') &&
+            !recTitles.includes('Romantic Ballad') &&
+            !recTitles.some(t => t.includes('From "Movie OST"')),
+            `SeedVibe=${consensusQ[0]._vibeCategory}, Recs=${recTitles.join(' | ')}`
+        );
+    } finally {
+        global.fetch = originalFetch;
+        global.Recommender = originalRecommender;
+    }
+
+    // Shuffle + sequential repeat prevention & side recommendations wiring
+    Rec.clearHistory();
+    const shufPlaylist = [
+        { id: 's_1', title: 'Vaa Vaathi', artist: 'G.V. Prakash', language: 'tamil' },
+        { id: 's_2', title: 'Vaa Vaathi (Reprise)', artist: 'G.V. Prakash', language: 'tamil' },
+        { id: 's_3', title: 'Hukum', artist: 'Anirudh Ravichander', language: 'tamil' },
+        { id: 's_4', title: 'Katchi Sera', artist: 'Sai Abhyankkar', language: 'tamil' }
+    ];
+    const shufHistory = [shufPlaylist[0], shufPlaylist[2]];
+    const pickedShufIdx = Rec.pickNextShuffledIndex(shufPlaylist, 2, shufHistory);
+    assertTest(
+        'FEAT-REC-08: Shuffle never picks already-played IDs or canonical reprise variants before unplayed songs',
+        pickedShufIdx === 3,
+        `PickedIdx=${pickedShufIdx} (${shufPlaylist[pickedShufIdx]?.title})`
+    );
+
+    assertTest(
+        'FEAT-UI-04: Side recommendations filter vibe/history & trigger playTrackWithVibeRadio on click',
+        appSrc.includes('ensureSideRecommendationsForTrack') &&
+        appSrc.includes('getFilteredSideRecommendations') &&
+        appSrc.includes('AudioPlayer.playTrackWithVibeRadio(selected)'),
+        'Side panel recommendation click & fallback fill verified'
+    );
+
     server.close();
 
     console.log('\n================================================================================');

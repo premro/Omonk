@@ -24,12 +24,24 @@
 
   function normalizeCanonicalTitle(title) {
     if (!title) return '';
-    return title
+    return String(title)
       .toLowerCase()
       .replace(/\(from\s+["']?.*?["']?\)/gi, '')
       .replace(/[\(\[].*?[\)\]]/g, '')
       .replace(/\b(remastered|re-mastered|original motion picture soundtrack|full video|lyrical|lyrics|audio|video song|version|reprise|male|female|duet)\b/gi, '')
       .replace(/[^a-z0-9\u0B80-\u0BFF\u0900-\u097F\u0C00-\u0C7F\u0D00-\u0D7F]/g, '')
+      .trim();
+  }
+
+  function normalizeCanonicalWords(title) {
+    if (!title) return '';
+    return String(title)
+      .toLowerCase()
+      .replace(/\(from\s+["']?.*?["']?\)/gi, ' ')
+      .replace(/[\(\[].*?[\)\]]/g, ' ')
+      .replace(/\b(remastered|re-mastered|original motion picture soundtrack|ost|full video|lyrical|lyrics|audio|video song|version|reprise|male|female|duet|explicit|album version|radio edit|unplugged|acoustic|slowed|reverb|lofi|lo-fi)\b/gi, ' ')
+      .replace(/[^a-z0-9\u0B80-\u0BFF\u0900-\u097F\u0C00-\u0C7F\u0D00-\u0D7F\u0A00-\u0A7F\s]/g, ' ')
+      .replace(/\s+/g, ' ')
       .trim();
   }
 
@@ -39,7 +51,15 @@
     const ss = normalizeCanonicalTitle(seedTitle);
     if (!sc || !ss) return false;
     if (sc === ss) return true;
-    if (sc.length >= 6 && ss.length >= 6 && (sc.includes(ss) || ss.includes(sc))) return true;
+    const sw = normalizeCanonicalWords(candTitle);
+    const rw = normalizeCanonicalWords(seedTitle);
+    if (!sw || !rw) return false;
+    if (sw === rw) return true;
+    const sNum = sw.match(/(\d+)$/);
+    const rNum = rw.match(/(\d+)$/);
+    if (sNum && rNum && sNum[1] !== rNum[1]) return false;
+    if (rw.length >= 6 && (sw.startsWith(rw + ' ') || sw.endsWith(' ' + rw) || sw.includes(' ' + rw + ' '))) return true;
+    if (sw.length >= 6 && (rw.startsWith(sw + ' ') || rw.endsWith(' ' + sw) || rw.includes(' ' + sw + ' '))) return true;
     return false;
   }
 
@@ -71,17 +91,21 @@
   }
 
   const SAD_VIBE_RE = /\b(sad|pathos|heartbreak|valikudhu|valiye|pirinthathu|pirivu|thanimai|azhugai|kanave|uyirin|kanmani|cheemayi|thenpaandi|thenpandi|thendral vandhu|amma endru|aarariraro|kanne kalaimane|poove sempoove|pogadhe|oru kal|yaen ennai|channa mereya|agar tum saath ho|tujhe bhula diya|kabira|bekhayali|judai|luka chuppi|ae dil hai|kal ho na|someone like you|hello|when we were young|easy on me|all i ask|fix you|the scientist|the night we met|all too well|lovely|arcade|drivers license|glimpse of us|die with a smile|let her go|skinny love|stay with me|tears|cry|pain|grief|alone|lonely|broken|hurt|goodbye|soga|sogam)\b/i;
-  const DANCE_VIBE_RE = /\b(kuthu|dance|party|club|edm|remix|bass|beat|dappan|item|dj|disco|thara local|jala jala|arabic kuthu|jimikki|dhol|nacho|fast|gym|power|alappara|bottle|machi|tasmac|sarakku|vethalaiya|vethala|potendi|billa|mankatha|baila|bailaa|thiruvizha|dappankuthu|aaluma|doluma|marana mass|vaathi coming|naa ready|jalabulanjangu|jalabulajangu|sodakku|otha sollaala|chinna machan|appadi podu|podu|o podu|nakka mukka|jithu jilladi|danga maari|donu donu|why this kolaveri|saroja|saman|nikolo|chennai 600028|jalsa|pannungada|manmadha raasa|taxi taxi|urvasi|mukkala|pettai|chikku bukku|rowdy baby|selfie pulla|vaadi pulla|no money|top tucker|kaavaalaa|kaavaala|chill bro|verithanam|pathala|guleba|kutti story|dandanakka|gana|gaana|whistle podu|manasilaayo|golden sparrow|matta|peppy|upbeat|funk|bhangra|lungi dance|badtameez|kar gayi chull|kala chashma|vaada bin laada|blinding lights|starboy|save your tears|after hours|levitating|don'?t start now|physical|espresso|uptown funk|can'?t stop the feeling|titanium|wake me up|dynamite|butter|synthwave|synthpop|electronic|house|techno|pop dance)\b/i;
+  const DANCE_VIBE_RE = /\b(kuthu|dance|party|club|edm|remix|bass|beat|dappan|item|dj|disco|thara local|jala jala|arabic kuthu|halamithi habibo|jimikki|dhol|nacho|fast|gym|power|alappara|bottle|machi|tasmac|sarakku|vethalaiya|vethala|potendi|billa|mankatha|baila|bailaa|thiruvizha|dappankuthu|aaluma|doluma|marana mass|vaathi coming|naa ready|jalabulanjangu|jalabulajangu|sodakku|otha sollaala|chinna machan|appadi podu|apdi podu|podu|o podu|nakka mukka|jithu jilladi|danga maari|donu donu|why this kolaveri|saroja|saman|nikolo|chennai 600028|jalsa|pannungada|manmadha raasa|taxi taxi|urvasi|mukkala|pettai|chikku bukku|rowdy baby|selfie pulla|vaadi pulla|no money|top tucker|kaavaalaa|kaavaala|chill bro|verithanam|pathala|guleba|kutti story|dandanakka|gana|gaana|whistle podu|manasilaayo|golden sparrow|matta|sawadeeka|kanimaa|chikitu|monica|jinguchaa|ranjithame|dippam dappam|adhaaru|karuthavanlaam|galeejaam|tasakku|kasu panam|local boys|kalasala|kurchi madathapetti|peelings|oo antava|naatu naatu|makkamishi|og sambavam|jolly o gymkhana|private party|kalyana vayasu|takkaru|senjitaley|pakkam vanthu|palanadhu|theri baby|adangaatha asuran|hunter vantaar|katchi sera|aasa kooda|illuminati|peppy|upbeat|funk|bhangra|lungi dance|badtameez|kar gayi chull|kala chashma|vaada bin laada|blinding lights|starboy|save your tears|after hours|levitating|don'?t start now|physical|espresso|uptown funk|can'?t stop the feeling|titanium|wake me up|dynamite|butter|synthwave|synthpop|electronic|house|techno|pop dance)\b/i;
   const MASS_VIBE_RE = /\b(mass|anthem|brass|hero|intro|whistle|thala|badass|hukum|tiger|jailer|master|leo|beast|vikram|roar|bgm|theme|veera|veezha veera|hunter|raavana|god mode|powerhouse|bloody sweet|kaththi|mersal|theri|kabali|neruppu da|aalaporan|petta|teaser|believer|thunder|natural|enemy|bones|humble|sicko mode|goosebumps|rap|drill|hip hop|rock)\b/i;
   const CHILL_VIBE_RE = /\b(chill|lofi|lo-fi|relax|peace|calm|coffee|midnight|breeze|ambient|aesthetic|slowed|reverb|unplugged|lullaby|midnight city|ocean eyes|vienna|golden hour|dandelions|snowfall|sweater weather|night changes|sunflower|circles|acoustic|indie)\b/i;
   const DEVOTIONAL_VIBE_RE = /\b(devotional|bhajan|carnatic|classical|raga|temple|flute|violin|nadaswaram|sloka|stotram|om|shiva|krishna|murugan|ayyappa|bakthi|bhakti|suprabhatam|gospel|worship)\b/i;
-  const ROMANTIC_VIBE_RE = /\b(kadhal|kaadhal|love|romance|romantic|melody|anbe|acoustic|nee|nenjam|kanne|penne|vizhi|heart|soft|sweet|duet|priya|prema|ishq|pyaar|mohabbat|tum hi ho|kesariya|perfect|ennavale|munbe vaa|vaseegara|poongatrile|uyire|suttrum vizhi|new york nagaram|moongil thottam|thalli pogathey|pookkale|nenjukkul|ennodu nee|hosanna|vinnaithaandi|venmathiye|all of me|thinking out loud|until i found you|lover|a thousand years)\b/i;
+  const ROMANTIC_VIBE_RE = /\b(kadhal|kaadhal|love|romance|romantic|melody|anbe|acoustic|nenjam|vizhi|heart|soft|sweet|duet|priya|prema|ishq|pyaar|mohabbat|tum hi ho|kesariya|perfect|ennavale|munbe vaa|vaseegara|poongatrile|uyire|suttrum vizhi|new york nagaram|moongil thottam|thalli pogathey|pookkale|nenjukkul|ennodu nee|hosanna|vinnaithaandi|venmathiye|all of me|thinking out loud|until i found you|lover|a thousand years|enna solla|kannaana kanney|vennilave|malargale)\b/i;
+  const KUTHU_VOCALIST_RE = /\b(anthony\s*daasan|velmurugan|gana\s*bala|gaana\s*bala|gaana\s*ulaganathan|rokesh|baba\s*sehgal|t\.?\s*rajendar|premgi\s*amaren|l\.?\s*r\.?\s*eswari|sukhbir|daler\s*mehndi|mika\s*singh|yo\s*yo\s*honey\s*singh|badshah|diljit\s*dosanjh|karan\s*aujla|nakash\s*aziz|benny\s*dayal)\b/i;
 
   function isVibeCompatible(seedVibe, candVibe, strict = true) {
     if (!seedVibe || !candVibe || candVibe === seedVibe) return true;
-    if (seedVibe === 'dance' || seedVibe === 'mass') {
-      if (candVibe === 'dance' || candVibe === 'mass') return true;
-      return !strict && candVibe === 'melodic';
+    // High-energy Dance / Kuthu / Mass seeds MUST NEVER leak melodic, romantic, sad, chill, or devotional tracks
+    if (seedVibe === 'dance') {
+      return candVibe === 'dance' || (!strict && candVibe === 'mass');
+    }
+    if (seedVibe === 'mass') {
+      return candVibe === 'mass' || candVibe === 'dance';
     }
     if (seedVibe === 'sad') {
       if (candVibe === 'sad' || candVibe === 'chill') return true;
@@ -131,66 +155,69 @@
     return 'pop hits';
   }
 
-
   /**
-   * High-Precision 6-Category Vibe Classifier
+   * High-Precision 6-Category Vibe Classifier (with title-first precedence & confidence signal)
    * Categorizes any track into: 'sad', 'romantic', 'dance', 'mass', 'chill', 'devotional', or 'melodic'
    */
-  function detectVibeCategory(track) {
-    if (!track) return 'melodic';
+  function classifyVibeCategory(track) {
+    if (!track) return { vibe: 'melodic', confident: false };
     if (track._vibeCategory && ['sad', 'romantic', 'dance', 'mass', 'chill', 'devotional', 'melodic'].includes(track._vibeCategory)) {
-      return track._vibeCategory;
+      return { vibe: track._vibeCategory, confident: track._vibeCategory !== 'melodic' || Boolean(track._vibeConfident) };
     }
-    const raw = `${track.title || ''} ${track.artist || ''} ${track.album || ''} ${track.mood || ''} ${track.vibe || ''} ${track.genre || ''}`.toLowerCase();
+    const titleStr = String(track.title || '').toLowerCase();
+    const artistStr = String(track.artist || '').toLowerCase();
+    const genreStr = String(track.genre || '').toLowerCase();
+    const hintStr = `${track.mood || ''} ${track.vibe || ''}`.toLowerCase();
+    const titleCore = `${titleStr} ${genreStr} ${hintStr}`.trim();
+    const safeAlbum = /\b(best of|ultimate|hits|top\s*\d+|collection|evergreen|non.?stop|jukebox|special|compilation)\b/i.test(String(track.album || ''))
+      ? ''
+      : String(track.album || '').toLowerCase();
+    const combo = `${titleStr} ${artistStr} ${safeAlbum} ${hintStr} ${genreStr}`.toLowerCase();
 
-    // 1. Sad / Pathos / Heartbreak / Emotional Ballad
-    if (SAD_VIBE_RE.test(raw)) {
-      return 'sad';
-    }
+    // 1. Title + Explicit Mood/Genre take top priority (so movie names like "Beast" / "Kaadhal" don't override song vibe)
+    if (SAD_VIBE_RE.test(titleCore)) return { vibe: 'sad', confident: true };
+    if (DANCE_VIBE_RE.test(titleCore)) return { vibe: 'dance', confident: true };
+    if (MASS_VIBE_RE.test(titleCore)) return { vibe: 'mass', confident: true };
+    if (DEVOTIONAL_VIBE_RE.test(titleCore)) return { vibe: 'devotional', confident: true };
+    if (CHILL_VIBE_RE.test(titleCore)) return { vibe: 'chill', confident: true };
+    if (ROMANTIC_VIBE_RE.test(titleCore)) return { vibe: 'romantic', confident: true };
 
-    // 2. Mass / Anthem / Hero BGM
-    if (MASS_VIBE_RE.test(raw)) {
-      return 'mass';
-    }
-
-    // 3. Energetic / Dance / Party / Kuthu / Synthpop
-    if (DANCE_VIBE_RE.test(raw)) {
-      return 'dance';
-    }
-
-    // 4. Chill / Lo-Fi / Relaxing
-    if (CHILL_VIBE_RE.test(raw)) {
-      return 'chill';
-    }
-
-    // 5. Devotional / Classical
-    if (DEVOTIONAL_VIBE_RE.test(raw)) {
-      return 'devotional';
+    // 2. Kuthu / Party / Folk Vocalist prior
+    if (KUTHU_VOCALIST_RE.test(artistStr) && !SAD_VIBE_RE.test(combo) && !DEVOTIONAL_VIBE_RE.test(combo)) {
+      return { vibe: 'dance', confident: true };
     }
 
-    // 6. Romantic / Melody
-    if (ROMANTIC_VIBE_RE.test(raw)) {
-      return 'romantic';
-    }
+    // 3. Genre tags
+    if (/dance|electronic|house|edm|hip-hop|rap|disco|funk|synth|kuthu|party/.test(genreStr)) return { vibe: 'dance', confident: true };
+    if (/rock|metal/.test(genreStr)) return { vibe: 'mass', confident: true };
+    if (/ambient|chill|lo-fi|jazz|folk|acoustic|indie/.test(genreStr)) return { vibe: 'chill', confident: true };
+    if (/classical|devotional|gospel/.test(genreStr)) return { vibe: 'devotional', confident: true };
 
-    const g = String(track.genre || '').toLowerCase();
-    if (/dance|electronic|house|edm|hip-hop|rap|disco|funk|synth/.test(g)) return 'dance';
-    if (/rock|metal/.test(g)) return 'mass';
-    if (/ambient|chill|lo-fi|jazz|folk|acoustic|indie/.test(g)) return 'chill';
-    if (/classical|devotional|gospel/.test(g)) return 'devotional';
-
-    // Acoustic feature fallbacks (only apply when explicit numeric energy/bpm exist)
+    // 4. Explicit numeric acoustics (BPM / Energy)
     const hasBpm = typeof track.bpm === 'number' && !isNaN(track.bpm);
     const hasEnergy = typeof track.energy === 'number' && !isNaN(track.energy);
     const bpm = hasBpm ? track.bpm : 100;
     const energy = hasEnergy ? track.energy : 0.60;
-    if (hasEnergy && energy < 0.42 && bpm < 88) return 'sad';
-    if (hasEnergy && energy > 0.75 && bpm > 118) return 'dance';
-    if (hasEnergy && energy < 0.50) return 'romantic';
-    return 'melodic';
+    if (hasEnergy && energy < 0.42 && bpm < 88) return { vibe: 'sad', confident: true };
+    if ((hasEnergy && energy > 0.75 && bpm > 116) || (hasBpm && bpm >= 118 && (!hasEnergy || energy >= 0.68))) return { vibe: 'dance', confident: true };
+    if (hasEnergy && energy < 0.50) return { vibe: 'romantic', confident: true };
+
+    // 5. Fallback combined metadata (Album / Artist keywords)
+    if (SAD_VIBE_RE.test(combo)) return { vibe: 'sad', confident: true };
+    if (MASS_VIBE_RE.test(combo)) return { vibe: 'mass', confident: true };
+    if (DANCE_VIBE_RE.test(combo)) return { vibe: 'dance', confident: true };
+    if (CHILL_VIBE_RE.test(combo)) return { vibe: 'chill', confident: true };
+    if (DEVOTIONAL_VIBE_RE.test(combo)) return { vibe: 'devotional', confident: true };
+    if (ROMANTIC_VIBE_RE.test(combo)) return { vibe: 'romantic', confident: true };
+
+    return { vibe: 'melodic', confident: false };
   }
 
-  const NON_SONG_RE = /\b(karaoke|instrumental|minus\s*one|party\s*tyme|prosource|ameritz|serene\s*songs|made\s*pop|made\s*famous\s*by|in\s*the\s*style\s*of|soundalike|backing\s*version|tribute|hello\s*i'?m|lullaby\s*version|piano\s*tribute|string\s*quartet|thirukkural|thirupathigam|namasivaya|kolaru|sloka|stotram|mantra|discourse|audiobook|speech|dialogue)\b/i;
+  function detectVibeCategory(track) {
+    return classifyVibeCategory(track).vibe;
+  }
+
+  const NON_SONG_RE = /\b(karaoke|instrumental|minus\s*one|party\s*tyme|prosource|ameritz|serene\s*songs|made\s*pop|made\s*famous\s*by|in\s*the\s*style\s*of|type\s*beat|style\s*\)|soundalike|backing\s*version|tribute|hello\s*i'?m|lullaby\s*version|piano\s*tribute|string\s*quartet|thirukkural|thirupathigam|namasivaya|kolaru|sloka|stotram|mantra|discourse|audiobook|speech|dialogue|slowed|reverb|8d\s*audio|sped\s*up|nightcore|mashup|jukebox|non\s*stop|megamix)\b/i;
 
   const CLASSIC_ARTIST_RE = /\b(t\.?\s*m\.?\s*soundararajan|l\.?\s*r\.?\s*eswari|p\.?\s*susheela|m\.?\s*s\.?\s*viswanathan|k\.?\s*v\.?\s*mahadevan|a\.?\s*m\.?\s*rajah|ghantasala|p\.?\s*b\.?\s*srinivas|malaysia\s*vasudevan|lata\s*mangeshkar|kishore\s*kumar|mohammed\s*rafi|asha\s*bhosle|mukesh|manna\s*dey)\b/i;
   const MODERN_ARTIST_RE = /\b(anirudh|sai\s*abhyankkar|hiphop\s*tamizha|g\.?\s*v\.?\s*prakash|sam\s*c\.?\s*s\.?|leon\s*james|sean\s*roldan|asal\s*kolaar|paal\s*dabba)\b/i;
@@ -241,10 +268,13 @@
     if (!seedTrack || !candidate || isPodcastTrack(seedTrack) || isPodcastTrack(candidate)) return false;
     const seedLanguage = detectLanguage(seedTrack);
     if (!seedLanguage || detectLanguage(candidate) !== seedLanguage) return false;
-    // Continuous queues require the same classified mood. Broad adjacency is
-    // useful for discovery ranking, but was allowing sad, romantic, and chill
-    // tracks to leak into one another's autoplay queues.
-    return detectVibeCategory(seedTrack) === detectVibeCategory(candidate);
+    // Continuous queues require compatible classified moods; never mix high-energy dance/mass
+    // with melodic, romantic, sad, chill, or devotional tracks.
+    const sVibe = detectVibeCategory(seedTrack);
+    const cVibe = detectVibeCategory(candidate);
+    if (sVibe === cVibe) return true;
+    if ((sVibe === 'dance' || sVibe === 'mass') && (cVibe === 'dance' || cVibe === 'mass')) return true;
+    return false;
   }
 
   function detectLanguage(track) {
@@ -317,56 +347,49 @@
       return { bpm, energy, mood, tempo: tempo || (bpm > 115 ? 'fast' : bpm < 90 ? 'slow' : 'medium'), genre: genre || 'pop', language };
     }
 
-    // Infer from track title, artist, album, and keywords
-    const haystack = `${track.title || ''} ${track.artist || ''} ${track.album || ''} ${Array.isArray(track.keywords) ? track.keywords.join(' ') : ''}`.toLowerCase();
-
+    // Infer via title-first high-precision vibe classifier before artist DNA fallback
+    const vibeCls = classifyVibeCategory(track);
     let inferredBpm = hasNumericBpm ? bpm : 105;
     let inferredEnergy = hasNumericEnergy ? energy : 0.60;
     let inferredMood = mood || 'melodic';
     let inferredTempo = tempo || 'medium';
 
-    // 1. Sad / Pathos / Heartbreak
-    if (SAD_VIBE_RE.test(haystack)) {
+    if (vibeCls.confident && vibeCls.vibe === 'sad') {
       inferredBpm = (hasNumericBpm && !isGenericDefault) ? bpm : 78;
       inferredEnergy = (hasNumericEnergy && !isGenericDefault) ? energy : 0.34;
       inferredMood = 'sad';
       inferredTempo = 'slow';
       genre = genre || 'sad';
     }
-    // 2. Energetic / Dance / Fast / Bass Beat
-    else if (DANCE_VIBE_RE.test(haystack)) {
+    else if (vibeCls.confident && vibeCls.vibe === 'dance') {
       inferredBpm = (hasNumericBpm && !isGenericDefault) ? bpm : 136;
       inferredEnergy = (hasNumericEnergy && !isGenericDefault) ? energy : 0.92;
       inferredMood = 'energetic';
       inferredTempo = 'fast';
       genre = genre || 'dance';
     }
-    // 3. Mass / Anthem / Hero BGM
-    else if (MASS_VIBE_RE.test(haystack)) {
+    else if (vibeCls.confident && vibeCls.vibe === 'mass') {
       inferredBpm = (hasNumericBpm && !isGenericDefault) ? bpm : 128;
       inferredEnergy = (hasNumericEnergy && !isGenericDefault) ? energy : 0.88;
       inferredMood = 'energetic';
       inferredTempo = 'fast';
       genre = genre || 'mass';
     }
-    // 4. Chill / Lo-Fi / Ambient
-    else if (CHILL_VIBE_RE.test(haystack)) {
+    else if (vibeCls.confident && vibeCls.vibe === 'chill') {
       inferredBpm = (hasNumericBpm && !isGenericDefault) ? bpm : 76;
       inferredEnergy = (hasNumericEnergy && !isGenericDefault) ? energy : 0.28;
       inferredMood = 'chill';
       inferredTempo = 'slow';
       genre = genre || 'lo-fi';
     }
-    // 5. Classical / Devotional / Traditional
-    else if (DEVOTIONAL_VIBE_RE.test(haystack)) {
+    else if (vibeCls.confident && vibeCls.vibe === 'devotional') {
       inferredBpm = (hasNumericBpm && !isGenericDefault) ? bpm : 94;
       inferredEnergy = (hasNumericEnergy && !isGenericDefault) ? energy : 0.48;
       inferredMood = 'devotional';
       inferredTempo = 'medium';
       genre = genre || 'classical';
     }
-    // 6. Slow / Melody / Romance / Soulful
-    else if (ROMANTIC_VIBE_RE.test(haystack)) {
+    else if (vibeCls.confident && vibeCls.vibe === 'romantic') {
       inferredBpm = (hasNumericBpm && !isGenericDefault) ? bpm : 84;
       inferredEnergy = (hasNumericEnergy && !isGenericDefault) ? energy : 0.38;
       inferredMood = 'romantic';
@@ -756,18 +779,34 @@
     // 3. Build persistent recentlyPlayedIds exclusion list (merged with session history)
     const recEngine = global.Recommender;
     const recentOrder = [];
-    const pushHistId = (rawId) => {
+    const histIdToCanon = new Map();
+    const pushHistId = (rawId, titleStr = '') => {
       if (!rawId) return;
       const k = String(rawId);
       const prevIdx = recentOrder.indexOf(k);
       if (prevIdx >= 0) recentOrder.splice(prevIdx, 1);
       recentOrder.push(k);
+      if (titleStr) {
+        const c = normalizeCanonicalTitle(titleStr);
+        if (c) histIdToCanon.set(k, { canon: c, title: titleStr });
+      }
     };
     if (recEngine && typeof recEngine.getRecentlyPlayedIds === 'function') {
-      recEngine.getRecentlyPlayedIds().forEach(pushHistId);
+      recEngine.getRecentlyPlayedIds().forEach(id => pushHistId(id));
     }
+    if (recEngine && typeof recEngine.getRecentMeta === 'function') {
+      recEngine.getRecentMeta().forEach(m => {
+        if (m && m.id && m.canonTitle) histIdToCanon.set(String(m.id), { canon: m.canonTitle, title: m.canonTitle });
+      });
+    }
+    const extraHistTitles = [];
     (Array.isArray(history) ? history.slice(-25) : []).forEach(h => {
-      pushHistId(typeof h === 'string' ? h : h?.id);
+      if (h && typeof h === 'object') {
+        if (h.id) pushHistId(h.id, h.title || '');
+        else if (h.title) extraHistTitles.push(h.title);
+      } else if (typeof h === 'string') {
+        pushHistId(h);
+      }
     });
 
     // Collect recent 2-3 artists for artist cooldown
@@ -784,6 +823,7 @@
     }
 
     const seedVibe = detectVibeCategory(currentTrack);
+    const isHighEnergySeed = (seedVibe === 'dance' || seedVibe === 'mass');
 
     const passesLanguage = (cand) => {
       if (!enforcedLang) return true;
@@ -809,9 +849,21 @@
     let workingHistory = [...recentOrder];
     const runPoolFilter = (histList, vibeStrict, langStrict, applyArtistCooldown) => {
       const exSet = new Set(histList);
+      const exCanon = new Set();
+      const exTitles = [...extraHistTitles];
+      histList.forEach(id => {
+        const info = histIdToCanon.get(id);
+        if (info) {
+          if (info.canon) exCanon.add(info.canon);
+          if (info.title) exTitles.push(info.title);
+        }
+      });
       return allCandidates.filter(t => {
         if (!passesBaseGuards(t)) return false;
         if (exSet.has(String(t.id))) return false;
+        const c = normalizeCanonicalTitle(t.title || '');
+        if (c && exCanon.has(c)) return false;
+        if (exTitles.some(ht => isSameSongOrReprise(t.title, ht))) return false;
         if (applyArtistCooldown && recentArtistsSet.size > 0) {
           const candArt = cleanArtistPrimaryKey(t.artist || '');
           if (candArt && recentArtistsSet.has(candArt)) return false;
@@ -821,6 +873,9 @@
           if (detectVibeCategory(t) !== seedVibe) return false;
         } else if (vibeStrict === false) {
           if (!isVibeCompatible(seedVibe, detectVibeCategory(t), false)) return false;
+        } else if (isHighEnergySeed) {
+          // Never drop vibe bounds completely for dance/mass seeds (would leak melodic/sad)
+          if (!isVibeCompatible(seedVibe, detectVibeCategory(t), false)) return false;
         }
         return true;
       });
@@ -829,8 +884,8 @@
     let candidatePool = runPoolFilter(workingHistory, true, true, true);
     if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, true, true, false);
     if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, false, true, false);
-    if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, null, true, false);
-    if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, null, false, false);
+    if (candidatePool.length === 0 && !isHighEnergySeed) candidatePool = runPoolFilter(workingHistory, null, true, false);
+    if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, isHighEnergySeed ? false : null, false, false);
 
     // If nearly the entire catalog has been played, evict oldest 50% of history iteratively instead of clearing all
     while (candidatePool.length === 0 && workingHistory.length > 0) {
@@ -838,7 +893,7 @@
       workingHistory = workingHistory.slice(evictCount);
       candidatePool = runPoolFilter(workingHistory, true, true, false);
       if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, false, true, false);
-      if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, null, false, false);
+      if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, isHighEnergySeed ? false : null, false, false);
       if (workingHistory.length === 0) break;
     }
 
@@ -969,8 +1024,14 @@
     const historyTitles = new Set(recentHistory.map(h => typeof h === 'string' ? '' : (h?.title || '').toLowerCase().trim()).filter(Boolean));
     if (currentTrack.title) historyTitles.add((currentTrack.title || '').toLowerCase().trim());
     const historyCanon = new Set(recentHistory.map(h => typeof h === 'string' ? '' : normalizeCanonicalTitle(h?.title)).filter(Boolean));
+    if (global.Recommender && typeof global.Recommender.getRecentMeta === 'function') {
+      global.Recommender.getRecentMeta().forEach(m => {
+        if (m?.canonTitle) historyCanon.add(m.canonTitle);
+      });
+    }
     const curCanon = normalizeCanonicalTitle(currentTrack.title);
     if (curCanon) historyCanon.add(curCanon);
+    const historyTitleList = recentHistory.map(h => (h && typeof h === 'object' ? h.title : '')).filter(Boolean);
 
     const recentArtistsSet = new Set();
     recentHistory.slice(-3).forEach(h => {
@@ -989,9 +1050,11 @@
     const queueIds = new Set(queueTracks.map(q => String(q?.id)).filter(Boolean));
     const queueTitles = new Set(queueTracks.map(q => (q?.title || '').toLowerCase().trim()).filter(Boolean));
     const queueCanon = new Set(queueTracks.map(q => normalizeCanonicalTitle(q?.title)).filter(Boolean));
+    const queueTitleList = queueTracks.map(q => q?.title || '').filter(Boolean);
 
     let seedLang = detectLanguage(currentTrack);
-    const seedVibe = detectVibeCategory(currentTrack);
+    const initialVibeCls = classifyVibeCategory(currentTrack);
+    let seedVibe = initialVibeCls.vibe;
     const seedArtistKey = cleanArtistPrimaryKey(currentTrack.artist || '');
     const seedYear = extractTrackYear(currentTrack);
 
@@ -1006,6 +1069,8 @@
       if (historyIds.has(String(cand.id)) || queueIds.has(String(cand.id))) return false;
       if (historyTitles.has(titleKey) || queueTitles.has(titleKey)) return false;
       if (canonKey && (historyCanon.has(canonKey) || queueCanon.has(canonKey))) return false;
+      if (historyTitleList.some(ht => isSameSongOrReprise(cand.title, ht))) return false;
+      if (queueTitleList.some(qt => isSameSongOrReprise(cand.title, qt))) return false;
 
       if (taste && Array.isArray(taste.blockedArtists)) {
         const candArt = (cand.artist || '').toLowerCase();
@@ -1031,10 +1096,15 @@
 
     const collected = [];
     const collectedIds = new Set();
+    const collectedCanon = new Set();
     const pushIfValid = (cand, fromLocal = false) => {
       if (!cand || !cand.id || collectedIds.has(String(cand.id))) return;
+      const cKey = normalizeCanonicalTitle(cand.title || '');
+      if (cKey && collectedCanon.has(cKey)) return;
+      if (collected.some(x => isSameSongOrReprise(x.title, cand.title))) return;
       if (cand.streamUrl && isValidCandidate(cand, true, fromLocal)) {
         collectedIds.add(String(cand.id));
+        if (cKey) collectedCanon.add(cKey);
         collected.push(fromLocal ? { ...cand, _fromLocal: true } : cand);
       }
     };
@@ -1048,7 +1118,8 @@
         album: currentTrack.album || '',
         year: seedYear ? String(seedYear) : '',
         lang: currentTrack.language || seedLang || '',
-        excludeIds: Array.from(historyIds).slice(-25).join(','),
+        excludeIds: Array.from(historyIds).slice(-35).join(','),
+        excludeTitles: Array.from(historyCanon).slice(-35).join(','),
         skippedIds: Array.isArray(taste?.skippedTracks) ? taste.skippedTracks.slice(-20).join(',') : ''
       });
       const res = await fetch(`${prefix}/api/radio?${qParams.toString()}`, signal ? { signal } : undefined);
@@ -1060,6 +1131,10 @@
           if (seedLang) currentTrack.language = seedLang;
         }
         if (json?.seed) {
+          if (!initialVibeCls.confident && json.seed.vibe && ['sad', 'romantic', 'dance', 'mass', 'chill', 'devotional', 'melodic'].includes(json.seed.vibe)) {
+            seedVibe = json.seed.vibe;
+            currentTrack._vibeCategory = seedVibe;
+          }
           if (json.seed.bpm && !currentTrack.bpm) currentTrack.bpm = json.seed.bpm;
           if (json.seed.gain !== null && json.seed.gain !== undefined && currentTrack.gain === undefined) currentTrack.gain = json.seed.gain;
           if (json.seed.loudness !== null && json.seed.loudness !== undefined && currentTrack.loudness === undefined) currentTrack.loudness = json.seed.loudness;
@@ -1187,6 +1262,12 @@
     }
     const historyTitles = new Set(recentHistory.map(h => typeof h === 'string' ? '' : (h?.title || '').toLowerCase().trim()).filter(Boolean));
     const historyCanon = new Set(recentHistory.map(h => typeof h === 'string' ? '' : normalizeCanonicalTitle(h?.title)).filter(Boolean));
+    if (global.Recommender && typeof global.Recommender.getRecentMeta === 'function') {
+      global.Recommender.getRecentMeta().forEach(m => {
+        if (m?.canonTitle) historyCanon.add(m.canonTitle);
+      });
+    }
+    const historyTitleList = recentHistory.map(h => (h && typeof h === 'object' ? h.title : '')).filter(Boolean);
 
     const queue = [seedTrack];
     const seen = new Set();
@@ -1196,11 +1277,16 @@
     if (seedCanon) seen.add('canon_' + seedCanon);
 
     let seedLang = detectLanguage(seedTrack);
-    const seedVibe = detectVibeCategory(seedTrack);
+    const initialVibeCls = classifyVibeCategory(seedTrack);
+    let seedVibe = initialVibeCls.vibe;
+    if (!seedTrack._vibeCategory && initialVibeCls.confident) {
+      seedTrack._vibeCategory = seedVibe;
+    }
     const seedYear = extractTrackYear(seedTrack);
 
     const rawCandidates = [];
     const rawSeenIds = new Set();
+    const rawSeenCanon = new Set();
 
     const collectRaw = (t, fromRadio = false) => {
       if (!t || !t.title || isPodcastTrack(t)) return;
@@ -1214,7 +1300,9 @@
       if (isSameSongOrReprise(t.title, seedTrack.title)) return;
       if (tid && (seen.has(tid) || historyIds.has(tid))) return;
       if (seen.has(titleKey) || historyTitles.has(titleKey)) return;
-      if (canonKey && (seen.has('canon_' + canonKey) || historyCanon.has(canonKey))) return;
+      if (canonKey && (seen.has('canon_' + canonKey) || historyCanon.has(canonKey) || rawSeenCanon.has(canonKey))) return;
+      if (historyTitleList.some(ht => isSameSongOrReprise(t.title, ht))) return;
+      if (rawCandidates.some(rc => isSameSongOrReprise(t.title, rc.title))) return;
 
       if (taste && Array.isArray(taste.blockedArtists)) {
         const candArt = (t.artist || '').toLowerCase();
@@ -1233,6 +1321,7 @@
       }
 
       if (tid) rawSeenIds.add(tid);
+      if (canonKey) rawSeenCanon.add(canonKey);
       rawCandidates.push({ ...t, _fromRadio: fromRadio });
     };
 
@@ -1244,7 +1333,8 @@
         album: seedTrack.album || '',
         year: seedYear ? String(seedYear) : '',
         lang: seedTrack.language || seedLang || '',
-        excludeIds: Array.from(historyIds).slice(-25).join(','),
+        excludeIds: Array.from(historyIds).slice(-35).join(','),
+        excludeTitles: Array.from(historyCanon).slice(-35).join(','),
         skippedIds: Array.isArray(taste?.skippedTracks) ? taste.skippedTracks.slice(-20).join(',') : ''
       });
       const res = await fetch(`${prefix}/api/radio?${qParams.toString()}`, signal ? { signal } : undefined);
@@ -1257,6 +1347,10 @@
           seedTrack.language = serverSeedLang;
         }
         if (json?.seed) {
+          if (!initialVibeCls.confident && json.seed.vibe && ['sad', 'romantic', 'dance', 'mass', 'chill', 'devotional', 'melodic'].includes(json.seed.vibe)) {
+            seedVibe = json.seed.vibe;
+            seedTrack._vibeCategory = seedVibe;
+          }
           if (json.seed.bpm && !seedTrack.bpm) seedTrack.bpm = json.seed.bpm;
           if (json.seed.gain !== null && json.seed.gain !== undefined && seedTrack.gain === undefined) seedTrack.gain = json.seed.gain;
           if (json.seed.loudness !== null && json.seed.loudness !== undefined && seedTrack.loudness === undefined) seedTrack.loudness = json.seed.loudness;
@@ -1282,6 +1376,9 @@
 
     // Keep recommendations inside the seed's compatible mood lane.
     let vibeMatched = rawCandidates.filter(t => isVibeCompatible(seedVibe, detectVibeCategory(t), true));
+    if (vibeMatched.length < 4 && (seedVibe === 'dance' || seedVibe === 'mass')) {
+      vibeMatched = rawCandidates.filter(t => isVibeCompatible(seedVibe, detectVibeCategory(t), false));
+    }
 
     // Apply the personalized recommender when available, then preserve internet and vibe ranking as a fallback.
     if (global.Recommender && typeof global.Recommender.recommendQueue === 'function' && vibeMatched.length > 0) {
@@ -1291,7 +1388,22 @@
         targetLanguage: seedLang
       });
       if (rankedQueue.length > 0) {
-        return [seedTrack, ...rankedQueue].slice(0, count);
+        const out = [seedTrack];
+        const outSeenIds = new Set(seedTrack.id ? [String(seedTrack.id)] : []);
+        const outSeenCanon = new Set(seedCanon ? [seedCanon] : []);
+        for (const rt of rankedQueue) {
+          if (!rt || !rt.title) continue;
+          const rtid = String(rt.id || '');
+          const rCanon = normalizeCanonicalTitle(rt.title);
+          if ((rtid && outSeenIds.has(rtid)) || (rCanon && outSeenCanon.has(rCanon))) continue;
+          if (out.some(existing => isSameSongOrReprise(rt.title, existing.title))) continue;
+          if (!isVibeCompatible(seedVibe, detectVibeCategory(rt), seedVibe !== 'dance' && seedVibe !== 'mass')) continue;
+          if (rtid) outSeenIds.add(rtid);
+          if (rCanon) outSeenCanon.add(rCanon);
+          out.push(rt);
+          if (out.length >= count) break;
+        }
+        if (out.length > 1) return out;
       }
     }
 
@@ -1391,18 +1503,35 @@
     if (!seedTrack || isPodcastTrack(seedTrack) || options?.signal?.aborted) return [];
     const prefix = getVibeApiPrefix();
     const signal = options?.signal || null;
+    const historyList = Array.isArray(options?.history)
+      ? options.history
+      : ((typeof window !== 'undefined' && Array.isArray(window.AudioPlayer?.history)) ? window.AudioPlayer.history : []);
 
     const candidates = [];
     const seen = new Set();
     const seenCanon = new Set();
+    const historyTitles = [];
     const albumCount = new Map();
     const artistCount = new Map();
 
-    if (seedTrack.id) seen.add(String(seedTrack.id));
-    if (seedTrack.title) {
-      seen.add((seedTrack.title + ' ' + (seedTrack.artist || '')).toLowerCase().trim());
-      const sCanon = normalizeCanonicalTitle(seedTrack.title);
-      if (sCanon) seenCanon.add(sCanon);
+    const recordPlayed = (t) => {
+      if (!t) return;
+      if (t.id) seen.add(String(t.id));
+      if (t.title) {
+        historyTitles.push(t.title);
+        seen.add((t.title + ' ' + (t.artist || '')).toLowerCase().trim());
+        const c = normalizeCanonicalTitle(t.title);
+        if (c) seenCanon.add(c);
+      }
+    };
+    recordPlayed(seedTrack);
+    historyList.forEach(recordPlayed);
+    if (global.Recommender && typeof global.Recommender.getRecentMeta === 'function') {
+      global.Recommender.getRecentMeta().forEach(m => {
+        if (m?.id) seen.add(String(m.id));
+        if (m?.canonTitle) seenCanon.add(m.canonTitle);
+        if (m?.title) historyTitles.push(m.title);
+      });
     }
 
     const seedVibe = detectVibeCategory(seedTrack);
@@ -1413,7 +1542,7 @@
       if (!raw || isPodcastTrack(raw)) return;
       const title = raw.title || raw.name || '';
       if (!title) return;
-      if (isSameSongOrReprise(title, seedTrack.title)) return;
+      if (historyTitles.some(ht => isSameSongOrReprise(title, ht))) return;
       const canon = normalizeCanonicalTitle(title);
       if (canon && seenCanon.has(canon)) return;
 
@@ -1628,6 +1757,7 @@
 
   const VibeEngine = {
     getAlgorithmicMatchingTracks,
+    classifyVibeCategory,
     detectVibeCategory,
     isVibeCompatible,
     isTrackCompatible,
@@ -1643,6 +1773,8 @@
     inferAcoustics,
     detectLanguage,
     isTamilTrack,
+    normalizeCanonicalTitle,
+    isSameSongOrReprise,
     fetchRelatedOnlineTracks,
     expandVibePoolForTrack: fetchRelatedOnlineTracks,
     addRelatedTracks

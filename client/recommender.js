@@ -278,6 +278,18 @@
       .trim();
   }
 
+  function normalizeTitleWords(title) {
+    if (!title) return '';
+    return String(title)
+      .toLowerCase()
+      .replace(/\(from\s+["']?.*?["']?\)/gi, ' ')
+      .replace(/[\(\[].*?[\)\]]/g, ' ')
+      .replace(/\b(remastered|re-mastered|original motion picture soundtrack|ost|full video|lyrical|lyrics|audio|video song|version|reprise|male|female|duet|explicit|album version|radio edit|unplugged|acoustic|slowed|reverb|lofi|lo-fi)\b/gi, ' ')
+      .replace(/[^a-z0-9\u0B80-\u0BFF\u0900-\u097F\u0C00-\u0C7F\u0D00-\u0D7F\u0A00-\u0A7F\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   function cleanDisplayText(str) {
     if (!str) return '';
     return String(str)
@@ -295,7 +307,15 @@
     const cb = normalizeTitleKey(titleB);
     if (!ca || !cb) return false;
     if (ca === cb) return true;
-    if (ca.length >= 6 && cb.length >= 6 && (ca.includes(cb) || cb.includes(ca))) return true;
+    const wa = normalizeTitleWords(titleA);
+    const wb = normalizeTitleWords(titleB);
+    if (!wa || !wb) return false;
+    if (wa === wb) return true;
+    const aNum = wa.match(/(\d+)$/);
+    const bNum = wb.match(/(\d+)$/);
+    if (aNum && bNum && aNum[1] !== bNum[1]) return false;
+    if (wb.length >= 6 && (wa.startsWith(wb + ' ') || wa.endsWith(' ' + wb) || wa.includes(' ' + wb + ' '))) return true;
+    if (wa.length >= 6 && (wb.startsWith(wa + ' ') || wb.endsWith(' ' + wa) || wb.includes(' ' + wa + ' '))) return true;
     return false;
   }
 
@@ -1554,10 +1574,14 @@
 
     const basePool = [];
     const seenBase = new Set();
+    const seenCanonBase = new Set();
     for (const cand of (candidates || [])) {
       if (!cand || isPodcastTrack(cand)) continue;
       const cid = cand.id !== undefined && cand.id !== null ? String(cand.id) : normalizeTitleKey(cand.title);
+      const canonTitle = normalizeTitleKey(cand.title);
       if (!cid || seenBase.has(cid)) continue;
+      if (canonTitle && seenCanonBase.has(canonTitle)) continue;
+      if (basePool.some(prev => isSameSongOrReprise(cand.title, prev.title))) continue;
       if (currentId && cid === currentId) continue;
       if (currentTitle && isSameSongOrReprise(cand.title, currentTitle)) continue;
       if (extraExcludeIds.has(cid) || blockedTracks.has(cid)) continue;
@@ -1567,6 +1591,7 @@
       }
       if (cand.duration && cand.duration <= 30) continue;
       seenBase.add(cid);
+      if (canonTitle) seenCanonBase.add(canonTitle);
       basePool.push(cand);
     }
 
@@ -1574,14 +1599,51 @@
       return { eligible: [], evictedCount: 0, remainingHistory: state.recentlyPlayedIds.slice() };
     }
 
+    // Build ID -> canonical title lookup tied to un-evicted history entries so eviction releases both ID & canonical title
+    const histIdToMeta = new Map();
+    const extraTitleHistory = [];
+    (Array.isArray(state.recentMeta) ? state.recentMeta : []).forEach(m => {
+      if (m && m.id && m.canonTitle) {
+        histIdToMeta.set(String(m.id), { canon: m.canonTitle, rawTitle: m.canonTitle });
+      }
+    });
+    (Array.isArray(externalHistory) ? externalHistory : []).forEach(h => {
+      if (h && typeof h === 'object') {
+        const hid = h.id !== undefined && h.id !== null ? String(h.id) : '';
+        const hTitle = String(h.title || '').trim();
+        const hCanon = normalizeTitleKey(hTitle);
+        if (hid && (hCanon || hTitle)) {
+          histIdToMeta.set(hid, { canon: hCanon, rawTitle: hTitle });
+        } else if (hTitle) {
+          extraTitleHistory.push({ canon: hCanon, rawTitle: hTitle });
+        }
+      }
+    });
+
     let workingHistory = buildRecentHistoryOrder(externalHistory);
     let evictedCount = 0;
 
     const filterByHistory = (histList, enforceLanguage = true) => {
       const histSet = new Set(histList);
+      const histCanonSet = new Set();
+      const histRawTitles = [];
+      for (const hid of histList) {
+        const m = histIdToMeta.get(hid);
+        if (m) {
+          if (m.canon) histCanonSet.add(m.canon);
+          if (m.rawTitle) histRawTitles.push(m.rawTitle);
+        }
+      }
+      for (const em of extraTitleHistory) {
+        if (em.canon) histCanonSet.add(em.canon);
+        if (em.rawTitle) histRawTitles.push(em.rawTitle);
+      }
       return basePool.filter(cand => {
         const cid = cand.id !== undefined && cand.id !== null ? String(cand.id) : normalizeTitleKey(cand.title);
         if (histSet.has(cid)) return false;
+        const cCanon = normalizeTitleKey(cand.title);
+        if (cCanon && histCanonSet.has(cCanon)) return false;
+        if (cand.title && histRawTitles.some(ht => isSameSongOrReprise(cand.title, ht))) return false;
         if (enforceLanguage && targetLanguage && targetLanguage !== 'unknown') {
           const cLang = extractLanguage(cand);
           if (cLang && cLang !== targetLanguage) {
@@ -1827,10 +1889,15 @@
     if (seedTrack?.id) rollingExclude.add(String(seedTrack.id));
     const rollingArtists = buildRecentArtistsOrder(seedTrack, options.history || []);
     const rollingCanon = new Set();
+    const rollingTitles = [];
     if (seedTrack?.title) {
+      rollingTitles.push(seedTrack.title);
       const c = normalizeTitleKey(seedTrack.title);
       if (c) rollingCanon.add(c);
     }
+    const artistCountMap = new Map();
+    const albumCountMap = new Map();
+    const cleanAlb = (alb) => String(alb || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/\b(original motion picture soundtrack|soundtrack|theme|single|ost|ep)\b/gi, '').trim();
 
     const taste = options.taste || (global.ProfileManager?.getUserTaste?.()) || null;
     const filterRes = filterEligibleCandidates(candidates, {
@@ -1852,11 +1919,23 @@
         const canon = normalizeTitleKey(cand.title);
         if (rollingExclude.has(cid)) return false;
         if (canon && rollingCanon.has(canon)) return false;
+        if (cand.title && rollingTitles.some(rt => isSameSongOrReprise(cand.title, rt))) return false;
         return true;
       });
       if (remainingPool.length === 0) break;
 
-      const scored = scoreCandidates(activeAnchor, remainingPool, {
+      const diversePool = remainingPool.filter(cand => {
+        const art = getPrimaryArtistKey(cand);
+        if (art && (artistCountMap.get(art) || 0) >= 2) return false;
+        const alb = cleanAlb(cand.album);
+        if (alb && alb.length > 2 && !/\b(best of|hits|top|collection|evergreen|single)\b/i.test(alb)) {
+          if ((albumCountMap.get(alb) || 0) >= 1) return false;
+        }
+        return true;
+      });
+      const stepPool = diversePool.length > 0 ? diversePool : remainingPool;
+
+      const scored = scoreCandidates(activeAnchor, stepPool, {
         history: options.history || [],
         corpus: candidates,
         disableArtistCooldown: true
@@ -1878,13 +1957,17 @@
       const t = picked.track;
       results.push(t);
       rollingExclude.add(String(t.id || normalizeTitleKey(t.title)));
+      if (t.title) rollingTitles.push(t.title);
       const tCanon = normalizeTitleKey(t.title);
       if (tCanon) rollingCanon.add(tCanon);
       const tArt = getPrimaryArtistKey(t);
       if (tArt) {
+        artistCountMap.set(tArt, (artistCountMap.get(tArt) || 0) + 1);
         rollingArtists.unshift(tArt);
         if (rollingArtists.length > 6) rollingArtists.pop();
       }
+      const tAlb = cleanAlb(t.album);
+      if (tAlb && tAlb.length > 2) albumCountMap.set(tAlb, (albumCountMap.get(tAlb) || 0) + 1);
       if (results.length % 3 === 0) activeAnchor = t;
     }
 
@@ -1900,16 +1983,49 @@
 
     if (candidates.length === 0) return (currentIndex + 1) % queue.length;
 
+    const playedIds = new Set(Array.isArray(state.recentlyPlayedIds) ? state.recentlyPlayedIds.map(String) : []);
+    const playedCanon = new Set((Array.isArray(state.recentMeta) ? state.recentMeta : []).map(m => m?.canonTitle).filter(Boolean));
+    const playedTitles = [];
+    (Array.isArray(history) ? history : []).forEach(h => {
+      if (!h) return;
+      if (typeof h === 'string') {
+        playedIds.add(h);
+      } else {
+        if (h.id) playedIds.add(String(h.id));
+        if (h.title) {
+          playedTitles.push(h.title);
+          const c = normalizeTitleKey(h.title);
+          if (c) playedCanon.add(c);
+        }
+      }
+    });
+    if (currentTrack?.id) playedIds.add(String(currentTrack.id));
+    if (currentTrack?.title) {
+      playedTitles.push(currentTrack.title);
+      const c = normalizeTitleKey(currentTrack.title);
+      if (c) playedCanon.add(c);
+    }
+
+    const unplayedCandidates = candidates.filter(({ t }) => {
+      const tid = String(t.id || '');
+      if (tid && playedIds.has(tid)) return false;
+      const c = normalizeTitleKey(t.title || '');
+      if (c && playedCanon.has(c)) return false;
+      if (t.title && playedTitles.some(pt => isSameSongOrReprise(t.title, pt))) return false;
+      return true;
+    });
+    const effectiveCandidates = unplayedCandidates.length > 0 ? unplayedCandidates : candidates;
+
     const indexByTrack = new Map();
-    candidates.forEach(({ t, idx }) => {
+    effectiveCandidates.forEach(({ t, idx }) => {
       const k = String(t.id || `${t.title || ''}::${idx}`);
       if (!indexByTrack.has(k)) indexByTrack.set(k, idx);
     });
 
     const res = recommendNextTrack(
       currentTrack,
-      candidates.map(c => c.t),
-      { history, mutateState: true, targetLanguage: '' }
+      effectiveCandidates.map(c => c.t),
+      { history, mutateState: unplayedCandidates.length === 0, targetLanguage: '' }
     );
     if (res && res.track) {
       const k = String(res.track.id || `${res.track.title || ''}::${queue.indexOf(res.track)}`);
@@ -1917,7 +2033,7 @@
       const exactIdx = queue.indexOf(res.track);
       if (exactIdx >= 0 && exactIdx !== currentIndex) return exactIdx;
     }
-    return (currentIndex + 1) % queue.length;
+    return effectiveCandidates[Math.floor(Math.random() * effectiveCandidates.length)].idx;
   }
 
   function clearHistory() {
@@ -1961,6 +2077,7 @@
     getRatingsMap: () => ({ ...(state.trackRatings || {}) }),
     getRecentlyPlayedIds: () => [...state.recentlyPlayedIds],
     getRecentArtists: () => [...state.recentArtists],
+    getRecentMeta: () => [...(state.recentMeta || [])],
     recordPlayed,
     recordFeedback,
     extractTrackTokens,
