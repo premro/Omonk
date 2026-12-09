@@ -899,6 +899,22 @@ async function runAllFeatureTests() {
         'Client universal search, Automix button, and codec badge verified'
     );
 
+    const htmlSrc = fs.readFileSync(path.join(__dirname, 'client', 'index.html'), 'utf8');
+    const sideQueueForcedDisplay = /#sideBodyQueue\s*\{[^}]*display:\s*flex\s*!important/s.test(cssSrc);
+    const allChartsRes = await fetch(`http://127.0.0.1:${port}/api/charts?type=daily&lang=all`).then(r => r.json());
+    assertTest(
+        'FEAT-UI-03: Language modal/filter UI is completely removed, #sideBodyQueue obeys display:none, and /api/charts?lang=all returns multi-language hits',
+        !htmlSrc.includes('id="langModal"') &&
+        !htmlSrc.includes('id="openLangPickerBtn"') &&
+        !appSrc.includes('openLanguageModal') &&
+        !appSrc.includes('lang-filter-bar') &&
+        !sideQueueForcedDisplay &&
+        Boolean(allChartsRes?.success) &&
+        Array.isArray(allChartsRes?.tracks) &&
+        allChartsRes.tracks.length >= 10,
+        `LangModal=${htmlSrc.includes('id="langModal"')}, ForcedSideQueue=${sideQueueForcedDisplay}, AllChartsCount=${allChartsRes?.tracks?.length || 0}`
+    );
+
     server.close();
 
     console.log('\n================================================================================');
