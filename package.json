@@ -1,6 +1,6 @@
 {
   "name": "omonk-music",
-  "version": "9.2.4",
+  "version": "9.2.5",
   "description": "Omonk - Lossless Studio High-Fidelity Music Streaming Platform",
   "main": "server.js",
   "scripts": {

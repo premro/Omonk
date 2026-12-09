@@ -5092,10 +5092,123 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    function renderSideRecommendations(tracks) {
+    const _sideRecCache = new Map();
+    const _sideRecInFlight = new Set();
+
+    function _getSideRecCacheKey(track) {
+        if (!track) return '';
+        const vibe = window.VibeEngine?.detectVibeCategory ? window.VibeEngine.detectVibeCategory(track) : (track._vibeCategory || '');
+        return `${String(track.id || '')}|${String(track.title || '').toLowerCase().trim()}|${vibe}`;
+    }
+
+    function _isSameOrPlayedSideTrack(baseTrack, cand, seenIds, seenTitles, historyList) {
+        if (!cand || !cand.title) return true;
+        if (typeof AudioPlayer.isPodcastTrack === 'function' && AudioPlayer.isPodcastTrack(cand)) return true;
+        const cid = cand.id ? String(cand.id) : '';
+        if (cid && seenIds.has(cid)) return true;
+
+        const isReprise = (a, b) => {
+            if (!a || !b) return false;
+            if (window.VibeEngine?.isSameSongOrReprise) return window.VibeEngine.isSameSongOrReprise(a, b);
+            const norm = s => String(s).toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, '').replace(/[^a-z0-9]/g, '');
+            const na = norm(a);
+            const nb = norm(b);
+            return Boolean(na && nb && na === nb);
+        };
+
+        if (baseTrack && isReprise(cand.title, baseTrack.title)) return true;
+        for (const t of seenTitles) {
+            if (isReprise(cand.title, t)) return true;
+        }
+        for (const h of historyList) {
+            if (!h) continue;
+            if (cid && h.id && String(h.id) === cid) return true;
+            if (h.title && isReprise(cand.title, h.title)) return true;
+        }
+        return false;
+    }
+
+    function getFilteredSideRecommendations(baseTrack, upcoming = []) {
+        if (!baseTrack) return [];
+        const isPodcast = typeof AudioPlayer.isPodcastTrack === 'function' ? AudioPlayer.isPodcastTrack(baseTrack) : Boolean(baseTrack.isPodcast);
+        if (isPodcast) return [];
+
+        const cacheKey = _getSideRecCacheKey(baseTrack);
+        const cached = _sideRecCache.get(cacheKey) || [];
+        const pool = AudioPlayer.isSequentialContext ? [...cached] : [...(upcoming || []), ...cached];
+        const historyList = Array.isArray(AudioPlayer.history) ? AudioPlayer.history : [];
+        const recentMeta = (window.Recommender && typeof window.Recommender.getRecentMeta === 'function')
+            ? window.Recommender.getRecentMeta()
+            : [];
+        const combinedHistory = [...historyList, ...recentMeta];
+
+        const seenIds = new Set();
+        if (baseTrack.id) seenIds.add(String(baseTrack.id));
+        const seenTitles = [];
+        const out = [];
+
+        for (const cand of pool) {
+            if (_isSameOrPlayedSideTrack(baseTrack, cand, seenIds, seenTitles, combinedHistory)) continue;
+            if (window.VibeEngine?.isTrackCompatible && !window.VibeEngine.isTrackCompatible(baseTrack, cand)) continue;
+            if (cand.id) seenIds.add(String(cand.id));
+            seenTitles.push(cand.title);
+            out.push(cand);
+            if (out.length >= 5) break;
+        }
+        return out;
+    }
+
+    async function ensureSideRecommendationsForTrack(baseTrack) {
+        if (!baseTrack || !window.VibeEngine || typeof window.VibeEngine.getVibeRadioQueue !== 'function') return;
+        const isPodcast = typeof AudioPlayer.isPodcastTrack === 'function' ? AudioPlayer.isPodcastTrack(baseTrack) : Boolean(baseTrack.isPodcast);
+        if (isPodcast) return;
+        const cacheKey = _getSideRecCacheKey(baseTrack);
+        if (!cacheKey || _sideRecInFlight.has(cacheKey)) return;
+
+        const queue = AudioPlayer.queue || [];
+        const currentIdx = AudioPlayer.currentIndex || 0;
+        const upcoming = queue.slice(currentIdx + 1);
+        if (getFilteredSideRecommendations(baseTrack, upcoming).length >= 5) return;
+
+        _sideRecInFlight.add(cacheKey);
+        try {
+            const fetched = await window.VibeEngine.getVibeRadioQueue(baseTrack, 10, AudioPlayer.history || []);
+            if (Array.isArray(fetched) && fetched.length > 0) {
+                const updatedKey = _getSideRecCacheKey(baseTrack);
+                const compatible = fetched.filter(c =>
+                    c && c.title &&
+                    (!window.VibeEngine?.isTrackCompatible || window.VibeEngine.isTrackCompatible(baseTrack, c))
+                );
+                _sideRecCache.set(cacheKey, compatible);
+                if (updatedKey && updatedKey !== cacheKey) {
+                    _sideRecCache.set(updatedKey, compatible);
+                }
+                const active = AudioPlayer.getCurrentTrack();
+                const stillActive = active && (
+                    (active.id && baseTrack.id && String(active.id) === String(baseTrack.id)) ||
+                    (active.title && baseTrack.title && active.title === baseTrack.title)
+                );
+                if (stillActive && isSidePanelVisible()) {
+                    const liveQueue = AudioPlayer.queue || [];
+                    const liveUpcoming = liveQueue.slice((AudioPlayer.currentIndex || 0) + 1);
+                    renderSideRecommendations(getFilteredSideRecommendations(active, liveUpcoming), active);
+                }
+            }
+        } catch (err) {
+            console.warn('[SidePanel] recommendation fill failed:', err);
+        } finally {
+            _sideRecInFlight.delete(cacheKey);
+        }
+    }
+
+    function renderSideRecommendations(tracks, baseTrack = null) {
         const list = sideNowPlayingContent?.querySelector('#sideRecommendations .side-recommendations-list');
         if (!list) return;
-        const safeTracks = (Array.isArray(tracks) ? tracks : []).filter(t => t && t.title).slice(0, 5);
+        const activeBase = baseTrack || AudioPlayer.getCurrentTrack() || null;
+        const filtered = activeBase
+            ? getFilteredSideRecommendations(activeBase, Array.isArray(tracks) ? tracks : [])
+            : (Array.isArray(tracks) ? tracks : []).filter(t => t && t.title).slice(0, 5);
+        const safeTracks = filtered.slice(0, 5);
         list.innerHTML = safeTracks.length
             ? safeTracks.map((t, index) => `
                 <button class="side-recommendation-row" type="button" data-recommendation-index="${index}">
@@ -5107,7 +5220,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         list.querySelectorAll('[data-recommendation-index]').forEach(button => {
             button.addEventListener('click', () => {
                 const selected = safeTracks[Number(button.dataset.recommendationIndex)];
-                if (selected) AudioPlayer.playTrack(selected, [selected], 0, true);
+                if (!selected) return;
+                if (typeof AudioPlayer.isPodcastTrack === 'function' && AudioPlayer.isPodcastTrack(selected)) {
+                    AudioPlayer.playTrack(selected, [selected], 0, true);
+                } else {
+                    AudioPlayer.playTrackWithVibeRadio(selected);
+                }
             });
         });
     }
@@ -5149,9 +5267,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const currentIdx = AudioPlayer.currentIndex || 0;
         const upcoming = queue.slice(currentIdx + 1);
         const nextTrack = upcoming[0];
-        const recommendationTracks = upcoming.filter(candidate =>
-            !window.VibeEngine?.isTrackCompatible || window.VibeEngine.isTrackCompatible(track, candidate)
-        ).slice(0, 5);
+        const recommendationTracks = getFilteredSideRecommendations(track, upcoming);
 
         const sideQueueCount = document.getElementById('sideQueueCount');
         if (sideQueueCount) sideQueueCount.textContent = String(upcoming.length);
@@ -5207,7 +5323,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (window.Lyrics && typeof window.Lyrics.syncToSidePanel === 'function') {
                 window.Lyrics.syncToSidePanel();
             }
-            renderSideRecommendations(recommendationTracks);
+            renderSideRecommendations(recommendationTracks, track);
+            if (recommendationTracks.length < 5) ensureSideRecommendationsForTrack(track);
             return;
         }
         _lastSideTrackKey = trackKey;
@@ -5321,7 +5438,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         // when the user opens the panel after it was hidden or the track changed.
         const nowPlayingBody = document.getElementById('sideBodyNowPlaying');
         if (nowPlayingBody) nowPlayingBody.scrollTop = 0;
-        renderSideRecommendations(recommendationTracks);
+        renderSideRecommendations(recommendationTracks, track);
+        if (recommendationTracks.length < 5) ensureSideRecommendationsForTrack(track);
 
         if (window.Lyrics && typeof window.Lyrics.syncToSidePanel === 'function') {
             window.Lyrics.syncToSidePanel();
@@ -7123,7 +7241,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateSidePanel(AudioPlayer.getCurrentTrack() || AudioPlayer.queue?.[AudioPlayer.currentIndex || 0]);
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.2.4";
+    const CURRENT_APP_VERSION = "9.2.5";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;

@@ -1451,7 +1451,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
             });
-            res.end(JSON.stringify({ success: true, version: '9.2.4', build: 1796800000004, timestamp: Date.now() }));
+            res.end(JSON.stringify({ success: true, version: '9.2.5', build: 1796800000005, timestamp: Date.now() }));
             return;
         }
 
