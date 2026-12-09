@@ -1067,6 +1067,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             quality: "FLAC / 320kbps Lossless",
             artwork: "assets/foryou_radar.jpg"
         };
+        const homeLang = (getActiveLanguage() || 'tamil').toLowerCase();
+        const homeLangLabel = homeLang === 'english' ? 'Global' : (homeLang.charAt(0).toUpperCase() + homeLang.slice(1));
+        const isTamilHome = homeLang === 'tamil';
 
         let html = `
             <!-- Hero Banner -->
@@ -1116,13 +1119,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </button>
                 </div>
                 <div class="for-you-cards-grid">
-                    <div class="for-you-card" data-foryou-query="latest songs" data-foryou-title="Latest Tamil" data-foryou-id="playlist_latest_tamil">
+                    <div class="for-you-card" data-foryou-query="latest songs" data-foryou-title="Latest ${homeLangLabel}" data-foryou-id="${isTamilHome ? 'playlist_latest_tamil' : ''}">
                         <div class="for-you-art-wrap">
-                            <img class="for-you-art-img" src="assets/foryou_latest_tamil.jpg" alt="Latest Tamil" loading="lazy">
+                            <img class="for-you-art-img" src="assets/foryou_latest_tamil.jpg" alt="Latest ${homeLangLabel}" loading="lazy">
                             <button class="for-you-hover-play" title="Play">▶</button>
                         </div>
-                        <div class="for-you-card-title">Latest Tamil</div>
-                        <div class="for-you-card-sub">New music from Kollywood</div>
+                        <div class="for-you-card-title">Latest ${homeLangLabel}</div>
+                        <div class="for-you-card-sub">${isTamilHome ? 'New music from Kollywood' : `New ${homeLangLabel} releases`}</div>
                     </div>
 
                     <div class="for-you-card" data-foryou-query="release radar" data-foryou-title="Release Radar">
@@ -1140,16 +1143,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                             <button class="for-you-hover-play" title="Play">▶</button>
                         </div>
                         <div class="for-you-card-title">Fresh Finds</div>
-                        <div class="for-you-card-sub">Indie sounds & more</div>
+                        <div class="for-you-card-sub">Indie sounds &amp; more</div>
                     </div>
 
-                    <div class="for-you-card" data-foryou-query="tamil top 50" data-foryou-title="Tamil Top 50">
+                    <div class="for-you-card" data-foryou-query="top 50" data-foryou-title="${homeLangLabel} Top 50">
                         <div class="for-you-art-wrap">
-                            <img class="for-you-art-img" src="assets/foryou_tamil50.jpg" alt="Tamil Top 50" loading="lazy">
+                            <img class="for-you-art-img" src="assets/foryou_tamil50.jpg" alt="${homeLangLabel} Top 50" loading="lazy">
                             <button class="for-you-hover-play" title="Play">▶</button>
                         </div>
-                        <div class="for-you-card-title">Tamil Top 50</div>
-                        <div class="for-you-card-sub">Trending in Tamil</div>
+                        <div class="for-you-card-title">${homeLangLabel} Top 50</div>
+                        <div class="for-you-card-sub">Trending in ${homeLangLabel}</div>
                     </div>
 
                     <div class="for-you-card" data-foryou-query="mood mixes" data-foryou-title="Mood Mixes">
@@ -1182,20 +1185,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </button>
                 </div>
                 <div class="trending-horizontal-grid">
-                    <div class="trending-h-card" data-trend-query="kollywood hits" data-trend-title="Kollywood Cream">
-                        <img class="trending-h-thumb" src="assets/foryou_radar.jpg" alt="Kollywood Cream">
+                    <div class="trending-h-card" data-trend-query="kollywood hits" data-trend-title="${isTamilHome ? 'Kollywood Cream' : `${homeLangLabel} Cream`}">
+                        <img class="trending-h-thumb" src="assets/foryou_radar.jpg" alt="${isTamilHome ? 'Kollywood Cream' : `${homeLangLabel} Cream`}">
                         <div class="trending-h-info">
-                            <div class="trending-h-title">Kollywood Cream</div>
-                            <div class="trending-h-sub">Top Tamil Master Tracks</div>
+                            <div class="trending-h-title">${isTamilHome ? 'Kollywood Cream' : `${homeLangLabel} Cream`}</div>
+                            <div class="trending-h-sub">Top ${homeLangLabel} Master Tracks</div>
                         </div>
                         <button class="trending-h-play" title="Play">▶</button>
                     </div>
 
-                    <div class="trending-h-card" data-trend-query="hot hits tamil" data-trend-title="Hot Hits Tamil">
-                        <img class="trending-h-thumb" src="assets/foryou_finds.jpg" alt="Hot Hits Tamil">
+                    <div class="trending-h-card" data-trend-query="hot hits" data-trend-title="Hot Hits ${homeLangLabel}">
+                        <img class="trending-h-thumb" src="assets/foryou_finds.jpg" alt="Hot Hits ${homeLangLabel}">
                         <div class="trending-h-info">
-                            <div class="trending-h-title">Hot Hits Tamil</div>
-                            <div class="trending-h-sub">Chartbusters & Viral Drops</div>
+                            <div class="trending-h-title">Hot Hits ${homeLangLabel}</div>
+                            <div class="trending-h-sub">Chartbusters &amp; Viral Drops</div>
                         </div>
                         <button class="trending-h-play" title="Play">▶</button>
                     </div>
@@ -1227,10 +1230,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <button class="trending-h-play" title="Play">▶</button>
                     </div>
 
-                    <div class="trending-h-card" data-trend-query="tamil romance" data-trend-title="Tamil Romance">
-                        <img class="trending-h-thumb" src="assets/artists/anirudh.jpg" alt="Tamil Romance">
+                    <div class="trending-h-card" data-trend-query="language romance" data-trend-title="${homeLangLabel} Romance">
+                        <img class="trending-h-thumb" src="assets/artists/anirudh.jpg" alt="${homeLangLabel} Romance">
                         <div class="trending-h-info">
-                            <div class="trending-h-title">Tamil Romance</div>
+                            <div class="trending-h-title">${homeLangLabel} Romance</div>
                             <div class="trending-h-sub">Evergreen Heart Melodies</div>
                         </div>
                         <button class="trending-h-play" title="Play">▶</button>
@@ -1331,8 +1334,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const title = card.getAttribute('data-foryou-title');
                 const plId = card.getAttribute('data-foryou-id');
                 const isPlayBtn = e.target.classList.contains('for-you-hover-play') || e.target.closest('.for-you-hover-play');
+                const userLang = (getActiveLanguage() || 'tamil').toLowerCase();
 
-                if (query === 'latest songs' || plId === 'playlist_latest_tamil' || query === 'new music friday') {
+                if (plId === 'playlist_latest_tamil' || (userLang === 'tamil' && (query === 'latest songs' || query === 'new music friday'))) {
                     const pl = (typeof Importer !== 'undefined' && Importer.getPlaylistById('playlist_latest_tamil')) || window.LATEST_TAMIL_PLAYLIST;
                     window.currentPlaylistContextName = 'Latest Tamil';
                     if (isPlayBtn && pl && pl.tracks && pl.tracks.length > 0) {
@@ -1344,21 +1348,22 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 showToast(`Loading: ${title}`, '▶️');
                 try {
-                    if (query === 'tamil top 50') {
-                        // Load official Spotify Daily Tamil Top 50 Charts
-                        const res = await fetch(`${API_PREFIX}/api/charts?type=daily&lang=tamil&resolve=false`);
+                    if (query === 'tamil top 50' || query === 'top 50') {
+                        // Load official Daily Top 50 Charts for active language
+                        const chartLang = query === 'tamil top 50' ? 'tamil' : userLang;
+                        const res = await fetch(`${API_PREFIX}/api/charts?type=daily&lang=${encodeURIComponent(chartLang)}&resolve=false`);
                         const data = await res.json();
                         if (data.tracks && data.tracks.length > 0) {
                             AudioPlayer.playTrack(data.tracks[0], data.tracks, 0, true);
-                            showToast('Playing Tamil Top 50 Chart', '🔥');
+                            showToast(`Playing ${title || `${chartLang} Top 50`}`, '🔥');
                             return;
                         }
                     }
 
                     // Precise music queries adapting dynamically to the user's active language
-                    const userLang = (getActiveLanguage() || 'tamil').toLowerCase();
                     let searchQuery = query;
-                    if (query === 'release radar') searchQuery = `latest ${userLang} hit songs 2024`;
+                    if (query === 'latest songs') searchQuery = `latest ${userLang} hit songs`;
+                    else if (query === 'release radar') searchQuery = `latest ${userLang} hit songs 2024`;
                     else if (query === 'new music friday') searchQuery = `new ${userLang} trending songs`;
                     else if (query === 'fresh finds') searchQuery = `${userLang} indie pop hits`;
                     else if (query === 'mood mixes') searchQuery = `feel good ${userLang} melodies acoustic`;
@@ -1380,20 +1385,38 @@ document.addEventListener('DOMContentLoaded', async () => {
             renderView('browse');
         });
 
-        // Trending Horizontal Cards (Targeted Queries)
+        // Trending Horizontal Cards (Targeted Queries aligned with data-trend-query)
         document.querySelectorAll('.trending-h-card').forEach(card => {
             card.addEventListener('click', async () => {
                 const query = card.getAttribute('data-trend-query');
                 const title = card.getAttribute('data-trend-title');
+                const userLang = (getActiveLanguage() || 'tamil').toLowerCase();
                 showToast(`Playing: ${title}`, '🔥');
                 try {
                     let searchQuery = query;
-                    if (query === 'kollywood cream') searchQuery = 'anirudh ar rahman tamil hits';
-                    else if (query === 'pure tamil vibe') searchQuery = 'tamil melodies evergreen hits';
-                    else if (query === 'top viral tamil') searchQuery = 'viral tamil trending songs';
-                    else if (query === 'katchi sera hits') searchQuery = 'sai abhyankkar songs';
-                    else if (query === 'anirudh rockstar') searchQuery = 'anirudh ravichander hits';
-                    else if (query === 'ar rahman classics') searchQuery = 'ar rahman tamil hits';
+                    if (query === 'kollywood hits' || query === 'kollywood cream') {
+                        searchQuery = userLang === 'tamil' ? 'anirudh ar rahman tamil hits' : `${userLang} top master hits`;
+                    } else if (query === 'hot hits' || query === 'hot hits tamil') {
+                        searchQuery = `viral ${userLang} trending songs`;
+                    } else if (query === 'dance party') {
+                        searchQuery = `${userLang} dance party hits`;
+                    } else if (query === 'dance hits') {
+                        searchQuery = `${userLang} 00s dance throwback hits`;
+                    } else if (query === 'romantic melodies') {
+                        searchQuery = `${userLang} soulful romantic melodies`;
+                    } else if (query === 'language romance' || query === 'tamil romance') {
+                        searchQuery = `${userLang} evergreen love melodies`;
+                    } else if (query === 'pure tamil vibe') {
+                        searchQuery = 'tamil melodies evergreen hits';
+                    } else if (query === 'top viral tamil') {
+                        searchQuery = 'viral tamil trending songs';
+                    } else if (query === 'katchi sera hits') {
+                        searchQuery = 'sai abhyankkar songs';
+                    } else if (query === 'anirudh rockstar') {
+                        searchQuery = 'anirudh ravichander hits';
+                    } else if (query === 'ar rahman classics') {
+                        searchQuery = 'ar rahman tamil hits';
+                    }
 
                     const res = await fetch(`${API_PREFIX}/api/search?q=${encodeURIComponent(searchQuery)}&limit=20`);
                     const data = await res.json();
@@ -3419,8 +3442,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         .trim() || 'tamil gana';
                     const plLang = (playlistObj.language || '').trim();
                     const q = `${searchKeywords} ${plLang}`.trim();
-                    const langParam = plLang ? `&lang=${encodeURIComponent(plLang)}` : '';
-                    const res = await fetch(`${API_PREFIX}/api/search?q=${encodeURIComponent(q)}&limit=30${langParam}`);
+                    const res = await fetch(`${API_PREFIX}/api/search?q=${encodeURIComponent(q)}&limit=30`);
                     const data = await res.json();
                     const candidates = data.results || data.songs || data.data?.results || [];
                     if (candidates.length > 0) {
@@ -4077,10 +4099,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             bindTrackRowEvents(localMatches);
         }
 
-        // 3. Live Online Search (AbortController + token race guard)
+        // 3. Live Online Search (AbortController + token race guard — universal across all languages)
         try {
-            const activeLang = (getActiveLanguage() || 'english').toLowerCase();
-            const searchUrl = `${API_PREFIX}/api/search?q=${encodeURIComponent(query)}&limit=30&lang=${encodeURIComponent(activeLang)}`;
+            const searchUrl = `${API_PREFIX}/api/search?q=${encodeURIComponent(query)}&limit=30`;
             const res = await fetch(searchUrl, { signal: searchSignal });
             if (thisToken !== searchTokenSeq) return; // Stale response, ignore
             if (!res.ok) throw new Error(`Search HTTP ${res.status}`);
@@ -4099,37 +4120,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             }));
             let rawOnline = data.results || data.songs || data.data?.results || [];
 
-            // Language filtering: Universal search without dropping authentic tracks
-            const isExplicitRegionalSearch = /tamil|gana|kuthu|hindi|telugu|malayalam|kannada|punjabi/i.test(queryLower);
-
-            if (isExplicitRegionalSearch) {
-                if (queryLower.includes('tamil') || queryLower.includes('gana') || queryLower.includes('kuthu')) {
-                    const tamilOnly = rawOnline.filter(r => {
-                        const l = (r.language || '').toLowerCase();
-                        return l === 'tamil' || l === 'unknown' || !l;
-                    });
-                    if (tamilOnly.length >= 2) {
-                        rawOnline = tamilOnly;
-                    }
+            // Universal search: no language filter; only filter out soundalike spam unless explicitly requested
+            rawOnline = rawOnline.filter(r => {
+                const rArtist = (r.artist || r.singers || '').toLowerCase();
+                if (/serene songs|prosource|ameritz/i.test(rArtist) && !/serene songs|prosource|ameritz/i.test(queryLower)) {
+                    return false;
                 }
-                playlists = playlists.filter(p => {
-                    const plLang = (p.language || '').toLowerCase();
-                    const plTitle = (p.title || '').toLowerCase();
-                    if (plLang === 'tamil') return true;
-                    if (/tamil|deva|gana|kuthu|anirudh|rahman|yuvan|harris|illayaraja|spb/i.test(plTitle)) return true;
-                    if (plLang === 'hindi' || plLang === 'punjabi' || plLang === 'bengali' || plLang === 'gujarati') return false;
-                    return true;
-                });
-            } else {
-                // Filter out soundalike spam unless explicitly requested
-                rawOnline = rawOnline.filter(r => {
-                    const rArtist = (r.artist || r.singers || '').toLowerCase();
-                    if (/serene songs|prosource|ameritz/i.test(rArtist) && !/serene songs|prosource|ameritz/i.test(queryLower)) {
-                        return false;
-                    }
-                    return true;
-                });
-            }
+                return true;
+            });
 
             const onlineResults = rawOnline.map(r => {
                 const art = r.image || r.artwork || 'icon-512.png';
@@ -5917,11 +5915,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             : 'source resolution unavailable';
         const soundCheckTxt = AudioPlayer.soundCheckEnabled ? '-16 LUFS ON' : 'OFF';
         const spatialTxt = AudioPlayer.spatialAudioEnabled ? 'Spatial ON' : 'Stereo Direct';
+        const crossfadeTxt = AudioPlayer.crossfadeEnabled ? 'Automix ON' : 'OFF';
+        const dspTxt = AudioPlayer.audioCtx ? '32-bit Float Active' : 'Direct Stream';
         const gainVal = Number(AudioPlayer.masterGainDb || 0);
         const gainTxt = gainVal > 0 ? `+${gainVal} dB` : '0 dB Ref';
         telemetryEl.innerHTML = `
-            <span>Signal: <strong>${escapeHtml(fmt.bitrate)} ${escapeHtml(fmt.codec)}</strong> • <strong>${resolution}</strong></span>
-            <span>Sound Check: <strong>${soundCheckTxt}</strong> • Stage: <strong>${spatialTxt}</strong> • Gain: <strong>${gainTxt}</strong> • Limiter: <strong>-1.0 dBTP</strong></span>
+            <span>Signal: <strong>${escapeHtml(fmt.bitrate)} ${escapeHtml(fmt.codec)}</strong> • <strong>${resolution}</strong> • <strong>${dspTxt}</strong></span>
+            <span>Sound Check: <strong>${soundCheckTxt}</strong> • Stage: <strong>${spatialTxt}</strong> • Crossfade: <strong>${crossfadeTxt}</strong> • Gain: <strong>${gainTxt}</strong> • Limiter: <strong>-1.0 dBTP</strong></span>
         `;
     }
 
@@ -6096,6 +6096,25 @@ document.addEventListener('DOMContentLoaded', async () => {
             updateAntiVibrationBtnState();
             refreshAudioStudioTelemetry();
             showToast(`Sub-Bass Tightener: ${AudioPlayer.antiVibrationEnabled ? 'Active (28Hz)' : 'Bypassed'}`, '🎧');
+        });
+
+        // Automix Crossfade Toggle
+        const toggleCrossfadeBtn = document.getElementById('toggleCrossfadeBtn');
+        const updateCrossfadeBtnState = () => {
+            if (!toggleCrossfadeBtn) return;
+            const active = AudioPlayer.crossfadeEnabled !== false;
+            toggleCrossfadeBtn.classList.toggle('active', active);
+            toggleCrossfadeBtn.style.background = active ? 'rgba(30, 215, 96, 0.22)' : 'rgba(255, 255, 255, 0.05)';
+            toggleCrossfadeBtn.style.borderColor = active ? '#1ed760' : 'rgba(255, 255, 255, 0.15)';
+            toggleCrossfadeBtn.style.color = active ? '#1ed760' : '#a1a1aa';
+            toggleCrossfadeBtn.innerHTML = `<span>🌊 Automix Crossfade: ${active ? 'ON' : 'OFF'}</span>`;
+        };
+        updateCrossfadeBtnState();
+        toggleCrossfadeBtn?.addEventListener('click', () => {
+            AudioPlayer.setCrossfade(!AudioPlayer.crossfadeEnabled);
+            updateCrossfadeBtnState();
+            refreshAudioStudioTelemetry();
+            showToast(`Automix Crossfade: ${AudioPlayer.crossfadeEnabled ? 'Smooth Transitions ON' : 'OFF'}`, '🌊');
         });
     }
     initEqualizerSliders();
@@ -7286,7 +7305,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateSidePanel(AudioPlayer.getCurrentTrack() || AudioPlayer.queue?.[AudioPlayer.currentIndex || 0]);
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.2.2";
+    const CURRENT_APP_VERSION = "9.2.3";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;

@@ -784,6 +784,121 @@ async function runAllFeatureTests() {
         `AutoSynced=${isAutoFlag}, Lines=${plainTimedCount}, StartIdx=${idxStartPlain}, MidIdx=${idxMidPlain}`
     );
 
+    // SECTION 11: UNIVERSAL SEARCH, ANDROID DSP, REPLAYGAIN, DEEZER VIBE & UI AUDIT
+    console.log('\n>>> [SECTION 11: UNIVERSAL SEARCH, ANDROID DSP, SOUND CHECK & UI REGRESSION CHECKS]');
+    const vibeServer = require('./api/vibeEngineServer.js');
+    assertTest(
+        'FEAT-VIBE-08: Server vibe engine exports Deezer audio-graph enrichment & radio curator',
+        typeof vibeServer.enrichFromDeezer === 'function' && typeof vibeServer.curateRadioQueue === 'function'
+    );
+
+    const origSandboxFetch = sandbox.fetch;
+    let algoMatches = [];
+    try {
+        sandbox.fetch = async () => ({
+            ok: true,
+            json: async () => ({
+                results: [
+                    { id: 'c_alg_1', title: 'Pookkale Sattru', artist: 'A.R. Rahman', album: 'I (Tamil)', language: 'tamil', mood: 'romantic', bpm: 88, energy: 0.45, gain: -6.5, streamUrl: 'https://aac.saavncdn.com/c_alg_1_320.mp4' },
+                    { id: 'c_alg_2', title: 'Someone Like You', artist: 'Adele', album: '21', language: 'english', mood: 'sad', bpm: 68, energy: 0.32, streamUrl: 'https://aac.saavncdn.com/c_alg_2_320.mp4' }
+                ]
+            })
+        });
+        algoMatches = await sandbox.VibeEngine.getAlgorithmicMatchingTracks(
+            { id: 's_alg', title: 'Munbe Vaa', artist: 'A.R. Rahman', language: 'tamil', mood: 'romantic', bpm: 86, energy: 0.44 },
+            5
+        );
+    } finally {
+        sandbox.fetch = origSandboxFetch;
+    }
+    assertTest(
+        'FEAT-VIBE-09: getAlgorithmicMatchingTracks executes cleanly without ReferenceError and preserves acoustics',
+        Array.isArray(algoMatches) && algoMatches[0]?.id === 'c_alg_1' && algoMatches[0]?.gain === -6.5,
+        `Matches=${Array.isArray(algoMatches) ? algoMatches.map(m => m.id).join(',') : 'not-array'}`
+    );
+
+    const recVec12 = Rec.extractAcousticFeatures12({ title: 'Mastered Track', artist: 'Artist', gain: -5.2, bpm: 118 });
+    assertTest(
+        'FEAT-REC-07: Recommender calibrates 12-feature loudness vector from ReplayGain gain (-14 - gain)',
+        Array.isArray(recVec12) && recVec12.length === 12 && Math.abs(recVec12[7] - (-8.8)) < 0.05 && recVec12[10] === 118,
+        `Loudness=${recVec12?.[7]}, BPM=${recVec12?.[10]}`
+    );
+
+    // Android mobile browser DSP enablement & Sound Check ReplayGain calibration
+    const androidSandbox = {
+        ...sandbox,
+        AudioPlayer: undefined,
+        navigator: {
+            mediaSession: msMock,
+            audioSession: { type: 'auto' },
+            platform: 'Linux armv8l',
+            maxTouchPoints: 5,
+            userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/124.0.0.0 Mobile Safari/537.36'
+        },
+        document: {
+            ...sandbox.document,
+            getElementById: (id) => (id === 'audioPlayer' ? createMockAudio() : null)
+        }
+    };
+    androidSandbox.window = androidSandbox;
+    androidSandbox.self = androidSandbox;
+    for (const file of ['media-session-service.js', 'algorithm.js', 'vibeEngine.js', 'recommender.js', 'alacEngine.js', 'player.js']) {
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'client', file), 'utf8'), androidSandbox, { filename: file });
+    }
+    const androidAp = androidSandbox.AudioPlayer;
+    androidAp.currentIndex = 0;
+    androidAp.queue = [{ id: 'sc_1', title: 'Loud Track', artist: 'Test', streamUrl: 'https://aac.saavncdn.com/a_320.mp4', gain: -4.0, energy: 0.7 }];
+    androidAp.initWebAudio();
+    androidAp._updateDSPPreamp();
+    const loudGainVal = androidAp.studioGain?.gain?.value;
+    androidAp._updateDSPPreamp({ id: 'sc_2', title: 'Quiet Ballad', artist: 'Test', gain: 2.0, energy: 0.3 });
+    const quietGainVal = androidAp.studioGain?.gain?.value;
+    const androidCrossfadeBefore = androidAp.crossfadeEnabled;
+    androidAp.setCrossfade(!androidCrossfadeBefore);
+    assertTest(
+        'FEAT-AUD-05: Android mobile enables 32-bit Web Audio DSP, calibrates Sound Check with ReplayGain, and toggles Automix Crossfade',
+        Boolean(androidAp.audioCtx) &&
+        Boolean(androidAp.studioGain) &&
+        Number.isFinite(loudGainVal) && Number.isFinite(quietGainVal) &&
+        loudGainVal < 0.65 && quietGainVal > loudGainVal &&
+        androidAp.crossfadeEnabled === !androidCrossfadeBefore,
+        `AudioCtx=${Boolean(androidAp.audioCtx)}, LoudMult=${loudGainVal?.toFixed(3)}, QuietMult=${quietGainVal?.toFixed(3)}, Crossfade=${androidAp.crossfadeEnabled}`
+    );
+
+    // Universal Search across languages (no language filter lock)
+    const [hindiSearchWhileTamilUi, englishHttpSearch] = await Promise.all([
+        searchEngine.searchAll('Tum Hi Ho', 10, 'tamil'),
+        fetch(`http://127.0.0.1:${port}/api/search?q=${encodeURIComponent('Starboy The Weeknd')}&limit=10`).then(r => r.json())
+    ]);
+    assertTest(
+        'FEAT-SRC-08: Universal search returns Hindi & English songs without filtering by active language',
+        (hindiSearchWhileTamilUi.songs || []).some(s => (s.title || '').toLowerCase().includes('tum hi ho')) &&
+        (englishHttpSearch.songs || []).some(s => (s.title || '').toLowerCase().includes('starboy')),
+        `HindiTop=${hindiSearchWhileTamilUi.songs?.[0]?.title}, EnglishTop=${englishHttpSearch.songs?.[0]?.title}`
+    );
+
+    // UI CSS & Client integration checks
+    const cssSrc = fs.readFileSync(path.join(__dirname, 'client', 'styles.css'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(__dirname, 'client', 'app.js'), 'utf8');
+    const miniSrc = fs.readFileSync(path.join(__dirname, 'client', 'miniplayer.js'), 'utf8');
+    const hasBrokenTabletGrid = /@media\s*\(max-width:\s*900px\)\s*\{[^}]*\.player-bar\s*\{[^}]*display:\s*grid/s.test(cssSrc);
+    assertTest(
+        'FEAT-UI-01: styles.css fixes tablet player-bar grid bug, adds Discover card styles, and includes Light Theme overrides',
+        !hasBrokenTabletGrid &&
+        cssSrc.includes('.card-art-wrap') &&
+        cssSrc.includes('.play-btn-overlay') &&
+        cssSrc.includes('body.light-theme .player-bar') &&
+        cssSrc.includes('body.light-theme .modal-card'),
+        `BrokenTabletGrid=${hasBrokenTabletGrid}`
+    );
+    assertTest(
+        'FEAT-UI-02: app.js performs universal search without &lang= lock & miniplayer uses honest getAudioFormatInfo codec badge',
+        !appSrc.includes('/api/search?q=${encodeURIComponent(query)}&limit=30&lang=') &&
+        appSrc.includes('toggleCrossfadeBtn') &&
+        miniSrc.includes('getAudioFormatInfo'),
+        'Client universal search, Automix button, and codec badge verified'
+    );
+
     server.close();
 
     console.log('\n================================================================================');

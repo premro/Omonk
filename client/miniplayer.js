@@ -690,6 +690,12 @@
       const title = safeTrack.title || 'Lossless Hi-Fi';
       const artist = safeTrack.artist || 'Omonk Studio';
       const isLiked = typeof window !== 'undefined' && window.likedTrackIds && safeTrack.id && window.likedTrackIds.has(String(safeTrack.id));
+      const fmtInfo = (typeof window !== 'undefined' && window.AudioPlayer && typeof window.AudioPlayer.getAudioFormatInfo === 'function')
+        ? window.AudioPlayer.getAudioFormatInfo(safeTrack)
+        : null;
+      const badgeLabel = fmtInfo
+        ? (fmtInfo.isLossless ? (fmtInfo.codec || 'FLAC') : (fmtInfo.bitrate === '128 kbps' && fmtInfo.codec === 'AAC' ? 'Podcast' : `${fmtInfo.bitrate.replace(' kbps', '')} AAC`))
+        : (/\.(flac|wav)(\?|$)/i.test(String(safeTrack.streamUrl || safeTrack.url || '')) ? 'FLAC' : 'Hi-Fi');
 
       return `
         <div class="mini-bg-blur" id="miniBgBlur" style="background-image: url('${art}');"></div>
@@ -698,7 +704,7 @@
           <div class="mini-top-bar">
             <div class="mini-brand">
               <span>Omonk</span>
-              <span class="mini-brand-badge">${safeTrack.quality ? 'FLAC' : 'Hi-Fi'}</span>
+              <span class="mini-brand-badge">${badgeLabel}</span>
             </div>
             <div class="mini-actions">
               <button class="mini-action-btn" id="miniModeArtBtn" title="Album Artwork">🖼️</button>
