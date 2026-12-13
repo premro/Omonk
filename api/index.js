@@ -164,6 +164,11 @@ const SPOTIFY_TIMEFRAME_PLAYLIST_MAP = {
         'weekly': '37i9dQZEVXbng2KDaqgdHw',
         'monthly': '37i9dQZF1DX4JAvHpjipBk'
     },
+    'global': {
+        'daily': '37i9dQZEVXbMDoHDwVN2tF',
+        'weekly': '37i9dQZEVXbLiRSasKsNU9',
+        'monthly': '37i9dQZF1DXcBWIGoYBM5M'
+    },
     'spanish': {
         'daily': '37i9dQZF1DX10zKzsJ2jva',
         'weekly': '37i9dQZF1DX10zKzsJ2jva',
@@ -194,6 +199,7 @@ const CHART_PLAYLIST_MAP = {
     'kannada': '37i9dQZF1DX1ahAlaaz0ZE',    // Hot Hits Kannada
     'punjabi': '37i9dQZF1DX5cZuAHLNjGz',    // Hot Hits Punjabi
     'english': '37i9dQZF1DXcBWIGoYBM5M',    // Today's Top Hits
+    'global': '37i9dQZEVXbMDoHDwVN2tF',     // Top 50 Global
     'spanish': '37i9dQZF1DX10zKzsJ2jva',    // Viva Latino
     'kpop': '37i9dQZF1DX9tPFwDMOaN1',       // K-Pop ON!
     'japanese': '37i9dQZEVXbKXQ4mDTEBXq',   // Top 50 Japan
@@ -901,7 +907,7 @@ module.exports = async (req, res) => {
             const reqTimeframe = (u.searchParams.get('timeframe') || 'all').toLowerCase();
             const isForced = u.searchParams.get('force') === 'true' || Boolean(req.headers['x-vercel-cron']);
             const targetLangs = (!rawLang || rawLang === 'all')
-                ? ['tamil', 'telugu', 'hindi', 'malayalam', 'kannada', 'punjabi', 'english', 'spanish', 'kpop', 'japanese', 'french']
+                ? ['tamil', 'english', 'telugu', 'hindi', 'global', 'malayalam', 'kannada', 'punjabi', 'spanish', 'kpop', 'japanese', 'french']
                 : [rawLang.toLowerCase()];
 
             const primaryLang = targetLangs[0] || 'tamil';
@@ -955,7 +961,7 @@ module.exports = async (req, res) => {
             if (SPOTIFY_TIMEFRAME_PLAYLIST_MAP[syncLang]?.[chartType] &&
                 (!LAST_CHART_SYNC_AT || Date.now() - LAST_CHART_SYNC_AT >= ONE_DAY_MS)) {
                 try {
-                    await runChartSync(lang === 'all' ? ['tamil', 'hindi', 'english', 'telugu', 'malayalam', 'punjabi'] : [lang], [chartType]);
+                    await runChartSync(lang === 'all' ? ['tamil', 'english', 'telugu', 'hindi', 'global', 'malayalam', 'punjabi'] : [lang], [chartType]);
                 } catch (syncErr) {
                     console.warn(`[charts] On-demand ${lang}/${chartType} sync failed:`, syncErr.message);
                 }
@@ -994,6 +1000,22 @@ module.exports = async (req, res) => {
                 if ((!hits || hits.length === 0) && weeklyCache && weeklyCache[lang] && weeklyCache[lang][chartType]) {
                     const wcEntry = weeklyCache[lang][chartType];
                     hits = wcEntry.tracks || (Array.isArray(wcEntry) ? wcEntry : []);
+                }
+                if ((!hits || hits.length === 0) && lang === 'global') {
+                    const globalFallbackPool = [
+                        ...(chartsData.charts?.english?.[chartType] || chartsData.charts?.english?.daily || []),
+                        ...(chartsData.charts?.spanish?.[chartType] || chartsData.charts?.spanish?.daily || []),
+                        ...(chartsData.charts?.kpop?.[chartType] || chartsData.charts?.kpop?.daily || []),
+                        ...(chartsData.charts?.hindi?.[chartType] || chartsData.charts?.hindi?.daily || []),
+                        ...(chartsData.charts?.tamil?.[chartType] || chartsData.charts?.tamil?.daily || [])
+                    ];
+                    const seenG = new Set();
+                    hits = globalFallbackPool.filter(t => {
+                        const k = String(t?.id || t?.title || '').toLowerCase();
+                        if (!k || seenG.has(k)) return false;
+                        seenG.add(k);
+                        return true;
+                    }).slice(0, 40);
                 }
                 if (!hits || hits.length === 0) {
                     hits = langCharts['daily'] || [];
@@ -1299,6 +1321,8 @@ function isSameSongOrReprise(candTitle, seedTitle) {
             const rawLang = u.searchParams.get('lang') || '';
             const rawEra = u.searchParams.get('era') || '';
             const rawDuration = u.searchParams.get('duration') || '0';
+            const youtubeId = u.searchParams.get('youtubeId') || '';
+            const spotifyId = u.searchParams.get('spotifyId') || '';
 
             resolveEngine.resolveTrackMatch({
                 title: rawTitle,
@@ -1306,6 +1330,8 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 album: rawAlbum,
                 lang: rawLang,
                 era: rawEra,
+                youtubeId,
+                spotifyId,
                 duration: parseFloat(rawDuration) || 0
             }).then(resolved => {
                 if (resolved && resolved.success && resolved.track && resolved.track.streamUrl) {
@@ -1451,7 +1477,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
             });
-            res.end(JSON.stringify({ success: true, version: '9.2.5', build: 1796800000005, timestamp: Date.now() }));
+            res.end(JSON.stringify({ success: true, version: '9.2.6', build: 1796800000006, timestamp: Date.now() }));
             return;
         }
 
@@ -1899,46 +1925,14 @@ function isSameSongOrReprise(candTitle, seedTitle) {
         // -------------------------------------------------------------
         if (pathname.startsWith('/resolve-playlist') || pathname.startsWith('/api/resolve-playlist')) {
             const inputUrl = u.searchParams.get('url') || '';
-            const spotifyMatch = inputUrl.match(/(playlist|album|track)\/([a-zA-Z0-9]+)/);
-            if (spotifyMatch) {
-                const type = spotifyMatch[1];
-                const id = spotifyMatch[2];
-                const embedUrl = `https://open.spotify.com/embed/${type}/${id}`;
-                const sReq = https.get(embedUrl, {
-                    headers: {
-                        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'
-                    }
-                }, (sRes) => {
-                    let body = '';
-                    sRes.on('data', chunk => body += chunk);
-                    sRes.on('end', () => {
-                        try {
-                            const match = body.match(/<script id="__NEXT_DATA__" type="application\/json">([^<]+)<\/script>/);
-                            if (match) {
-                                const data = JSON.parse(match[1]);
-                                const entity = data.props?.pageProps?.state?.data?.entity;
-                                const title = entity?.title || entity?.name || 'Spotify Playlist';
-                                const cover = entity?.visualIdentity?.image?.[1]?.url || entity?.visualIdentity?.image?.[0]?.url || '';
-                                const trackList = entity?.trackList || [];
-                                const tracks = trackList.map(t => ({
-                                    title: t.title,
-                                    artist: t.subtitle || '',
-                                    duration: Math.round((t.duration || 0) / 1000)
-                                }));
-                                res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                                res.end(JSON.stringify({ success: true, platform: 'Spotify', title, cover, tracks, count: tracks.length }));
-                                return;
-                            }
-                        } catch (e) {}
-                        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                        res.end(JSON.stringify({ success: false, error: 'Could not extract Spotify tracks' }));
-                    });
-                });
-                sReq.on('error', (err) => {
-                    res.writeHead(502, { 'Content-Type': 'application/json' });
+            if (/(playlist|album|track)\/([a-zA-Z0-9]+)/.test(inputUrl) || /spotify\.link|spotify:/i.test(inputUrl)) {
+                importEngine.importSpotify(inputUrl).then(data => {
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                    res.end(JSON.stringify({ ...data, cover: data.artwork || '' }));
+                }).catch(err => {
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
                     res.end(JSON.stringify({ success: false, error: err.message }));
                 });
-                sReq.setTimeout(8000, () => sReq.destroy());
                 return;
             }
 

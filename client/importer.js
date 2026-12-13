@@ -28,25 +28,36 @@ class PlaylistImporter {
     async loadPlaylists() {
         const key = this.getStorageKey();
         const stored = localStorage.getItem(key);
-        if (stored) {
+        if (stored !== null) {
             try {
-                this.playlists = JSON.parse(stored);
+                const parsed = JSON.parse(stored);
+                this.playlists = Array.isArray(parsed) ? parsed : [];
             } catch (e) {
                 this.playlists = [];
             }
         } else {
             const legacy = localStorage.getItem('user_imported_playlists');
-            this.playlists = legacy ? JSON.parse(legacy) : [];
+            try {
+                const parsedLegacy = legacy ? JSON.parse(legacy) : [];
+                this.playlists = Array.isArray(parsedLegacy) ? parsedLegacy : [];
+            } catch (e) {
+                this.playlists = [];
+            }
         }
 
-        // Synchronize with IndexedDB (LosslessAudioDB)
+        // Synchronize with IndexedDB (LosslessAudioDB):
+        // localStorage is canonical when key exists (preserves backup Replace/delete operations);
+        // only recover from IndexedDB if localStorage key was never set / evicted.
         if (typeof window !== 'undefined' && window.OfflineEngine && typeof window.OfflineEngine.getPlaylistsFromDB === 'function') {
             try {
                 const dbPlaylists = await window.OfflineEngine.getPlaylistsFromDB();
-                if (Array.isArray(dbPlaylists) && dbPlaylists.length > 0) {
+                if (stored === null && this.playlists.length === 0 && Array.isArray(dbPlaylists) && dbPlaylists.length > 0) {
                     this.playlists = dbPlaylists;
-                } else if (this.playlists.length > 0) {
-                    window.OfflineEngine.savePlaylistsToDB(this.playlists);
+                    try { localStorage.setItem(key, JSON.stringify(this.playlists)); } catch (e) {}
+                } else if (stored !== null && typeof window.OfflineEngine.savePlaylistsToDB === 'function') {
+                    window.OfflineEngine.savePlaylistsToDB(this.playlists).catch(() => {});
+                } else if (this.playlists.length > 0 && typeof window.OfflineEngine.savePlaylistsToDB === 'function') {
+                    window.OfflineEngine.savePlaylistsToDB(this.playlists).catch(() => {});
                 }
             } catch (e) {}
         }
@@ -208,6 +219,7 @@ class PlaylistImporter {
                 album: this.decodeImportText(t.album || (data.type === 'album' ? data.title : '') || ''),
                 language: t.language || '',
                 duration: t.duration || 210,
+                durationEstimated: Boolean(t.durationEstimated),
                 artwork: bestArt,
                 image: bestArt,
                 artworkSource: artSource,
@@ -274,12 +286,29 @@ class PlaylistImporter {
             if (a) artFreq.set(a, (artFreq.get(a) || 0) + 1);
         });
         const needsRepairIndices = [];
+        const isWeakArtUrl = (url, src) => {
+            const u = String(url || '').trim().toLowerCase();
+            const s = String(src || '').trim().toLowerCase();
+            if (!u) return true;
+            if (s === 'playlist_fallback' || s === 'playlist_cover' || s === 'fallback' || s === 'youtube_thumb') return true;
+            return (
+                u.includes('icon-512') ||
+                u.includes('default_') ||
+                u.includes('omonk_logo') ||
+                u.includes('unsplash.com') ||
+                u.includes('/playlist') ||
+                u.includes('ytimg.com') ||
+                u.includes('img.youtube.com') ||
+                u.includes('yt3.ggpht.com') ||
+                u.includes('yt3.googleusercontent.com')
+            );
+        };
         pl.tracks.forEach((tr, idx) => {
             if (!tr || !tr.title) return;
             const art = (tr.artwork || tr.image || '').trim();
             const isSharedCover = Boolean((cover && art === cover && pl.tracks.length > 1) || (art && (artFreq.get(art) || 0) > 1));
-            const isFallback = !art || art.includes('icon-512') || art.includes('default_') || art.includes('omonk_logo') || art.includes('unsplash.com') || art.includes('/playlist');
-            if (force || isSharedCover || isFallback || tr.artworkSource === 'playlist_fallback' || tr.artworkSource === 'playlist_cover' || tr.artworkSource === 'fallback') {
+            const isWeak = isWeakArtUrl(art, tr.artworkSource);
+            if (force || isSharedCover || isWeak) {
                 needsRepairIndices.push(idx);
             }
         });
@@ -303,7 +332,11 @@ class PlaylistImporter {
                     title: tr.title,
                     artist: tr.artist || '',
                     album: tr.album || '',
-                    artwork: tr.artwork || tr.image || ''
+                    language: tr.language || '',
+                    era: tr.era || '',
+                    duration: tr.durationEstimated ? 0 : (tr.duration || 0),
+                    artwork: tr.artwork || tr.image || '',
+                    artworkSource: tr.artworkSource || ''
                 };
             });
             try {
@@ -329,6 +362,10 @@ class PlaylistImporter {
                             existing.artwork = newArt;
                             existing.image = newArt;
                             if (rep.artworkSource) existing.artworkSource = rep.artworkSource;
+                            const oldArtLow = String(existing.artist || '').trim().toLowerCase();
+                            if ((!oldArtLow || oldArtLow === 'various artists' || oldArtLow === 'spotify artist' || oldArtLow === 'unknown artist' || oldArtLow === 'youtube') && rep.artist) {
+                                existing.artist = this.decodeImportText(rep.artist);
+                            }
                             if (!existing.album && rep.album) existing.album = this.decodeImportText(rep.album);
                             if (!existing.language && rep.language) existing.language = rep.language;
                             if (!existing.resolvedId && rep.resolvedId) existing.resolvedId = rep.resolvedId;
@@ -341,11 +378,103 @@ class PlaylistImporter {
             }
         }
 
+        if (updatedCount > 0 && isWeakArtUrl(pl.artwork, '')) {
+            const firstClean = pl.tracks.find(t => t && (t.artwork || t.image) && !isWeakArtUrl(t.artwork || t.image, t.artworkSource));
+            if (firstClean) {
+                pl.artwork = firstClean.artwork || firstClean.image;
+            }
+        }
+
         if (updatedCount > 0) {
             this.savePlaylists();
         }
         if (onProgress) onProgress(100, updatedCount > 0 ? `Updated artwork for ${updatedCount} tracks!` : 'Artwork check complete.');
         return { updated: updatedCount, total: pl.tracks.length, playlist: pl };
+    }
+
+    updateTrackMetadata(track) {
+        if (!track || !Array.isArray(this.playlists) || this.playlists.length === 0) return false;
+        const targetId = String(track.id || '').trim();
+        const targetSp = String(track.spotifyId || '').trim();
+        const targetYt = String(track.youtubeId || '').trim();
+        const norm = (v) => String(v || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+        const targetTitle = norm(track.title);
+        const targetArtist = norm(track.artist || track.primaryArtist);
+
+        const isWeakArt = (url, src) => {
+            const u = String(url || '').trim().toLowerCase();
+            const s = String(src || '').trim().toLowerCase();
+            if (!u || s === 'playlist_fallback' || s === 'playlist_cover' || s === 'fallback' || s === 'youtube_thumb') return true;
+            return (
+                u.includes('icon-512') ||
+                u.includes('default_') ||
+                u.includes('omonk_logo') ||
+                u.includes('unsplash.com') ||
+                u.includes('/playlist') ||
+                u.includes('ytimg.com') ||
+                u.includes('img.youtube.com') ||
+                u.includes('yt3.ggpht.com') ||
+                u.includes('yt3.googleusercontent.com')
+            );
+        };
+        const isGenericArtist = (a) => {
+            const s = String(a || '').trim().toLowerCase();
+            return !s || s === 'various artists' || s === 'spotify artist' || s === 'unknown artist' || s === 'unknown' || s === 'youtube' || s === 'lossless artist';
+        };
+
+        let anyChanged = false;
+        const incomingArt = String(track.artwork || track.image || '').trim();
+        for (const pl of this.playlists) {
+            if (!pl || !Array.isArray(pl.tracks)) continue;
+            for (const existing of pl.tracks) {
+                if (!existing) continue;
+                const sameId =
+                    (targetId && String(existing.id || '').trim() === targetId) ||
+                    (targetSp && String(existing.spotifyId || '').trim() === targetSp) ||
+                    (targetYt && String(existing.youtubeId || '').trim() === targetYt);
+                const sameTitle = !sameId && targetTitle && norm(existing.title) === targetTitle && (!targetArtist || !norm(existing.artist) || norm(existing.artist) === targetArtist);
+                if (!sameId && !sameTitle) continue;
+
+                let rowChanged = false;
+                if (incomingArt && !isWeakArt(incomingArt, track.artworkSource) && isWeakArt(existing.artwork || existing.image, existing.artworkSource)) {
+                    existing.artwork = incomingArt;
+                    existing.image = incomingArt;
+                    existing.artworkSource = track.artworkSource || 'omonk';
+                    rowChanged = true;
+                }
+                if (isGenericArtist(existing.artist) && track.artist && !isGenericArtist(track.artist)) {
+                    existing.artist = this.decodeImportText(track.artist);
+                    rowChanged = true;
+                }
+                if (!existing.album && track.album) {
+                    existing.album = this.decodeImportText(track.album);
+                    rowChanged = true;
+                }
+                if (!existing.language && track.language) {
+                    existing.language = track.language;
+                    rowChanged = true;
+                }
+                if (!existing.resolvedId && track.resolvedId) {
+                    existing.resolvedId = track.resolvedId;
+                    rowChanged = true;
+                }
+                if (track.duration && (existing.durationEstimated || !existing.duration)) {
+                    existing.duration = track.duration;
+                    existing.durationEstimated = false;
+                    rowChanged = true;
+                }
+                if (rowChanged) {
+                    anyChanged = true;
+                    if (isWeakArt(pl.artwork, '') && incomingArt && !isWeakArt(incomingArt, track.artworkSource)) {
+                        pl.artwork = incomingArt;
+                    }
+                }
+            }
+        }
+        if (anyChanged) {
+            this.savePlaylists();
+        }
+        return anyChanged;
     }
 
     async importYouTube(url, onProgress = null) {
@@ -365,6 +494,7 @@ class PlaylistImporter {
         const tracks = rawTracks.map((t, idx) => {
             const trackArt = t.artwork || t.image || '';
             const bestArt = trackArt || ytCover || '';
+            const isYtThumb = /ytimg\.com|img\.youtube\.com|yt3\.ggpht\.com|yt3\.googleusercontent\.com/i.test(bestArt);
             return {
                 id: t.id || `yt_tr_${Date.now()}_${idx}`,
                 youtubeId: t.youtubeId || '',
@@ -378,7 +508,7 @@ class PlaylistImporter {
                 durationEstimated: Boolean(t.durationEstimated),
                 artwork: bestArt,
                 image: bestArt,
-                artworkSource: t.artworkSource || (trackArt ? 'track' : (ytCover ? 'playlist_fallback' : 'fallback')),
+                artworkSource: t.artworkSource || (isYtThumb ? 'youtube_thumb' : (trackArt ? 'track' : (ytCover ? 'playlist_fallback' : 'fallback'))),
                 streamUrl: t.streamUrl || '',
                 quality: 'FLAC / 320kbps Hi-Fi'
             };

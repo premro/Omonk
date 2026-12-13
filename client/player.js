@@ -931,6 +931,71 @@ class AudioPlayerEngine {
         }
     }
 
+    _isGenericOrLowQualityArtwork(url, track = null) {
+        const src = String(track?.artworkSource || '').trim().toLowerCase();
+        if (src === 'playlist_cover' || src === 'playlist_fallback' || src === 'fallback' || src === 'youtube_thumb') {
+            return true;
+        }
+        const u = String(url || '').trim().toLowerCase();
+        if (!u) return true;
+        return (
+            u.includes('icon-512') ||
+            u.includes('default_') ||
+            u.includes('omonk_logo') ||
+            u.includes('unsplash.com') ||
+            u.includes('/playlist') ||
+            u.includes('ytimg.com') ||
+            u.includes('img.youtube.com') ||
+            u.includes('yt3.ggpht.com') ||
+            u.includes('yt3.googleusercontent.com')
+        );
+    }
+
+    _isGenericArtistLabel(artist) {
+        const clean = String(artist || '').trim().toLowerCase();
+        return !clean || clean === 'various artists' || clean === 'spotify artist' || clean === 'unknown artist' || clean === 'unknown' || clean === 'youtube' || clean === 'youtube music' || clean === 'lossless artist' || clean === 'undefined';
+    }
+
+    _applyResolvedMetadata(track, resolved) {
+        if (!track || !resolved) return false;
+        let changed = false;
+        const resolvedArt = String(resolved.artwork || resolved.image || '').trim();
+        if (resolvedArt && !this._isGenericOrLowQualityArtwork(resolvedArt) && this._isGenericOrLowQualityArtwork(track.artwork || track.image, track)) {
+            track.artwork = resolvedArt;
+            track.image = resolvedArt;
+            track.artworkSource = 'omonk';
+            changed = true;
+        } else {
+            if (!track.image && resolved.image) track.image = resolved.image;
+            if (!track.artwork && resolved.artwork) track.artwork = resolved.artwork;
+        }
+        if (resolved.duration && (track.durationEstimated || !track.duration)) {
+            track.duration = resolved.duration;
+            track.durationEstimated = false;
+        } else {
+            track.duration = track.duration || resolved.duration;
+        }
+        if (this._isGenericArtistLabel(track.artist) && resolved.artist && !this._isGenericArtistLabel(resolved.artist)) {
+            track.artist = decodeMediaSessionText(resolved.artist);
+            changed = true;
+        }
+        if (!track.album && resolved.album) {
+            track.album = decodeMediaSessionText(resolved.album);
+            changed = true;
+        }
+        if (!track.language && resolved.language) {
+            track.language = resolved.language;
+        }
+        if (!track.year && resolved.year) {
+            track.year = resolved.year;
+        }
+        if (!track.resolvedId && resolved.id) {
+            track.resolvedId = resolved.id;
+        }
+        if (changed) track._metadataUpgraded = true;
+        return changed;
+    }
+
     async refreshStreamUrlForTrack(track, options = {}) {
         if (!track) return null;
         const { abortPrevious = false, externalSignal = null } = options || {};
@@ -963,7 +1028,7 @@ class AudioPlayerEngine {
             return null;
         }
 
-        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             return null;
         }
 
@@ -1009,20 +1074,7 @@ class AudioPlayerEngine {
                 }
                 track.streamUrl = su;
                 track._resolvedAt = Date.now();
-                track.image = track.image || data.track.image;
-                track.artwork = track.artwork || data.track.artwork;
-                if (data.track.duration && (track.durationEstimated || !track.duration)) {
-                    track.duration = data.track.duration;
-                    track.durationEstimated = false;
-                } else {
-                    track.duration = track.duration || data.track.duration;
-                }
-                if ((!track.artist || track.artist === 'Various Artists') && data.track.artist) {
-                    track.artist = decodeMediaSessionText(data.track.artist);
-                }
-                if (!track.album && data.track.album) {
-                    track.album = decodeMediaSessionText(data.track.album);
-                }
+                this._applyResolvedMetadata(track, data.track);
                 return su;
             }
         } catch (err) {
@@ -1920,6 +1972,10 @@ class AudioPlayerEngine {
                     const isStale = immediateTrack && immediateTrack._resolvedAt && (Date.now() - immediateTrack._resolvedAt > TWO_HOURS_MS);
                     if (immediateTrack && (!immediateTrack.streamUrl || isStale)) {
                         await this.refreshStreamUrlForTrack(immediateTrack);
+                        if (immediateTrack._metadataUpgraded && typeof window !== 'undefined' && window.Importer?.updateTrackMetadata) {
+                            window.Importer.updateTrackMetadata(immediateTrack);
+                            delete immediateTrack._metadataUpgraded;
+                        }
                     }
                     if (immediateTrack && immediateTrack.streamUrl) {
                         this._warmNextTrackResources(immediateTrack);
@@ -1941,7 +1997,14 @@ class AudioPlayerEngine {
                     const nxt = this.queue[nextIdx];
                     const isStale = nxt && nxt._resolvedAt && (Date.now() - nxt._resolvedAt > TWO_HOURS_MS);
                     if (nxt && (!nxt.streamUrl || isStale)) {
-                        resolveJobs.push(this.refreshStreamUrlForTrack(nxt));
+                        resolveJobs.push(
+                            this.refreshStreamUrlForTrack(nxt).then(() => {
+                                if (nxt._metadataUpgraded && typeof window !== 'undefined' && window.Importer?.updateTrackMetadata) {
+                                    window.Importer.updateTrackMetadata(nxt);
+                                    delete nxt._metadataUpgraded;
+                                }
+                            })
+                        );
                     }
                 }
                 if (resolveJobs.length > 0) {
@@ -2321,6 +2384,20 @@ class AudioPlayerEngine {
                 this._notifyQueueChange();
                 this.savePlaybackState();
             });
+            if (!isPodcast && !isBlobSource && this._isGenericOrLowQualityArtwork(track.artwork || track.image, track)) {
+                this.refreshStreamUrlForTrack(track, { abortPrevious: false }).then(() => {
+                    if (playToken !== this._playRequestToken) return;
+                    if (track._metadataUpgraded) {
+                        delete track._metadataUpgraded;
+                        if (typeof window !== 'undefined' && window.Importer?.updateTrackMetadata) {
+                            window.Importer.updateTrackMetadata(track);
+                        }
+                        this.updateMediaSession(track, true, true, true);
+                        if (this.onTrackChange) this.onTrackChange(track);
+                        this.savePlaybackState();
+                    }
+                }).catch(() => {});
+            }
         } else {
             this.updateMediaSession(track, true, false, true);
             queueMicrotask(() => {
@@ -2363,6 +2440,13 @@ class AudioPlayerEngine {
             }
 
             playPromise = configureAndPlaySync(finalUrl);
+            if (track._metadataUpgraded) {
+                delete track._metadataUpgraded;
+                if (typeof window !== 'undefined' && window.Importer?.updateTrackMetadata) {
+                    window.Importer.updateTrackMetadata(track);
+                }
+                if (this.onTrackChange) this.onTrackChange(track);
+            }
             this.notifyInstancePlaybackStart();
             this.updateMediaSession(track, true, true, true);
             this.savePlaybackState();
@@ -3029,6 +3113,8 @@ class AudioPlayerEngine {
         const fallbackIconUrl = window.location.origin + '/icon-512.png';
         if (!artUrl || artUrl.startsWith('data:') || artUrl.startsWith('blob:')) {
             artUrl = fallbackIconUrl;
+        } else if (artUrl.startsWith('//')) {
+            artUrl = 'https:' + artUrl;
         } else if (!artUrl.startsWith('http')) {
             try {
                 artUrl = new URL(artUrl, window.location.href).href;

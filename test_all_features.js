@@ -306,6 +306,7 @@ async function runAllFeatureTests() {
             audioSession: { type: 'auto' },
             platform: 'MacIntel',
             maxTouchPoints: 0,
+            onLine: true,
             userAgent: 'OmonkTestRunner'
         },
         AudioContext: createMockAudioContext,
@@ -1008,6 +1009,615 @@ async function runAllFeatureTests() {
         appSrc.includes('AudioPlayer.playTrackWithVibeRadio(selected)'),
         'Side panel recommendation click & fallback fill verified'
     );
+
+    // SECTION 13: v9.2.6 BACKUP/RESTORE, GLOBAL+REGIONAL HIT CHARTS, STRICT TAMIL RECS & RESPONSIVE UI
+    console.log('\n>>> [SECTION 13: v9.2.6 BACKUP, HIT CHARTS, STRICT TAMIL & RESPONSIVE UI]');
+
+    // 1. Version parity across package.json, version.json, sw.js, index.html, app.js, /api/version
+    const pkgJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+    const verJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'client', 'version.json'), 'utf8'));
+    const swSrc = fs.readFileSync(path.join(__dirname, 'client', 'sw.js'), 'utf8');
+    const apiVerRes = await fetch(`http://127.0.0.1:${port}/api/version`).then(r => r.json());
+    assertTest(
+        'FEAT-VER-01: Version 9.2.6 synchronized across package.json, version.json, sw.js, index.html, app.js & /api/version',
+        pkgJson.version === '9.2.6' &&
+        verJson.version === '9.2.6' &&
+        swSrc.includes('lossless-studio-v9.2.6') &&
+        htmlSrc.includes('?v=9.2.6') &&
+        htmlSrc.includes("showUpdateAvailableUI('9.2.6')") &&
+        appSrc.includes('CURRENT_APP_VERSION = "9.2.6"') &&
+        apiVerRes.version === '9.2.6',
+        `pkg=${pkgJson.version}, ver=${verJson.version}, api=${apiVerRes.version}`
+    );
+
+    // 2. chartsData.json JSON validity & Global + Tamil/English/Telugu/Hindi Hit Charts coverage
+    const apiChartsJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'api', 'chartsData.json'), 'utf8'));
+    const clientChartsJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'client', 'chartsData.json'), 'utf8'));
+    const hasGlobalCatalog = (cfg) => (
+        Array.isArray(cfg?.languages) &&
+        cfg.languages.some(l => l.code === 'global') &&
+        Array.isArray(cfg?.charts?.global?.daily) && cfg.charts.global.daily.length >= 10 &&
+        Array.isArray(cfg?.charts?.global?.weekly) && cfg.charts.global.weekly.length >= 10 &&
+        Array.isArray(cfg?.charts?.global?.monthly) && cfg.charts.global.monthly.length >= 10
+    );
+    assertTest(
+        'FEAT-CHR-02: api/chartsData.json and client/chartsData.json parse cleanly & include Global Top 50 across daily/weekly/monthly',
+        hasGlobalCatalog(apiChartsJson) && hasGlobalCatalog(clientChartsJson),
+        `GlobalDaily=${apiChartsJson.charts?.global?.daily?.length}, GlobalWeekly=${apiChartsJson.charts?.global?.weekly?.length}, GlobalMonthly=${apiChartsJson.charts?.global?.monthly?.length}`
+    );
+
+    const chartMarkets = ['tamil', 'english', 'telugu', 'hindi', 'global', 'all'];
+    const chartResponses = await Promise.all(
+        chartMarkets.map(m => fetch(`http://127.0.0.1:${port}/api/charts?type=daily&lang=${m}`).then(r => r.json()))
+    );
+    const allMarketsPopulated = chartResponses.every(r => r?.success && Array.isArray(r.tracks) && r.tracks.length >= 5);
+    const englishTracksClean = (chartResponses[1]?.tracks || []).every(t => String(t.language || 'english').toLowerCase() === 'english');
+    const globalWeeklyRes = await fetch(`http://127.0.0.1:${port}/api/charts?type=weekly&lang=global`).then(r => r.json());
+    assertTest(
+        'FEAT-CHR-03: /api/charts serves Tamil, English, Telugu, Hindi, Global & All Charts across timeframes',
+        allMarketsPopulated &&
+        englishTracksClean &&
+        Boolean(globalWeeklyRes?.success) &&
+        Array.isArray(globalWeeklyRes?.tracks) &&
+        globalWeeklyRes.tracks.length >= 8,
+        `Counts=[${chartResponses.map((r, i) => `${chartMarkets[i]}:${r?.tracks?.length || 0}`).join(', ')}]`
+    );
+
+    // 3. Spotify Hit Chart UI, Responsive Auto-Fit, HTML Escaping & Sync Regression Checks
+    assertTest(
+        'FEAT-UI-05: Spotify hit-chart showcase, responsive tablet/mobile auto-fit CSS, escaping & safe sync wiring present',
+        appSrc.includes('CHART_MARKET_CONFIG') &&
+        appSrc.includes('spotify-chart-hero') &&
+        appSrc.includes('home-chart-markets') &&
+        !appSrc.includes('prof_${localStorage') &&
+        cssSrc.includes('.spotify-chart-hero') &&
+        cssSrc.includes('.chart-market-pill.active') &&
+        cssSrc.includes('max-width: 1180px') &&
+        cssSrc.includes('max-width: 420px') &&
+        htmlSrc.includes('accept=".json,application/json,text/plain,*/*"'),
+        'Chart showcase, responsive CSS, escaping, and Android JSON picker verified'
+    );
+
+    // 4. Strict Tamil Recommendation Enforcement (Zero English Leakage)
+    const englishLeakerCand = {
+        id: 'en_same_artist',
+        title: 'English Single Track',
+        artist: 'Anirudh Ravichander',
+        album: 'English OST',
+        language: 'english',
+        mood: 'romantic',
+        genre: 'pop'
+    };
+    const tamilValidCand = {
+        id: 'ta_valid_cand',
+        title: 'Uyire Uyire',
+        artist: 'A.R. Rahman',
+        album: 'Bombay',
+        language: 'tamil',
+        mood: 'romantic',
+        genre: 'melody'
+    };
+    const tamilSeed = {
+        id: 'ta_seed_strict',
+        title: 'Munbe Vaa',
+        artist: 'Anirudh Ravichander',
+        album: 'Sillunu Oru Kaadhal',
+        language: 'tamil',
+        mood: 'romantic'
+    };
+    Rec.clearHistory();
+    Rec.recordPlayed(tamilValidCand);
+    const recStrictRes = Rec.filterEligibleCandidates([englishLeakerCand, tamilValidCand], {
+        currentTrack: tamilSeed,
+        mutateState: false
+    });
+    const nextStrictVibe = vibeEngine.getNextVibeTrack(tamilSeed, [englishLeakerCand, tamilValidCand], [], 'tamil');
+    assertTest(
+        'FEAT-REC-09: Recommender & VibeEngine strictly block English tracks during Tamil playback even with shared artist or exhausted pool',
+        recStrictRes.eligible.every(t => t.id !== 'en_same_artist') &&
+        nextStrictVibe?.id === 'ta_valid_cand',
+        `RecEligible=[${recStrictRes.eligible.map(t => t.id).join(',')}], VibePick=${nextStrictVibe?.id}`
+    );
+
+    const detectedSrvTamil = vibeServer.detectLanguage({ title: 'Jailer 2 Theme [Tamil]', artist: 'Sai Abhyankkar', album: 'Jailer 2' });
+    const katchiServerRadio = await vibeServer.curateRadioQueue({
+        title: 'Katchi Sera',
+        artist: 'Sai Abhyankkar',
+        album: 'Single'
+    });
+    assertTest(
+        'FEAT-VIBE-13: Server vibe engine detects Tamil composer/tag metadata & curates Tamil radio without English leakage',
+        detectedSrvTamil === 'tamil' &&
+        katchiServerRadio.seed?.lang === 'tamil' &&
+        Array.isArray(katchiServerRadio.tracks) &&
+        katchiServerRadio.tracks.length >= 3 &&
+        katchiServerRadio.tracks.every(t => vibeServer.detectLanguage(t) !== 'english'),
+        `Detected=${detectedSrvTamil}, SeedLang=${katchiServerRadio.seed?.lang}, Count=${katchiServerRadio.tracks?.length || 0}`
+    );
+
+    // 5. Backup Export, Cross-Profile Remapping, Replace, Merge & Canonical LocalStorage Precedence
+    const backupStartToken = 'const BACKUP_SKIP_KEYS = new Set([';
+    const backupEndToken = 'function initBackupAndRestore()';
+    const bStart = appSrc.indexOf(backupStartToken);
+    const bEnd = appSrc.indexOf(backupEndToken, bStart);
+    assertTest('FEAT-BKP-00: Located production OmonkBackup module slice in client/app.js', bStart > 0 && bEnd > bStart);
+
+    const backupCodeSlice = appSrc.slice(bStart, bEnd);
+    const bMap = new Map();
+    const bLocalStorage = {
+        get length() { return bMap.size; },
+        key(idx) { return Array.from(bMap.keys())[idx] ?? null; },
+        getItem(k) { return bMap.has(k) ? bMap.get(k) : null; },
+        setItem(k, v) { bMap.set(String(k), String(v)); },
+        removeItem(k) { bMap.delete(String(k)); },
+        clear() { bMap.clear(); }
+    };
+    let revokedEarly = false;
+    let revokedDeferred = false;
+    let dbPlaylistsState = [{ id: 'stale_db_pl', name: 'Stale IndexedDB Playlist', tracks: [] }];
+    let dbLikedState = [{ id: 'stale_like', title: 'Stale Like' }];
+    let recReloaded = false;
+    let recIdbSynced = false;
+    const backupSandbox = {
+        console,
+        Map,
+        Set,
+        Array,
+        Object,
+        String,
+        Number,
+        Boolean,
+        Math,
+        Date,
+        JSON,
+        Promise,
+        CURRENT_APP_VERSION: '9.2.6',
+        IS_NATIVE_CAPACITOR: false,
+        Blob: function(parts, opts) { this.parts = parts; this.type = opts?.type; },
+        URL: {
+            createObjectURL: () => 'blob:omonk-test-backup',
+            revokeObjectURL: () => { revokedEarly = true; }
+        },
+        setTimeout: (fn, ms) => {
+            if (ms >= 60000) revokedDeferred = true;
+            return 1;
+        },
+        localStorage: bLocalStorage,
+        likedTracksMap: new Map(),
+        loadLikedTracks: async () => {},
+        saveLikedTracks: () => {},
+        checkBackupStatus: () => {},
+        requestPersistentStorage: async () => true,
+        showToast: () => {},
+        document: {
+            body: { appendChild() {}, removeChild() {} },
+            createElement: () => ({ click() {} }),
+            getElementById: () => null
+        },
+        ProfileManager: {
+            getActiveProfileId: () => 'prof_local_primary',
+            getStorageKey: (suffix) => `lossless_prof_local_primary_${suffix}`,
+            detectDeviceName: () => 'Test Mac',
+            init() {}
+        },
+        Importer: {
+            playlists: [],
+            savePlaylists() {}
+        },
+        OfflineEngine: {
+            replacePlaylistsInDB: async (pls) => { dbPlaylistsState = pls; },
+            replaceLikedTracksInDB: async (likes) => { dbLikedState = likes; }
+        },
+        Recommender: {
+            reloadForProfile: () => { recReloaded = true; },
+            syncStateToIndexedDB: async () => { recIdbSynced = true; }
+        },
+        window: null
+    };
+    backupSandbox.window = backupSandbox;
+    vm.runInNewContext(backupCodeSlice, backupSandbox, { filename: 'backupSlice.js' });
+
+    const Bkp = backupSandbox.OmonkBackup;
+    bLocalStorage.setItem('omonk_api_origin', 'https://custom-api.test');
+    bLocalStorage.setItem('lossless_prof_local_primary_playlists', JSON.stringify([
+        { id: 'pl_curr', name: 'Current Studio', tracks: [{ id: 'tr_a', title: 'Track A', artwork: 'https://img/a.jpg' }] }
+    ]));
+    bLocalStorage.setItem('lossless_prof_local_primary_liked_tracks_data', JSON.stringify([
+        { id: 'lk_1', title: 'Liked One' }
+    ]));
+    bLocalStorage.setItem('lossless_prof_local_primary_liked_tracks_ids', JSON.stringify(['lk_1']));
+    bLocalStorage.setItem('lossless_prof_local_primary_recommender_state_v1', JSON.stringify({
+        recentlyPlayedIds: ['tr_a'],
+        playCounts: { tr_a: 2 }
+    }));
+
+    const targetMergedProf = Bkp.mergeBackupData({
+        lossless_prof_phone_999_playlists: JSON.stringify([
+            { id: 'pl_curr', name: 'Current Studio', tracks: [{ id: 'tr_b', title: 'Track B' }] },
+            { id: 'pl_phone', name: 'Phone Mix', tracks: [{ id: 'tr_c', title: 'Track C' }] }
+        ]),
+        lossless_prof_phone_999_liked_tracks_data: JSON.stringify([
+            { id: 'lk_2', title: 'Liked Two' }
+        ]),
+        lossless_prof_phone_999_recommender_state_v1: JSON.stringify({
+            recentlyPlayedIds: ['tr_d'],
+            playCounts: { tr_a: 5, tr_d: 3 }
+        })
+    }, 'prof_phone_999');
+
+    const mergedPls = JSON.parse(bLocalStorage.getItem('lossless_prof_local_primary_playlists') || '[]');
+    const mergedLikedData = JSON.parse(bLocalStorage.getItem('lossless_prof_local_primary_liked_tracks_data') || '[]');
+    const mergedLikedIds = JSON.parse(bLocalStorage.getItem('lossless_prof_local_primary_liked_tracks_ids') || '[]');
+    const mergedRecState = JSON.parse(bLocalStorage.getItem('lossless_prof_local_primary_recommender_state_v1') || '{}');
+    assertTest(
+        'FEAT-BKP-01: Merge backup remaps source profile to active profile, combines playlists/likes without cross-type mixing & merges recommender state',
+        targetMergedProf === 'prof_local_primary' &&
+        mergedPls.length === 2 &&
+        mergedPls.find(p => p.id === 'pl_curr')?.tracks?.length === 2 &&
+        mergedLikedData.length === 2 &&
+        !mergedPls.some(p => p.id === 'lk_2' || p.title === 'Liked Two') &&
+        mergedLikedIds.includes('lk_1') &&
+        mergedLikedIds.includes('lk_2') &&
+        mergedRecState.playCounts?.tr_a === 5 &&
+        mergedRecState.playCounts?.tr_d === 3,
+        `MergedPls=${mergedPls.length}, Likes=${mergedLikedData.length}, RecPlayA=${mergedRecState.playCounts?.tr_a}`
+    );
+
+    const replaceTarget = Bkp.replaceBackupData({
+        app: 'my-music-site',
+        version: '1.1',
+        activeProfileId: 'prof_old_desktop',
+        data: {
+            lossless_prof_old_desktop_playlists: JSON.stringify([
+                { id: 'pl_rep', name: 'Restored Solo', tracks: [{ id: 'tr_r1', title: 'Restored Song' }] }
+            ]),
+            lossless_prof_old_desktop_liked_tracks_data: JSON.stringify([
+                { id: 'lk_r1', title: 'Restored Like' }
+            ])
+        }
+    });
+    backupSandbox.likedTracksMap = new Map([['lk_r1', { id: 'lk_r1', title: 'Restored Like' }]]);
+    await Bkp.syncRestoredStateToIndexedDB(replaceTarget);
+    Bkp.exportBackup();
+    const replacedPls = JSON.parse(bLocalStorage.getItem('lossless_prof_local_primary_playlists') || '[]');
+    assertTest(
+        'FEAT-BKP-02: Replace backup restores exact profile state, preserves omonk_api_origin, syncs IndexedDB & defers blob URL revocation',
+        replaceTarget === 'prof_local_primary' &&
+        bLocalStorage.getItem('omonk_api_origin') === 'https://custom-api.test' &&
+        replacedPls.length === 1 &&
+        replacedPls[0].id === 'pl_rep' &&
+        Array.isArray(dbPlaylistsState) && dbPlaylistsState.length === 1 && dbPlaylistsState[0].id === 'pl_rep' &&
+        Array.isArray(dbLikedState) && dbLikedState.length === 1 && dbLikedState[0].id === 'lk_r1' &&
+        recReloaded && recIdbSynced && !revokedEarly && revokedDeferred,
+        `OriginPreserved=${bLocalStorage.getItem('omonk_api_origin')}, DBPlaylists=${dbPlaylistsState.length}, DeferredRevoke=${revokedDeferred}`
+    );
+
+    sandbox.localStorage.setItem(sandbox.Importer.getStorageKey(), '[]');
+    let staleDbSyncedWith = null;
+    sandbox.OfflineEngine = {
+        getPlaylistsFromDB: async () => [{ id: 'zombie_pl', name: 'Zombie DB Playlist', tracks: [{ id: 'z1', title: 'Zombie' }] }],
+        savePlaylistsToDB: async (pls) => { staleDbSyncedWith = pls; }
+    };
+    await sandbox.Importer.loadPlaylists();
+    assertTest(
+        'FEAT-IMP-12: Importer.loadPlaylists honors empty canonical localStorage ([]) instead of resurrecting stale IndexedDB playlists',
+        Array.isArray(sandbox.Importer.playlists) &&
+        sandbox.Importer.playlists.length === 0 &&
+        Array.isArray(staleDbSyncedWith) &&
+        staleDbSyncedWith.length === 0,
+        `LoadedLen=${sandbox.Importer.playlists?.length}, SyncedDBLen=${staleDbSyncedWith?.length}`
+    );
+
+    // SECTION 14: PAGINATED SPOTIFY & YOUTUBE IMPORT, MV/DASH PLAYBACK RESOLUTION & BANNER UPGRADES
+    console.log('\n>>> [SECTION 14: PAGINATED SPOTIFY & YOUTUBE IMPORT + BANNER UPGRADES]');
+    {
+        const https = require('https');
+        const { EventEmitter } = require('events');
+        const resolveEngine = require('./api/resolveEngine.js');
+        const origHttpsGet = https.get;
+        const origHttpsRequest = https.request;
+
+        const makeMockResponse = (statusCode, headers, bodyStr, cb) => {
+            const res = new EventEmitter();
+            res.statusCode = statusCode;
+            res.headers = headers || {};
+            res.resume = () => {};
+            process.nextTick(() => {
+                if (typeof cb === 'function') cb(res);
+                res.emit('data', bodyStr);
+                res.emit('end');
+            });
+            return res;
+        };
+        const makeMockClientReq = () => {
+            const req = new EventEmitter();
+            req.setTimeout = () => req;
+            req.destroy = () => {};
+            req.write = () => {};
+            req.end = () => {};
+            return req;
+        };
+
+        try {
+            // 1. Mock Spotify API (>100 tracks across 2 pages) & YouTube HTML fallback
+            const spItemsPage1 = Array.from({ length: 100 }, (_, i) => ({
+                track: {
+                    id: `spTrack${String(i + 1).padStart(3, '0')}`,
+                    name: `Spotify Track ${i + 1}`,
+                    duration_ms: (180 + (i % 60)) * 1000,
+                    artists: [{ name: `Artist ${i + 1}` }],
+                    album: {
+                        name: `Album ${i + 1}`,
+                        images: [{ url: `https://i.scdn.co/image/sp_art_${i + 1}` }]
+                    }
+                }
+            }));
+            const spItemsPage2 = Array.from({ length: 35 }, (_, i) => ({
+                track: {
+                    id: `spTrack${String(101 + i).padStart(3, '0')}`,
+                    name: `Spotify Track ${101 + i}`,
+                    duration_ms: (200 + i) * 1000,
+                    artists: [{ name: `Artist ${101 + i}` }],
+                    album: {
+                        name: `Album ${101 + i}`,
+                        images: [{ url: `https://i.scdn.co/image/sp_art_${101 + i}` }]
+                    }
+                }
+            }));
+
+            https.get = (...args) => {
+                const first = args[0];
+                const urlStr = typeof first === 'string' ? first : (first instanceof URL ? first.href : '');
+                const cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
+                if (urlStr.startsWith('https://open.spotify.com/get_access_token')) {
+                    makeMockResponse(200, { 'content-type': 'application/json' }, JSON.stringify({ accessToken: 'tok_mock_135' }), cb);
+                    return makeMockClientReq();
+                }
+                if (urlStr.startsWith('https://api.spotify.com/v1/playlists/pl135mock/tracks')) {
+                    makeMockResponse(200, { 'content-type': 'application/json' }, JSON.stringify({
+                        items: spItemsPage2,
+                        next: null,
+                        total: 135
+                    }), cb);
+                    return makeMockClientReq();
+                }
+                if (urlStr.startsWith('https://api.spotify.com/v1/playlists/pl135mock')) {
+                    makeMockResponse(200, { 'content-type': 'application/json' }, JSON.stringify({
+                        id: 'pl135mock',
+                        name: 'Mega 135 Spotify Hits',
+                        images: [{ url: 'https://image-cdn-fa.spotifycdn.com/playlist/cover135.jpg' }],
+                        tracks: {
+                            items: spItemsPage1,
+                            next: 'https://api.spotify.com/v1/playlists/pl135mock/tracks?offset=100&limit=100',
+                            total: 135
+                        }
+                    }), cb);
+                    return makeMockClientReq();
+                }
+                if (urlStr.startsWith('https://www.youtube.com/playlist?list=PLHTMLFALLBACK')) {
+                    const ytInitData = {
+                        metadata: { playlistMetadataRenderer: { title: 'HTML Fallback Mix' } },
+                        contents: {
+                            twoColumnBrowseResultsRenderer: {
+                                tabs: [{
+                                    tabRenderer: {
+                                        content: {
+                                            sectionListRenderer: {
+                                                contents: [{
+                                                    itemSectionRenderer: {
+                                                        contents: [{
+                                                            playlistVideoListRenderer: {
+                                                                contents: [
+                                                                    { playlistVideoRenderer: { videoId: 'vidHtmlOne11', title: { runs: [{ text: 'Love Today - Yenna Azhago' }] }, shortBylineText: { runs: [{ text: 'Siva C.' }] }, lengthSeconds: '245', thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/vidHtmlOne11/hqdefault.jpg' }] } } },
+                                                                    { playlistVideoRenderer: { videoId: 'vidHtmlTwo22', title: { runs: [{ text: 'Yuvan Shankar Raja - Oru Naalil' }] }, shortBylineText: { runs: [{ text: 'Think Music' }] }, lengthSeconds: '310', thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/vidHtmlTwo22/hqdefault.jpg' }] } } }
+                                                                ]
+                                                            }
+                                                        }]
+                                                    }
+                                                }]
+                                            }
+                                        }
+                                    }
+                                }]
+                            }
+                        }
+                    };
+                    const htmlDoc = `<html><script>var ytInitialData = ${JSON.stringify(ytInitData)};</script></html>`;
+                    makeMockResponse(200, { 'content-type': 'text/html' }, htmlDoc, cb);
+                    return makeMockClientReq();
+                }
+                if (urlStr.startsWith('https://music.youtube.com/playlist?list=')) {
+                    makeMockResponse(200, { 'content-type': 'text/html' }, '<html></html>', cb);
+                    return makeMockClientReq();
+                }
+                return origHttpsGet.apply(https, args);
+            };
+
+            https.request = (...args) => {
+                const first = args[0];
+                const urlStr = typeof first === 'string'
+                    ? first
+                    : (first instanceof URL ? first.href : `${first?.hostname || ''}${first?.path || ''}`);
+                const cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
+                if (urlStr.includes('youtubei/v1/browse')) {
+                    let reqBody = '';
+                    const req = new EventEmitter();
+                    req.setTimeout = () => req;
+                    req.destroy = () => {};
+                    req.write = (chunk) => { reqBody += String(chunk || ''); };
+                    req.end = () => {
+                        let parsed = {};
+                        try { parsed = JSON.parse(reqBody || '{}'); } catch (e) {}
+                        if (String(parsed.browseId || '').includes('PLHTMLFALLBACK')) {
+                            makeMockResponse(200, { 'content-type': 'application/json' }, JSON.stringify({ header: { playlistHeaderRenderer: { title: { simpleText: 'Empty Browse Header' } } } }), cb);
+                            return;
+                        }
+                        if (parsed.continuation === 'yt_page_2_tok') {
+                            makeMockResponse(200, { 'content-type': 'application/json' }, JSON.stringify({
+                                onResponseReceivedActions: [{
+                                    appendContinuationItemsAction: {
+                                        continuationItems: [
+                                            { playlistVideoRenderer: { videoId: 'vidPage2One', title: { runs: [{ text: 'Love Today - Yenna Azhago' }] }, shortBylineText: { runs: [{ text: 'Siva C.' }] }, lengthSeconds: '245', thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/vidPage2One/hqdefault.jpg' }] } } },
+                                            { playlistVideoRenderer: { videoId: 'vidPage2Two', title: { runs: [{ text: 'Beggin - Madcon' }] }, shortBylineText: { runs: [{ text: 'Madcon' }] }, lengthSeconds: '215', thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/vidPage2Two/hqdefault.jpg' }] } } }
+                                        ]
+                                    }
+                                }]
+                            }), cb);
+                            return;
+                        }
+                        makeMockResponse(200, { 'content-type': 'application/json' }, JSON.stringify({
+                            header: { musicDetailHeaderRenderer: { title: { runs: [{ text: 'Paginated YT Music Mix' }] }, thumbnail: { croppedSquareThumbnailRenderer: { thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/covervid/hqdefault.jpg' }] } } } } },
+                            contents: {
+                                singleColumnBrowseResultsRenderer: {
+                                    tabs: [{
+                                        tabRenderer: {
+                                            content: {
+                                                sectionListRenderer: {
+                                                    contents: [{
+                                                        musicPlaylistShelfRenderer: {
+                                                            contents: [
+                                                                { musicResponsiveListItemRenderer: { playlistItemData: { videoId: 'vidPage1One' }, flexColumns: [{ musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Anirudh Ravichander - Arabic Kuthu' }] } } }, { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Anirudh Ravichander' }] } } }], fixedColumns: [{ musicResponsiveListItemFixedColumnRenderer: { text: { simpleText: '4:39' } } }], thumbnail: { musicThumbnailRenderer: { thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/vidPage1One/hqdefault.jpg' }] } } } } },
+                                                                { playlistVideoRenderer: { videoId: 'vidPage1Two', title: { runs: [{ text: 'Munbe Vaa' }] }, shortBylineText: { runs: [{ text: 'A.R. Rahman' }] }, lengthSeconds: '355', thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/vidPage1Two/hqdefault.jpg' }] } } },
+                                                                { continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token: 'yt_page_2_tok' } } } }
+                                                            ]
+                                                        }
+                                                    }]
+                                                }
+                                            }
+                                        }
+                                    }]
+                                }
+                            }
+                        }), cb);
+                    };
+                    return req;
+                }
+                return origHttpsRequest.apply(https, args);
+            };
+
+            const spPaginated = await importSpotify('https://open.spotify.com/playlist/pl135mock?si=mobile');
+            const spIdsValid = (spPaginated.tracks || []).every((t, i) => t.spotifyId === `spTrack${String(i + 1).padStart(3, '0')}` && t.spotifyId !== 'pl135mock');
+            const spArtUnique = (spPaginated.tracks || []).every((t, i) => t.artwork === `https://i.scdn.co/image/sp_art_${i + 1}` && t.artworkSource === 'spotify_track');
+            assertTest(
+                'FEAT-IMP-13: Spotify playlist import paginates beyond 100 tracks (135/135), preserves real track spotifyId & per-track album banners',
+                Boolean(spPaginated.success) &&
+                spPaginated.count === 135 &&
+                spPaginated.tracks.length === 135 &&
+                spIdsValid &&
+                spArtUnique,
+                `Count=${spPaginated.count}, Track135=${spPaginated.tracks?.[134]?.spotifyId}`
+            );
+
+            const [ytPaginated, ytHtmlRecovered, dashMvResolved, ytRepaired] = await Promise.all([
+                importYouTube('https://music.youtube.com/playlist?list=PLPAGINATED2P'),
+                importYouTube('https://www.youtube.com/playlist?list=PLHTMLFALLBACK'),
+                resolveEngine.resolveTrackMatch({
+                    title: 'Love Today - Yenna Azhago',
+                    artist: 'Siva C.',
+                    youtubeId: 'mv_long_intro',
+                    duration: 420
+                }),
+                repairTracksArtwork([
+                    {
+                        id: 'yt_rep_1',
+                        youtubeId: 'vidPage2One',
+                        title: 'Yenna Azhago',
+                        artist: 'Various Artists',
+                        artwork: 'https://i.ytimg.com/vi/vidPage2One/hqdefault.jpg',
+                        artworkSource: 'youtube_thumb'
+                    }
+                ], 'https://i.ytimg.com/vi/vidPage2One/hqdefault.jpg')
+            ]);
+            const ytRepArt = ytRepaired?.[0]?.artwork || '';
+            assertTest(
+                'FEAT-IMP-14: YouTube paginates continuations, falls back to HTML scrape when browse empty, resolves Movie-Song & MV intros, and upgrades ytimg thumbnails',
+                ytPaginated.success && ytPaginated.tracks.length === 4 &&
+                ytHtmlRecovered.success && ytHtmlRecovered.tracks.length === 2 &&
+                dashMvResolved.success && dashMvResolved.track?.title === 'Yenna Azhago' &&
+                ytRepaired?.[0]?.artworkSource === 'omonk' && !ytRepArt.includes('ytimg.com'),
+                `YTPages=${ytPaginated.tracks?.length}, HTMLFallback=${ytHtmlRecovered.tracks?.length}, DashMV=${dashMvResolved.track?.title}, RepairedSrc=${ytRepaired?.[0]?.artworkSource}`
+            );
+        } finally {
+            https.get = origHttpsGet;
+            https.request = origHttpsRequest;
+        }
+
+        // Client playback live artwork & metadata upgrade + // URL normalization
+        const origSandboxFetch = sandbox.fetch;
+        const origOnTrackChange = sandbox.AudioPlayer.onTrackChange;
+        try {
+            const ytPlayTrack = {
+                id: 'yt_live_1',
+                youtubeId: 'vidLiveUpgrade',
+                title: 'Yenna Azhago',
+                artist: 'Various Artists',
+                album: '',
+                duration: 210,
+                durationEstimated: true,
+                artwork: 'https://i.ytimg.com/vi/vidLiveUpgrade/hqdefault.jpg',
+                image: 'https://i.ytimg.com/vi/vidLiveUpgrade/hqdefault.jpg',
+                artworkSource: 'youtube_thumb'
+            };
+            sandbox.Importer.playlists = [{
+                id: 'pl_yt_live_test',
+                name: 'YT Live Banner Upgrade',
+                source: 'YouTube',
+                artwork: 'https://i.ytimg.com/vi/vidLiveUpgrade/hqdefault.jpg',
+                tracks: [{ ...ytPlayTrack }]
+            }];
+            sandbox.Importer.savePlaylists();
+
+            sandbox.fetch = async (url, options) => {
+                if (String(url).includes('/api/resolve')) {
+                    return {
+                        ok: true,
+                        json: async () => ({
+                            success: true,
+                            track: {
+                                id: 'kjloyEJX',
+                                title: 'Yenna Azhago',
+                                artist: 'Siva C.',
+                                album: 'Love Today',
+                                language: 'tamil',
+                                duration: 245,
+                                artwork: '//aac.saavncdn.com/617/yenna_500x500.jpg',
+                                image: '//aac.saavncdn.com/617/yenna_500x500.jpg',
+                                streamUrl: 'https://aac.saavncdn.com/617/yenna_160.mp4'
+                            }
+                        })
+                    };
+                }
+                return origSandboxFetch(url, options);
+            };
+
+            const trackChangeArts = [];
+            sandbox.AudioPlayer.onTrackChange = (tr) => {
+                trackChangeArts.push(tr?.artwork || '');
+            };
+
+            await sandbox.AudioPlayer.playTrack(ytPlayTrack, [ytPlayTrack], 0);
+            const savedPlsAfterPlay = JSON.parse(sandbox.localStorage.getItem(sandbox.Importer.getStorageKey()) || '[]');
+            const savedTrackAfterPlay = savedPlsAfterPlay[0]?.tracks?.[0];
+            const msArtSrc = msMock.metadata?.artwork?.[0]?.src || '';
+
+            assertTest(
+                'FEAT-PLY-15: Client playTrack upgrades ytimg/fallback banners & metadata live, normalizes // MediaSession URLs, and persists clean metadata',
+                ytPlayTrack.artwork === '//aac.saavncdn.com/617/yenna_500x500.jpg' &&
+                ytPlayTrack.artworkSource === 'omonk' &&
+                ytPlayTrack.artist === 'Siva C.' &&
+                ytPlayTrack.album === 'Love Today' &&
+                ytPlayTrack.streamUrl?.includes('_320.mp4') &&
+                trackChangeArts.includes('//aac.saavncdn.com/617/yenna_500x500.jpg') &&
+                msArtSrc === 'https://aac.saavncdn.com/617/yenna_500x500.jpg' &&
+                savedTrackAfterPlay?.artwork === '//aac.saavncdn.com/617/yenna_500x500.jpg' &&
+                !savedTrackAfterPlay?.streamUrl,
+                `Art=${ytPlayTrack.artwork}, MSArt=${msArtSrc}, SavedAlbum=${savedTrackAfterPlay?.album}`
+            );
+        } finally {
+            sandbox.fetch = origSandboxFetch;
+            sandbox.AudioPlayer.onTrackChange = origOnTrackChange;
+        }
+    }
 
     server.close();
 

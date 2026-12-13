@@ -194,7 +194,7 @@ function detectLanguage({ cleanTitle = '', rawTitle = '', validArtist = '', rawA
 }
 
 function scoreCandidate(s, ctx) {
-    const { cleanTitle, rawTitle, rawArtist, rawAlbum, validArtist, targetAlbum, detectedLang, targetDuration, eraRange } = ctx;
+    const { cleanTitle, rawTitle, rawArtist, rawAlbum, validArtist, targetAlbum, detectedLang, targetDuration, eraRange, isYouTubeSource } = ctx;
     let score = 0;
     let titleMatchLevel = 0; // 0: none, 1: weak/token, 2: includes, 3: startsWith, 4: canonical/phonetic exact, 5: literal exact
     let artistMatched = false;
@@ -356,13 +356,16 @@ function scoreCandidate(s, ctx) {
     }
 
     // Duration proximity check (only when both source & candidate have valid duration > 15s)
+    // Music videos on YouTube often include intros/credits/dialogues; soften >45s penalty when title+artist/album strongly verified
     let durationDiff = null;
     if (targetDuration && Number(targetDuration) > 15 && s.duration && Number(s.duration) > 15) {
         durationDiff = Math.abs(Number(s.duration) - Number(targetDuration));
+        const softMvPenalty = isYouTubeSource && titleMatchLevel >= 4 && (artistMatched || albumMatched);
         if (durationDiff <= 5) score += 140;
         else if (durationDiff <= 15) score += 80;
         else if (durationDiff <= 30) score += 20;
         else if (durationDiff <= 45) score -= 40;
+        else if (softMvPenalty && durationDiff <= 150) score -= 45;
         else if (durationDiff <= 90) score -= 220;
         else score -= 360;
     }
@@ -494,7 +497,8 @@ async function resolveTrackMatch(params = {}) {
         targetAlbum,
         detectedLang,
         targetDuration,
-        eraRange: parseEraRange(params.era)
+        eraRange: parseEraRange(params.era),
+        isYouTubeSource: Boolean(params.youtubeId || (typeof params.id === 'string' && params.id.startsWith('yt_')))
     };
 
     const evaluated = candidates.map(s => ({
@@ -507,7 +511,32 @@ async function resolveTrackMatch(params = {}) {
     const matched = top?.song;
     const ev = top?.eval;
 
+    const retryDashedMovieSong = async () => {
+        if (params._noDashRetry) return null;
+        const dashParts = cleanTitle.split(/\s*[-–—:]\s*/).map(p => p.trim()).filter(Boolean);
+        if (dashParts.length < 2 || dashParts.length > 3) return null;
+        const left = dashParts[0];
+        const right = dashParts.slice(1).join(' ').trim();
+        if (!left || !right || left.length < 2 || right.length < 2) return null;
+        const attempts = [
+            { ...params, title: right, album: rawAlbum || left, _noDashRetry: true },
+            { ...params, title: left, album: rawAlbum || right, _noDashRetry: true }
+        ];
+        const retryResults = [];
+        for (const att of attempts) {
+            const r = await resolveTrackMatch(att);
+            if (r && r.success && r.track && r.track.streamUrl) {
+                retryResults.push(r);
+            }
+        }
+        if (retryResults.length === 0) return null;
+        retryResults.sort((a, b) => (b.score || 0) - (a.score || 0));
+        return retryResults[0];
+    };
+
     if (!matched || !matched.streamUrl || !ev) {
+        const dashRetry = await retryDashedMovieSong();
+        if (dashRetry) return dashRetry;
         return { success: false, error: 'Matching track stream not found' };
     }
 
@@ -535,6 +564,8 @@ async function resolveTrackMatch(params = {}) {
     }
 
     if (!passesGate) {
+        const dashRetry = await retryDashedMovieSong();
+        if (dashRetry) return dashRetry;
         return {
             success: false,
             error: `Exact match not found for "${cleanTitle}"`,

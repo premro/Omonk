@@ -289,7 +289,14 @@
     if (/[\u0c80-\u0cff]/.test(text)) return 'kannada';
     if (/[\u0a00-\u0a7f]/.test(text)) return 'punjabi';
 
-    if (/kolaveri|munbe vaa|vaathi coming|arabic kuthu/i.test(text) && /anirudh|dhanush|rahman/i.test(text)) return 'tamil';
+    // Explicit title/album language tags override upstream mis-tags
+    if (/(\[|\(|-\s*)(tamil|kollywood)\b|\b(hot hits tamil|latest tamil|jailer\s*2)\b/i.test(text)) return 'tamil';
+    if (/(\[|\(|-\s*)(hindi|bollywood)\b|\b(hot hits hindi)\b/i.test(text)) return 'hindi';
+    if (/(\[|\(|-\s*)(telugu|tollywood)\b|\b(hot hits telugu)\b/i.test(text)) return 'telugu';
+    if (/(\[|\(|-\s*)(malayalam|mollywood)\b|\b(hot hits malayalam)\b/i.test(text)) return 'malayalam';
+    if (/(\[|\(|-\s*)(kannada|sandalwood)\b|\b(hot hits kannada)\b/i.test(text)) return 'kannada';
+
+    if (/kolaveri|munbe vaa|vaathi coming|arabic kuthu|roddy theme|one name|katchi sera|radhimaa|veezha veera/i.test(text) && /anirudh|dhanush|rahman|sai abhyankkar|ilaiyaraaja|ilayaraja/i.test(text)) return 'tamil';
     if (lang) return lang;
 
     const punjabiArtists = ['karan aujla', 'diljit dosanjh', 'ap dhillon', 'sidhu moose wala', 'guru randhawa', 'shubh', 'ammy virk', 'punjabi'];
@@ -304,14 +311,14 @@
     const malayalamArtists = ['sushin shyam', 'hesham abdul wahab', 'vineeth sreenivasan', 'shaan rahman', 'mollywood', 'malayalam'];
     if (malayalamArtists.some(ma => text.includes(ma))) return 'malayalam';
 
-    const englishArtists = ['taylor swift', 'the weeknd', 'adele', 'ed sheeran', 'dua lipa', 'drake', 'post malone', 'billie eilish', 'justin bieber', 'coldplay', 'bruno mars', 'eminem', 'sabrina carpenter', 'madcon', 'ariana grande', 'charlie puth', 'imagine dragons', 'm83', 'olivia rodrigo', 'sza', 'kendrick lamar', 'lady gaga', 'harry styles', 'shawn mendes', 'calvin harris', 'daft punk', 'sam smith'];
+    const englishArtists = ['taylor swift', 'the weeknd', 'adele', 'ed sheeran', 'dua lipa', 'drake', 'post malone', 'billie eilish', 'justin bieber', 'coldplay', 'bruno mars', 'eminem', 'sabrina carpenter', 'madcon', 'ariana grande', 'charlie puth', 'imagine dragons', 'm83', 'olivia rodrigo', 'sza', 'kendrick lamar', 'lady gaga', 'harry styles', 'shawn mendes', 'calvin harris', 'daft punk', 'sam smith', 'chappell roan', 'benson boone', 'gracie abrams', 'alex warren'];
     if (englishArtists.some(ea => text.includes(ea))) return 'english';
 
     if (text.includes('blackpink') || text.includes('jungkook') || text.includes('bts') || text.includes('newjeans')) return 'korean';
     if (text.includes('yoasobi') || text.includes('fujii kaze')) return 'japanese';
     if (text.includes('bad bunny') || text.includes('karol g')) return 'spanish';
 
-    const tamilArtists = ['anirudh', 'a.r. rahman', 'ar rahman', 'rahman', 'harris jayaraj', 'yuvan', 'ilaiyaraaja', 'ilayaraja', 'sid sriram', 'pradeep kumar', 'santhosh narayanan', 'g.v. prakash', 'gv prakash', 'hiphop tamizha', 'dharan', 'd. imman', 'sean roldan', 'sai abhyankkar', 'vidyasagar', 'kollywood', 'tamil'];
+    const tamilArtists = ['anirudh', 'a.r. rahman', 'ar rahman', 'rahman', 'harris jayaraj', 'yuvan', 'ilaiyaraaja', 'ilayaraja', 'sid sriram', 'pradeep kumar', 'santhosh narayanan', 'g.v. prakash', 'gv prakash', 'hiphop tamizha', 'dharan', 'd. imman', 'sean roldan', 'sai abhyankkar', 'vidyasagar', 'deva', 'dhanush', 'silambarasan', 'simbu', 'siva karthikeyan', 'sivakarthikeyan', 'vijay antony', 'sam c.s.', 'sam cs', 'leon james', 'justin prabhakaran', 'nivas k prasanna', 'vivek-mervin', 'darbuka siva', 'gana bala', 'gana balachandar', 'anthony daasan', 'tippu', 'chithra', 'p. susheela', 'spb', 's.p. balasubrahmanyam', 'haricharan', 'arrol corelli', 'anuradha sriram', 'yugendran', 'kollywood', 'tamil'];
     if (tamilArtists.some(ta => text.includes(ta))) return 'tamil';
 
     return '';
@@ -881,11 +888,13 @@
       });
     };
 
+    const hasAnyLangCandidate = Boolean(enforcedLang) && allCandidates.some(t => passesBaseGuards(t) && passesLanguage(t));
+
     let candidatePool = runPoolFilter(workingHistory, true, true, true);
     if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, true, true, false);
     if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, false, true, false);
     if (candidatePool.length === 0 && !isHighEnergySeed) candidatePool = runPoolFilter(workingHistory, null, true, false);
-    if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, isHighEnergySeed ? false : null, false, false);
+    if (candidatePool.length === 0 && !hasAnyLangCandidate) candidatePool = runPoolFilter(workingHistory, isHighEnergySeed ? false : null, false, false);
 
     // If nearly the entire catalog has been played, evict oldest 50% of history iteratively instead of clearing all
     while (candidatePool.length === 0 && workingHistory.length > 0) {
@@ -893,7 +902,8 @@
       workingHistory = workingHistory.slice(evictCount);
       candidatePool = runPoolFilter(workingHistory, true, true, false);
       if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, false, true, false);
-      if (candidatePool.length === 0) candidatePool = runPoolFilter(workingHistory, isHighEnergySeed ? false : null, false, false);
+      if (candidatePool.length === 0 && !isHighEnergySeed) candidatePool = runPoolFilter(workingHistory, null, true, false);
+      if (candidatePool.length === 0 && !hasAnyLangCandidate) candidatePool = runPoolFilter(workingHistory, isHighEnergySeed ? false : null, false, false);
       if (workingHistory.length === 0) break;
     }
 
