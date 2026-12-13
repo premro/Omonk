@@ -199,11 +199,12 @@ body {
     overflow: visible !important;
     z-index: 99999 !important;
     height: var(--header-height);
-    padding: 0 32px;
+    padding: 0 clamp(14px, 2vw, 32px);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 20px;
+    gap: clamp(10px, 1.5vw, 20px);
+    min-width: 0;
     border-bottom: 1px solid var(--border-glass);
     background: var(--bg-glass);
     backdrop-filter: blur(20px);
@@ -213,14 +214,10 @@ body {
     position: relative !important;
     overflow: visible !important;
     z-index: 100000 !important;
-    width: 420px;
-    max-width: 100%;
-}
-
-.search-box {
-    position: relative;
-    width: 420px;
-    max-width: 100%;
+    width: clamp(220px, 34vw, 440px);
+    flex: 1 1 220px;
+    max-width: 440px;
+    min-width: 0;
 }
 
 .search-icon {
@@ -8654,5 +8651,279 @@ body { height: 100vh; height: 100dvh; }
     .toast {
         pointer-events: auto !important;
         max-width: 100% !important;
+    }
+}
+
+/* ============================================================
+   SPOTIFY-STYLE HIT CHARTS & AUTO-FIT RESPONSIVE POLISH v9.2.6
+   ============================================================ */
+.spotify-chart-hero {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    padding: 24px 26px;
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+    margin-bottom: 16px;
+    position: relative;
+    overflow: hidden;
+}
+
+.spotify-chart-cover-wrap {
+    position: relative;
+    width: 132px;
+    height: 132px;
+    border-radius: 14px;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.spotify-chart-cover {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.spotify-chart-cover-tag {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    padding: 3px 6px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.78);
+    backdrop-filter: blur(6px);
+    color: #1ed760;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.spotify-chart-meta {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.spotify-chart-verified {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #1ed760;
+}
+
+.spotify-chart-title {
+    margin: 0;
+    font-size: clamp(22px, 2.8vw, 34px);
+    font-weight: 850;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+    overflow-wrap: anywhere;
+}
+
+.spotify-chart-desc {
+    margin: 0;
+    font-size: 13.5px;
+    color: rgba(255, 255, 255, 0.82);
+    line-height: 1.45;
+    max-width: 720px;
+}
+
+.spotify-chart-stats {
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.chart-market-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 4px 2px 14px;
+    margin-bottom: 6px;
+}
+
+.chart-market-bar::-webkit-scrollbar {
+    display: none;
+}
+
+.home-chart-markets {
+    padding: 10px 2px 4px;
+    margin-bottom: 0;
+}
+
+.chart-market-pill {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #e2e8f0;
+    font-size: 13px;
+    font-weight: 650;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 0.16s ease, background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.chart-market-pill:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.3);
+    color: #ffffff;
+}
+
+.chart-market-pill.active {
+    background: #1ed760;
+    border-color: #1ed760;
+    color: #06140b;
+    font-weight: 800;
+    box-shadow: 0 4px 16px rgba(30, 215, 96, 0.35);
+}
+
+.chart-market-more-btn {
+    border-style: dashed;
+    color: #00d2ff;
+    border-color: rgba(0, 210, 255, 0.35);
+}
+
+body.light-theme .spotify-chart-hero {
+    border-color: rgba(15, 23, 42, 0.1);
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.1);
+}
+
+body.light-theme .spotify-chart-title {
+    color: #0f172a;
+}
+
+body.light-theme .spotify-chart-desc {
+    color: #334155;
+}
+
+body.light-theme .spotify-chart-stats {
+    color: #475569;
+}
+
+body.light-theme .spotify-chart-verified {
+    color: #047857;
+}
+
+body.light-theme .chart-market-pill {
+    background: rgba(15, 23, 42, 0.06);
+    border-color: rgba(15, 23, 42, 0.12);
+    color: #1e293b;
+}
+
+body.light-theme .chart-market-pill:hover {
+    background: rgba(15, 23, 42, 0.12);
+    color: #0f172a;
+}
+
+body.light-theme .chart-market-pill.active {
+    background: #16a34a;
+    border-color: #16a34a;
+    color: #ffffff;
+}
+
+@media (min-width: 769px) and (max-width: 1180px) {
+    .for-you-cards-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+    .trending-horizontal-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    .spotify-chart-hero {
+        padding: 20px;
+        gap: 18px;
+    }
+    .spotify-chart-cover-wrap {
+        width: 112px;
+        height: 112px;
+    }
+}
+
+@media (max-width: 768px) {
+    .spotify-chart-hero {
+        flex-direction: row;
+        align-items: center;
+        padding: 16px;
+        gap: 14px;
+        border-radius: 16px;
+    }
+    .spotify-chart-cover-wrap {
+        width: 88px;
+        height: 88px;
+        border-radius: 12px;
+    }
+    .spotify-chart-title {
+        font-size: clamp(18px, 5vw, 24px);
+    }
+    .spotify-chart-desc {
+        font-size: 12.5px;
+    }
+    .chart-market-pill {
+        padding: 7px 12px;
+        font-size: 12.5px;
+        min-height: 36px;
+    }
+    .modal-card {
+        width: calc(100vw - 24px) !important;
+        max-height: 88dvh !important;
+        padding: 20px 16px !important;
+        border-radius: 18px !important;
+    }
+    body.light-theme .header-actions.mobile-tools-open {
+        background: rgba(255, 255, 255, 0.98) !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+    }
+    body.light-theme .mobile-sync-btn,
+    body.light-theme .mobile-tools-toggle {
+        color: #0f172a !important;
+        background: rgba(15, 23, 42, 0.08) !important;
+        border-color: rgba(15, 23, 42, 0.16) !important;
+    }
+}
+
+@media (max-width: 560px) {
+    .trending-horizontal-grid {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}
+
+@media (max-width: 420px) {
+    .track-row {
+        grid-template-columns: 24px 40px minmax(0, 1fr) auto !important;
+        gap: 8px !important;
+        padding: 8px 6px !important;
+    }
+    .mobile-sync-btn,
+    .mobile-tools-toggle {
+        padding: 5px 8px !important;
+        font-size: 11px !important;
+    }
+    .spotify-chart-cover-wrap {
+        width: 74px;
+        height: 74px;
+    }
+    .modal-card {
+        width: calc(100vw - 16px) !important;
+        padding: 16px 14px !important;
     }
 }

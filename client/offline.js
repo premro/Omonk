@@ -457,6 +457,43 @@ async function removeLikedTrackFromDB(trackId) {
     });
 }
 
+async function saveLikedTracksToDB(tracks) {
+    if (!Array.isArray(tracks)) return false;
+    if (!db) await initOfflineDB();
+    return new Promise((resolve, reject) => {
+        try {
+            const tx = db.transaction('liked_tracks', 'readwrite');
+            const store = tx.objectStore('liked_tracks');
+            const clearReq = store.clear();
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = (e) => reject(e);
+            tx.onabort = (e) => reject(e);
+            clearReq.onsuccess = () => {
+                for (const track of tracks) {
+                    if (!track || !track.id) continue;
+                    store.put({
+                        id: String(track.id),
+                        title: track.title || 'Untitled',
+                        artist: (track.artist && track.artist !== 'undefined') ? track.artist : (track.primaryArtist || 'Unknown Artist'),
+                        album: track.album || '',
+                        language: track.language || '',
+                        duration: track.duration || 210,
+                        artwork: track.artwork || track.image || '',
+                        image: track.image || track.artwork || '',
+                        spotifyId: track.spotifyId || '',
+                        youtubeId: track.youtubeId || '',
+                        quality: track.quality || 'FLAC / 320kbps Lossless Hi-Fi',
+                        likedAt: track.likedAt || Date.now()
+                    });
+                }
+            };
+            clearReq.onerror = (e) => reject(e);
+        } catch (e) {
+            reject(e);
+        }
+    });
+}
+
 async function getPlaylistsFromDB() {
     if (!db) await initOfflineDB();
     return new Promise((resolve) => {
@@ -556,9 +593,12 @@ window.OfflineEngine = {
     encodeAudioBufferToWav24,
     getLikedTracksFromDB,
     saveLikedTrackToDB,
+    saveLikedTracksToDB,
+    replaceLikedTracksInDB: saveLikedTracksToDB,
     removeLikedTrackFromDB,
     getPlaylistsFromDB,
     savePlaylistsToDB,
+    replacePlaylistsInDB: savePlaylistsToDB,
     getOfflineTrackBlobUrl
 };
 

@@ -231,6 +231,9 @@
   (function hydrateFromIndexedDB() {
     try {
       if (typeof indexedDB === 'undefined') return;
+      const key = getStorageKey();
+      const existingRaw = (typeof global.localStorage !== 'undefined') ? global.localStorage.getItem(key) : null;
+      if (existingRaw !== null) return;
       if (state.recentlyPlayedIds.length > 0 || Object.keys(state.tagAffinity).length > 0) return;
       const req = indexedDB.open(IDB_NAME, 1);
       req.onupgradeneeded = (e) => {
@@ -244,11 +247,11 @@
           const db = e.target.result;
           if (!db.objectStoreNames.contains(IDB_STORE)) return;
           const tx = db.transaction(IDB_STORE, 'readonly');
-          const key = getStorageKey();
           const getReq = tx.objectStore(IDB_STORE).get(key);
           getReq.onsuccess = () => {
             const row = getReq.result;
-            if (row && row.value && state.recentlyPlayedIds.length === 0) {
+            const liveRaw = (typeof global.localStorage !== 'undefined') ? global.localStorage.getItem(key) : null;
+            if (liveRaw === null && row && row.value && state.recentlyPlayedIds.length === 0) {
               try {
                 const parsed = JSON.parse(row.value);
                 if (parsed && typeof parsed === 'object') {
@@ -1570,7 +1573,9 @@
     const blockedTracks = new Set(Array.isArray(options.blockedTracks) ? options.blockedTracks.map(String) : []);
     const currentId = currentTrack && currentTrack.id !== undefined ? String(currentTrack.id) : '';
     const currentTitle = currentTrack ? currentTrack.title : '';
-    const targetLanguage = options.targetLanguage ? String(options.targetLanguage).toLowerCase().trim() : '';
+    const targetLanguage = options.targetLanguage
+      ? String(options.targetLanguage).toLowerCase().trim()
+      : (currentTrack ? extractLanguage(currentTrack) : '');
 
     const basePool = [];
     const seenBase = new Set();
@@ -1646,19 +1651,23 @@
         if (cand.title && histRawTitles.some(ht => isSameSongOrReprise(cand.title, ht))) return false;
         if (enforceLanguage && targetLanguage && targetLanguage !== 'unknown') {
           const cLang = extractLanguage(cand);
-          if (cLang && cLang !== targetLanguage) {
-            const curArt = getPrimaryArtistKey(currentTrack);
-            const cArt = getPrimaryArtistKey(cand);
-            if (!curArt || !cArt || curArt !== cArt) return false;
-          }
+          if (!cLang || cLang !== targetLanguage) return false;
         }
         return true;
       });
     };
 
+    const STRICT_REGIONAL_LANGUAGES = new Set(['tamil', 'telugu', 'hindi', 'malayalam', 'kannada', 'punjabi', 'marathi', 'bengali', 'gujarati']);
+    const isRegionalTarget = Boolean(targetLanguage && STRICT_REGIONAL_LANGUAGES.has(targetLanguage));
+    const hasLanguageMatchesInPool = Boolean(targetLanguage && targetLanguage !== 'unknown') && basePool.some(cand => {
+      const cLang = extractLanguage(cand);
+      return cLang === targetLanguage;
+    });
+    const mustEnforceLanguage = Boolean(targetLanguage && targetLanguage !== 'unknown' && (hasLanguageMatchesInPool || isRegionalTarget));
+
     let eligible = filterByHistory(workingHistory, true);
 
-    if (eligible.length === 0 && targetLanguage) {
+    if (eligible.length === 0 && targetLanguage && !mustEnforceLanguage) {
       eligible = filterByHistory(workingHistory, false);
     }
 
@@ -1667,7 +1676,7 @@
       workingHistory = workingHistory.slice(drop);
       evictedCount += drop;
       eligible = filterByHistory(workingHistory, Boolean(targetLanguage));
-      if (eligible.length === 0 && targetLanguage) {
+      if (eligible.length === 0 && targetLanguage && !mustEnforceLanguage) {
         eligible = filterByHistory(workingHistory, false);
       }
     }
@@ -1675,7 +1684,9 @@
     if (eligible.length === 0 && workingHistory.length === 1) {
       evictedCount += 1;
       workingHistory = [];
-      eligible = basePool;
+      eligible = mustEnforceLanguage
+        ? basePool.filter(cand => extractLanguage(cand) === targetLanguage)
+        : basePool;
     }
 
     if (evictedCount > 0 && options.mutateState !== false) {
@@ -2041,6 +2052,44 @@
     saveState();
   }
 
+  function syncStateToIndexedDB(overrideState = null) {
+    return new Promise((resolve) => {
+      try {
+        if (overrideState && typeof overrideState === 'object') {
+          state = { ...createEmptyState(), ...overrideState };
+        }
+        const key = getStorageKey();
+        const serialized = JSON.stringify(state);
+        if (typeof global.localStorage !== 'undefined') {
+          global.localStorage.setItem(key, serialized);
+        }
+        if (typeof indexedDB === 'undefined') return resolve(false);
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE, { keyPath: 'key' });
+          }
+        };
+        req.onsuccess = (e) => {
+          try {
+            const db = e.target.result;
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+            tx.onabort = () => resolve(false);
+            tx.objectStore(IDB_STORE).put({ key, value: serialized, updatedAt: Date.now() });
+          } catch (err) {
+            resolve(false);
+          }
+        };
+        req.onerror = () => resolve(false);
+      } catch (e) {
+        resolve(false);
+      }
+    });
+  }
+
   function getStats() {
     const fbEntries = Object.values(state.trackFeedback || {});
     const boostedTracks = fbEntries.filter(f => (f?.boost || 0) > 0 || (f?.likes || 0) > 0 || (f?.completes || 0) > 0).length;
@@ -2073,6 +2122,7 @@
     getConfig,
     reloadForProfile,
     clearHistory,
+    syncStateToIndexedDB,
     getStats,
     getRatingsMap: () => ({ ...(state.trackRatings || {}) }),
     getRecentlyPlayedIds: () => [...state.recentlyPlayedIds],

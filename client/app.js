@@ -70,6 +70,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         tracks: [{"id": "eeLpuDnn", "title": "Aeroplane (From \"Scene\")", "artist": "Sushin Shyam, Gana Bala, Rajpriyan", "album": "Aeroplane (From \"Scene\")", "duration": 147, "artwork": "https://c.saavncdn.com/015/Aeroplane-From-Scene-Tamil-2026-20261019143000-500x500.webp", "streamUrl": "https://aac.saavncdn.com/015/7f38ea6655598be6edc35426cbfd4dd3_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "3-acMgK2", "title": "One Name", "artist": "Anirudh Ravichander, Super Subu", "album": "Jailer 2 (Original Motion Picture Soundtrack)", "duration": 204, "artwork": "https://c.saavncdn.com/823/Jailer-2-Original-Motion-Picture-Soundtrack-Tamil-2026-20260930120445-500x500.webp", "streamUrl": "https://aac.saavncdn.com/823/e0ee24866ba7667e842e3921cef70898_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "jlBMldVu", "title": "Veezha Veera (From \"OM Chapter 1: Udhiram  - The Blood Wood\") [Tamil]", "artist": "Sai Abhyankkar, Tippu, Arun Srinivasan", "album": "Veezha Veera (From \"OM Chapter 1: Udhiram  - The Blood Wood\") [Tamil]", "duration": 236, "artwork": "https://c.saavncdn.com/696/Veezha-Veera-From-OM-Chapter-1-Udhiram-The-Blood-Wood-Tamil-Tamil-2026-20261019161818-500x500.webp", "streamUrl": "https://aac.saavncdn.com/696/33b63dd76847575d76550d30dcc97bf5_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "QPN4enIh", "title": "Roddy Theme (From \"Jailer 2\")", "artist": "Anirudh Ravichander", "album": "Roddy Theme (From \"Jailer 2\")", "duration": 111, "artwork": "https://c.saavncdn.com/814/Roddy-Theme-From-Jailer-2-English-2026-20261026153326-500x500.webp", "streamUrl": "https://aac.saavncdn.com/814/f59d8170c451747e2d1fb7012a44aa12_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "_2RB0JMK", "title": "Killin' 'em (From \"Scene\")", "artist": "Sushin Shyam, Yung Raja", "album": "Killin' 'em (From \"Scene\")", "duration": 94, "artwork": "https://c.saavncdn.com/519/Killin-em-From-Scene-Tamil-2026-20261023143441-500x500.webp", "streamUrl": "https://aac.saavncdn.com/519/f9721d25e2990f95a70e2b025364f603_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "P5pjB99X", "title": "Radhimaa (From \"Think Indie\")", "artist": "Sai Abhyankkar, Nargis Teji, Asma Teji, Vivek", "album": "Radhimaa (From \"Think Indie\")", "duration": 259, "artwork": "https://c.saavncdn.com/877/Radhimaa-From-Think-Indie-Tamil-2026-20260827192132-500x500.webp", "streamUrl": "https://aac.saavncdn.com/877/875e41134def3f76517ce29ea7819fc8_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "8Ut61Xbl", "title": "Muthumani", "artist": "Ilaiyaraaja, Shweta Mohan", "album": "Dorothy", "duration": 299, "artwork": "https://c.saavncdn.com/566/Dorothy-Tamil-2026-20260924170112-500x500.webp", "streamUrl": "https://aac.saavncdn.com/566/2e08dc08212f69e5c9503e10befb76ec_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "I6jncR_O", "title": "Manasilaayo", "artist": "Anirudh Ravichander, Malaysia Vasudevan, Deepthi Suresh, Yugendran Vasudevan", "album": "Vettaiyan", "duration": 235, "artwork": "https://c.saavncdn.com/803/Vettaiyan-Original-Motion-Picture-Soundtrack-Tamil-2024-20241014154253-500x500.webp", "streamUrl": "https://aac.saavncdn.com/803/54aa7ee23bad8894b04c1250a64a2f0a_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2024"}, {"id": "9e4p_Byj", "title": "Hunter Vantaar", "artist": "Arivu, Anirudh Ravichander, Siddharth Basrur", "album": "Vettaiyan", "duration": 192, "artwork": "https://c.saavncdn.com/803/Vettaiyan-Original-Motion-Picture-Soundtrack-Tamil-2024-20241014154253-500x500.webp", "streamUrl": "https://aac.saavncdn.com/803/6fb743e4593b69786449d88e4ab2fd52_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2024"}, {"id": "F_fgk0mb", "title": "Katchi Sera (From \"Think Indie\")", "artist": "Sai Abhyankkar", "album": "Katchi Sera (From \"Think Indie\")", "duration": 181, "artwork": "https://c.saavncdn.com/118/Katchi-Sera-From-Think-Indie-Tamil-2024-20251026074526-500x500.webp", "streamUrl": "https://aac.saavncdn.com/118/3456f4e5990e8fb33d7af6678aca034a_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2024"}, {"id": "GUURlhr1", "title": "Aasa Kooda (From \"Think Indie\")", "artist": "Sai Abhyankkar, Sai Smriti", "album": "Aasa Kooda (From \"Think Indie\")", "duration": 215, "artwork": "https://c.saavncdn.com/772/Aasa-Kooda-From-Think-Indie-Tamil-2024-20251026074529-500x500.webp", "streamUrl": "https://aac.saavncdn.com/772/6cb3205b2579e7ade889bd6898d9f2b6_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2024"}, {"id": "ARocYrI8", "title": "Golden Sparrow (From \"Nilavuku En Mel Ennadi Kobam\")", "artist": "Arivu, G.V. Prakash Kumar, Dhanush, Sublahshini", "album": "Nilavuku En Mel Ennadi Kobam", "duration": 230, "artwork": "https://c.saavncdn.com/289/Nilavuku-En-Mel-Ennadi-Kobam-Tamil-2025-20250329114015-500x500.webp", "streamUrl": "https://aac.saavncdn.com/289/8ec59389bffc0aa2760bb1f0a28c4335_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2025"}, {"id": "f3Z9Vohz", "title": "Whistle Podu", "artist": "Vijay, Yuvan Shankar Raja", "album": "The Greatest Of All Time - (Tamil)", "duration": 281, "artwork": "https://c.saavncdn.com/829/The-Greatest-Of-All-Time-Tamil-Tamil-2024-20240903191033-500x500.webp", "streamUrl": "https://aac.saavncdn.com/829/8a829e03099a158056751615cc6abe91_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2024"}, {"id": "Eq9r0qaR", "title": "Spark", "artist": "Yuvan Shankar Raja, Kunal Ganjawala, Vrusha Balu", "album": "Thalapathy Is The G.O.A.T.", "duration": 250, "artwork": "https://c.saavncdn.com/368/Thalapathy-Is-The-G-O-A-T-Hindi-2024-20240903191004-500x500.webp", "streamUrl": "https://aac.saavncdn.com/368/1e16116d4e3bc2c8afb4cdee84098df0_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2024"}, {"id": "ueQZvApR", "title": "Chuttamalle (From \"Devara Part 1\")", "artist": "Ramajogayya Sastry, Anirudh Ravichander, Shilpa Rao", "album": "Summer Hot Romatic Waves", "duration": 222, "artwork": "https://c.saavncdn.com/814/Summer-Hot-Romatic-Waves-Telugu-2026-20260601162119-500x500.webp", "streamUrl": "https://aac.saavncdn.com/814/8816aa4082d1bf261fd3c3a4533a2898_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "m0Yt29rq", "title": "Fear Song - Telugu", "artist": "Anirudh Ravichander, Ramajogayya Sastry", "album": "Devara Part 1 - Telugu", "duration": 195, "artwork": "https://c.saavncdn.com/313/Devara-Part-1-Telugu-Telugu-2024-20240926171010-500x500.webp", "streamUrl": "https://aac.saavncdn.com/313/1178c7b2a16c3fd32ec5cd002b5a1ce0_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2024"}, {"id": "ppLvWu5j", "title": "Daavudi - Tamil", "artist": "Anirudh Ravichander, Nakash Aziz, Ramya Behara, Vignesh Shivan", "album": "Devara Part 1 - Tamil", "duration": 229, "artwork": "https://c.saavncdn.com/320/Devara-Part-1-Tamil-Tamil-2024-20240926171017-500x500.webp", "streamUrl": "https://aac.saavncdn.com/320/4b07070e6497b98c1ad06d41b5e8a660_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2024"}, {"id": "8eDySiJ4", "title": "Aura 10/10", "artist": "Hiphop Tamizha, Thamizh Aadhavan", "album": "Meesaya Murukku 2", "duration": 129, "artwork": "https://c.saavncdn.com/465/Meesaya-Murukku-2-Tamil-2026-20261006074032-500x500.webp", "streamUrl": "https://aac.saavncdn.com/465/0dab8140497bcd87f6027038b4e6e845_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "3h6F8ui8", "title": "Ala Bolelo (From \"Jailer 2\")", "artist": "Anirudh Ravichander, Arunraja Kamaraj", "album": "Ala Bolelo (From \"Jailer 2\")", "duration": 240, "artwork": "https://c.saavncdn.com/557/Ala-Bolelo-From-Jailer-2-Tamil-2026-20260821084843-500x500.jpg", "streamUrl": "https://aac.saavncdn.com/557/20ee77a20e37c568c827f1596ffa959c_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "doLSyMPY", "title": "God Mode", "artist": "Vishnu Edavan, Sai Abhyankkar, Gana Muthu", "album": "Karuppu (Original Motion Picture Soundtrack)", "duration": 240, "artwork": "https://c.saavncdn.com/875/Karuppu-Original-Motion-Picture-Soundtrack-Tamil-2026-20260525175054-500x500.webp", "streamUrl": "https://aac.saavncdn.com/875/2d69eb1a53ea417189579d6b6bb49cac_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "bCFj0zxr", "title": "Singari", "artist": "Sai Abhyankkar, Pradeep Ranganathan, Sai Smriti", "album": "Dude (Original Motion Picture Soundtrack)", "duration": 208, "artwork": "https://c.saavncdn.com/880/Dude-Original-Motion-Picture-Soundtrack-Tamil-2025-20251026215849-500x500.webp", "streamUrl": "https://aac.saavncdn.com/880/406e3c98463b86838c93d401e42ae77f_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2025"}, {"id": "Ck1V-H4b", "title": "Raga of Revenge (From \"DC\")", "artist": "Anirudh Ravichander", "album": "Raga of Revenge (From \"DC\")", "duration": 131, "artwork": "https://c.saavncdn.com/484/Raga-of-Revenge-From-DC-Tamil-2026-20260515180436-500x500.webp", "streamUrl": "https://aac.saavncdn.com/484/a9c48c692e7df5c85f75f5e674a8f187_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "hv1H8MG_", "title": "Pavazha Malli (From \"Think Indie\")", "artist": "Vivek, Sai Abhyankkar, Shruti Haasan", "album": "Pavazha Malli (From \"Think Indie\")", "duration": 252, "artwork": "https://c.saavncdn.com/984/Pavazha-Malli-From-Think-Indie-Tamil-2026-20260303084345-500x500.webp", "streamUrl": "https://aac.saavncdn.com/984/268f6efa6f609759153dfe361e5a77ea_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "_C23SgA9", "title": "Putaapu Gang", "artist": "Anirudh Ravichander, Thamizh Aadhavan", "album": "Jailer 2 (Original Motion Picture Soundtrack)", "duration": 160, "artwork": "https://c.saavncdn.com/823/Jailer-2-Original-Motion-Picture-Soundtrack-Tamil-2026-20260930120445-500x500.webp", "streamUrl": "https://aac.saavncdn.com/823/89adda910a2d35d0d1b7010e776e8cc8_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "Y7vfRRec", "title": "Raavana Mavandaa", "artist": "Anirudh Ravichander, Vivek", "album": "Jana Nayagan - Tamil", "duration": 107, "artwork": "https://c.saavncdn.com/810/Jana-Nayagan-Tamil-Tamil-2026-20260722221103-500x500.webp", "streamUrl": "https://aac.saavncdn.com/810/e43103d1a6db1ba294b9bae5e0bb5154_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "BRxC-X9m", "title": "Goindhamma (From \"Meesaya Murukku 2\")", "artist": "Hiphop Tamizha, Kaushik Krish, Gana Vinoth, Gana Ulagam Dharani, Gana Sudhakar", "album": "Goindhamma (From \"Meesaya Murukku 2\")", "duration": 192, "artwork": "https://c.saavncdn.com/684/Goindhamma-From-Meesaya-Murukku-2-Tamil-2026-20260518093512-500x500.webp", "streamUrl": "https://aac.saavncdn.com/684/2e08354b358bd7a7fa4ec6954b153924_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "JPJ6pL-U", "title": "Bindaas", "artist": "Deepthi Suresh, Anirudh Ravichander, Super Subu", "album": "Jailer 2 (Original Motion Picture Soundtrack)", "duration": 254, "artwork": "https://c.saavncdn.com/823/Jailer-2-Original-Motion-Picture-Soundtrack-Tamil-2026-20260930120445-500x500.webp", "streamUrl": "https://aac.saavncdn.com/823/907c2a0ab161d13cd109b7990507a6b8_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "JEb42pqO", "title": "Verappa - Extended", "artist": "Arun Srinivasan, Sai Abhyankkar, Arivu", "album": "Karuppu (Original Motion Picture Soundtrack)", "duration": 260, "artwork": "https://c.saavncdn.com/875/Karuppu-Original-Motion-Picture-Soundtrack-Tamil-2026-20260525175054-500x500.webp", "streamUrl": "https://aac.saavncdn.com/875/b71a1454ff6390f6c5bea9a611c40c7e_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}, {"id": "_giyfEgV", "title": "Naanga Naalu Peru", "artist": "Asal Kolaar, Arun Srinivasan, Sai Abhyankkar, Silambarasan Tr", "album": "Karuppu (Original Motion Picture Soundtrack)", "duration": 197, "artwork": "https://c.saavncdn.com/875/Karuppu-Original-Motion-Picture-Soundtrack-Tamil-2026-20260525175054-500x500.webp", "streamUrl": "https://aac.saavncdn.com/875/0c00dc46475212a69c1a602e532993f4_320.mp4", "audioQuality": "FLAC 24-bit/96kHz", "source": "Lossless Master", "year": "2026"}]
     };
     window.LATEST_TAMIL_PLAYLIST = LATEST_TAMIL_PLAYLIST;
+    LATEST_TAMIL_PLAYLIST.tracks = (LATEST_TAMIL_PLAYLIST.tracks || []).map(t => ({
+        ...t,
+        language: t.language || 'tamil'
+    }));
 
     let previousViewBeforeSearch = 'home';
     const availableLanguages = [];
@@ -100,8 +104,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function loadLikedTracks() {
         const key = getLikedKey();
         const dataKey = getLikedDataKey();
-        let stored = localStorage.getItem(key) || localStorage.getItem('liked_tracks_ids') || '[]';
-        let storedData = localStorage.getItem(dataKey) || localStorage.getItem('liked_tracks_data') || '[]';
+        const rawIds = localStorage.getItem(key);
+        const rawData = localStorage.getItem(dataKey);
+        const hasCanonicalStorage = rawIds !== null || rawData !== null;
+        let stored = rawIds !== null ? rawIds : (localStorage.getItem('liked_tracks_ids') || '[]');
+        let storedData = rawData !== null ? rawData : (localStorage.getItem('liked_tracks_data') || '[]');
         try {
             const parsedIds = JSON.parse(stored);
             likedTrackIds = new Set(Array.isArray(parsedIds) ? parsedIds.map(id => String(id)) : []);
@@ -124,20 +131,25 @@ document.addEventListener('DOMContentLoaded', async () => {
             likedTracksMap = new Map();
         }
 
-        // IndexedDB sync & migration
+        // IndexedDB sync: recover only when localStorage has no canonical key yet; otherwise keep IndexedDB synced to localStorage
         if (typeof window !== 'undefined' && window.OfflineEngine && typeof window.OfflineEngine.getLikedTracksFromDB === 'function') {
             try {
-                const dbTracks = await window.OfflineEngine.getLikedTracksFromDB();
-                if (Array.isArray(dbTracks) && dbTracks.length > 0) {
-                    for (const t of dbTracks) {
-                        if (t && t.id) {
-                            likedTrackIds.add(String(t.id));
-                            likedTracksMap.set(String(t.id), t);
+                if (!hasCanonicalStorage && likedTracksMap.size === 0) {
+                    const dbTracks = await window.OfflineEngine.getLikedTracksFromDB();
+                    if (Array.isArray(dbTracks) && dbTracks.length > 0) {
+                        for (const t of dbTracks) {
+                            if (t && t.id) {
+                                likedTrackIds.add(String(t.id));
+                                likedTracksMap.set(String(t.id), t);
+                            }
                         }
                     }
-                }
-                for (const t of likedTracksMap.values()) {
-                    window.OfflineEngine.saveLikedTrackToDB(t).catch(() => {});
+                } else if (typeof window.OfflineEngine.replaceLikedTracksInDB === 'function') {
+                    await window.OfflineEngine.replaceLikedTracksInDB(Array.from(likedTracksMap.values()));
+                } else {
+                    for (const t of likedTracksMap.values()) {
+                        window.OfflineEngine.saveLikedTrackToDB(t).catch(() => {});
+                    }
                 }
             } catch (e) {}
         }
@@ -830,7 +842,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             e.stopPropagation();
             performManualChartSync({
                 timeframe: 'all',
-                lang: getActiveLanguage(),
+                lang: (currentView === 'hits' || currentView === 'daily-hits' || currentView === 'weekly-hits' || currentView === 'monthly-hits' || currentView === 'home') ? (currentChartLang || 'all') : getActiveLanguage(),
                 buttonEl: syncWeeklyBtn,
                 loadingHtml: '<span>⏳ Syncing...</span>',
                 restoreHtml: '<span>⚡ Live Weekly Sync</span>'
@@ -897,27 +909,49 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    const CHART_MARKET_CONFIG = {
+        all: { code: 'all', label: 'All Charts', badge: 'MULTI-MARKET TOP 50', subtitle: 'Cross-regional lossless Top 50 combining Tamil, English, Telugu, Hindi & Global hits', gradient: 'linear-gradient(135deg, rgba(29, 185, 84, 0.35), rgba(0, 210, 255, 0.25) 60%, rgba(15, 23, 42, 0.92))', emoji: '🔥', spotifyName: 'Top Charts All Markets' },
+        tamil: { code: 'tamil', label: 'Tamil', badge: 'HOT HITS TAMIL', subtitle: 'Spotify Hot Hits Tamil • Kollywood viral & lossless chartbusters', gradient: 'linear-gradient(135deg, rgba(245, 158, 11, 0.42), rgba(225, 29, 72, 0.32) 60%, rgba(15, 23, 42, 0.92))', emoji: '🇮🇳', spotifyName: 'Hot Hits Tamil' },
+        english: { code: 'english', label: 'English', badge: "TODAY'S TOP HITS", subtitle: 'Spotify Top Hits English • Billboard & UK chart-toppers', gradient: 'linear-gradient(135deg, rgba(139, 92, 246, 0.42), rgba(59, 130, 246, 0.32) 60%, rgba(15, 23, 42, 0.92))', emoji: '🇬🇧', spotifyName: "Today's Top Hits" },
+        telugu: { code: 'telugu', label: 'Telugu', badge: 'HOT HITS TELUGU', subtitle: 'Spotify Hot Hits Telugu • Tollywood blockbusters & viral hits', gradient: 'linear-gradient(135deg, rgba(239, 68, 68, 0.42), rgba(249, 115, 22, 0.32) 60%, rgba(15, 23, 42, 0.92))', emoji: '🇮🇳', spotifyName: 'Hot Hits Telugu' },
+        hindi: { code: 'hindi', label: 'Hindi', badge: 'TOP 50 INDIA', subtitle: 'Spotify Top 50 India & Hot Hits Hindi • Bollywood anthems', gradient: 'linear-gradient(135deg, rgba(16, 185, 129, 0.42), rgba(13, 148, 136, 0.32) 60%, rgba(15, 23, 42, 0.92))', emoji: '🇮🇳', spotifyName: 'Top 50 - India' },
+        global: { code: 'global', label: 'Global', badge: 'TOP 50 GLOBAL', subtitle: 'Spotify Top 50 Global • Worldwide viral & most-streamed hits', gradient: 'linear-gradient(135deg, rgba(6, 182, 212, 0.42), rgba(37, 99, 235, 0.32) 60%, rgba(15, 23, 42, 0.92))', emoji: '🌐', spotifyName: 'Top 50 - Global' },
+        malayalam: { code: 'malayalam', label: 'Malayalam', badge: 'HOT HITS MALAYALAM', subtitle: 'Spotify Hot Hits Malayalam • Mollywood trending tracks', gradient: 'linear-gradient(135deg, rgba(6, 182, 212, 0.38), rgba(16, 185, 129, 0.3) 60%, rgba(15, 23, 42, 0.92))', emoji: '🇮🇳', spotifyName: 'Hot Hits Malayalam' },
+        kannada: { code: 'kannada', label: 'Kannada', badge: 'HOT HITS KANNADA', subtitle: 'Spotify Hot Hits Kannada • Sandalwood top hits', gradient: 'linear-gradient(135deg, rgba(234, 179, 8, 0.38), rgba(217, 119, 6, 0.3) 60%, rgba(15, 23, 42, 0.92))', emoji: '🇮🇳', spotifyName: 'Hot Hits Kannada' },
+        punjabi: { code: 'punjabi', label: 'Punjabi', badge: 'HOT HITS PUNJABI', subtitle: 'Spotify Hot Hits Punjabi • Urban Desi & Bhangra bangers', gradient: 'linear-gradient(135deg, rgba(236, 72, 153, 0.38), rgba(225, 29, 72, 0.3) 60%, rgba(15, 23, 42, 0.92))', emoji: '🇮🇳', spotifyName: 'Hot Hits Punjabi' },
+        spanish: { code: 'spanish', label: 'Spanish', badge: 'VIVA LATINO', subtitle: 'Spotify Viva Latino & Éxitos España • Global Latin hits', gradient: 'linear-gradient(135deg, rgba(249, 115, 22, 0.38), rgba(220, 38, 38, 0.3) 60%, rgba(15, 23, 42, 0.92))', emoji: '🇪🇸', spotifyName: 'Viva Latino' },
+        kpop: { code: 'kpop', label: 'K-Pop', badge: 'K-POP ON!', subtitle: 'Spotify K-Pop ON! • Seoul chart-toppers & idol hits', gradient: 'linear-gradient(135deg, rgba(217, 70, 239, 0.38), rgba(147, 51, 234, 0.3) 60%, rgba(15, 23, 42, 0.92))', emoji: '🇰🇷', spotifyName: 'K-Pop ON!' },
+        japanese: { code: 'japanese', label: 'Japanese', badge: 'TOP 50 JAPAN', subtitle: 'Spotify Top 50 Japan • J-Pop & Anime anthems', gradient: 'linear-gradient(135deg, rgba(99, 102, 241, 0.38), rgba(14, 165, 233, 0.3) 60%, rgba(15, 23, 42, 0.92))', emoji: '🇯🇵', spotifyName: 'Top 50 - Japan' },
+        french: { code: 'french', label: 'French', badge: 'TOP 50 FRANCE', subtitle: 'Spotify Top 50 France • French Pop & Urban hits', gradient: 'linear-gradient(135deg, rgba(59, 130, 246, 0.38), rgba(124, 58, 237, 0.3) 60%, rgba(15, 23, 42, 0.92))', emoji: '🇫🇷', spotifyName: 'Top 50 - France' }
+    };
+    const PRIMARY_CHART_MARKETS = ['all', 'tamil', 'english', 'telugu', 'hindi', 'global'];
+    const ALL_CHART_MARKETS = ['all', 'tamil', 'english', 'telugu', 'hindi', 'global', 'malayalam', 'kannada', 'punjabi', 'spanish', 'kpop', 'japanese', 'french'];
+
     // 3A. Home View (High-Fidelity Omonk Implementation)
     async function renderHomeView() {
-        const lang = 'all';
+        const lang = currentChartLang || 'all';
+        let activeHomeTf = 'daily';
         let dailyTracks = [];
         let artists = [];
 
         try {
             const [hitsRes, artistsRes] = await Promise.all([
-                fetch(`${API_PREFIX}/api/charts?type=daily&lang=${lang}&resolve=false&_t=${Date.now()}`),
-                fetch(`${API_PREFIX}/api/artists?lang=${lang}`)
+                fetch(`${API_PREFIX}/api/charts?type=daily&lang=${encodeURIComponent(lang)}&resolve=false&_t=${Date.now()}`),
+                fetch(`${API_PREFIX}/api/artists?lang=all`)
             ]);
             const hitsData = await hitsRes.json();
             dailyTracks = hitsData.tracks || [];
             if (!dailyTracks || dailyTracks.length === 0) {
+                dailyTracks = await getEmbeddedChartTracks('daily', lang);
+            }
+            if (!dailyTracks || dailyTracks.length === 0) {
                 dailyTracks = [
-                    { id: 'seed_h1', title: "Party Dance Theme", artist: "Arrol Corelli", album: "Party Dance", artwork: "assets/foryou_radar.jpg", image: "assets/foryou_radar.jpg", duration: 180 },
-                    { id: 'seed_h2', title: "Hukum - Thalaivar Alappara", artist: "Anirudh Ravichander", album: "Jailer", artwork: "assets/artists/anirudh.jpg", image: "assets/artists/anirudh.jpg", duration: 207 },
-                    { id: 'seed_h3', title: "Naa Ready", artist: "Thalapathy Vijay, Anirudh Ravichander", album: "Leo", artwork: "assets/foryou_chill.jpg", image: "assets/foryou_chill.jpg", duration: 248 },
-                    { id: 'seed_h4', title: "Arabic Kuthu", artist: "Anirudh Ravichander, Jonita Gandhi", album: "Beast", artwork: "assets/foryou_tamil50.jpg", image: "assets/foryou_tamil50.jpg", duration: 280 },
-                    { id: 'seed_h5', title: "Vathi Coming", artist: "Anirudh Ravichander, Gana Balachandar", album: "Master", artwork: "assets/foryou_radar.jpg", image: "assets/foryou_radar.jpg", duration: 230 },
-                    { id: 'seed_h6', title: "Kaavaalaa", artist: "Anirudh Ravichander, Shilpa Rao", album: "Jailer", artwork: "assets/foryou_mood.jpg", image: "assets/foryou_mood.jpg", duration: 191 }
+                    { id: 'seed_h1', title: "Party Dance Theme", artist: "Arrol Corelli", album: "Party Dance", language: "tamil", artwork: "assets/foryou_radar.jpg", image: "assets/foryou_radar.jpg", duration: 180 },
+                    { id: 'seed_h2', title: "Hukum - Thalaivar Alappara", artist: "Anirudh Ravichander", album: "Jailer", language: "tamil", artwork: "assets/artists/anirudh.jpg", image: "assets/artists/anirudh.jpg", duration: 207 },
+                    { id: 'seed_h3', title: "Naa Ready", artist: "Thalapathy Vijay, Anirudh Ravichander", album: "Leo", language: "tamil", artwork: "assets/foryou_chill.jpg", image: "assets/foryou_chill.jpg", duration: 248 },
+                    { id: 'seed_h4', title: "Arabic Kuthu", artist: "Anirudh Ravichander, Jonita Gandhi", album: "Beast", language: "tamil", artwork: "assets/foryou_tamil50.jpg", image: "assets/foryou_tamil50.jpg", duration: 280 },
+                    { id: 'seed_h5', title: "Vathi Coming", artist: "Anirudh Ravichander, Gana Balachandar", album: "Master", language: "tamil", artwork: "assets/foryou_radar.jpg", image: "assets/foryou_radar.jpg", duration: 230 },
+                    { id: 'seed_h6', title: "Kaavaalaa", artist: "Anirudh Ravichander, Shilpa Rao", album: "Jailer", language: "tamil", artwork: "assets/foryou_mood.jpg", image: "assets/foryou_mood.jpg", duration: 191 }
                 ];
             }
             setActiveViewSongs(dailyTracks);
@@ -926,14 +960,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             artists = artData.artists || [];
         } catch (e) {
             console.error('Home load error:', e);
+            dailyTracks = await getEmbeddedChartTracks('daily', lang);
             if (!dailyTracks || dailyTracks.length === 0) {
                 dailyTracks = [
-                    { id: 'seed_h1', title: "Party Dance Theme", artist: "Arrol Corelli", album: "Party Dance", artwork: "assets/foryou_radar.jpg", image: "assets/foryou_radar.jpg", duration: 180 },
-                    { id: 'seed_h2', title: "Hukum - Thalaivar Alappara", artist: "Anirudh Ravichander", album: "Jailer", artwork: "assets/artists/anirudh.jpg", image: "assets/artists/anirudh.jpg", duration: 207 },
-                    { id: 'seed_h3', title: "Naa Ready", artist: "Thalapathy Vijay, Anirudh Ravichander", album: "Leo", artwork: "assets/foryou_chill.jpg", image: "assets/foryou_chill.jpg", duration: 248 },
-                    { id: 'seed_h4', title: "Arabic Kuthu", artist: "Anirudh Ravichander, Jonita Gandhi", album: "Beast", artwork: "assets/foryou_tamil50.jpg", image: "assets/foryou_tamil50.jpg", duration: 280 }
+                    { id: 'seed_h1', title: "Party Dance Theme", artist: "Arrol Corelli", album: "Party Dance", language: "tamil", artwork: "assets/foryou_radar.jpg", image: "assets/foryou_radar.jpg", duration: 180 },
+                    { id: 'seed_h2', title: "Hukum - Thalaivar Alappara", artist: "Anirudh Ravichander", album: "Jailer", language: "tamil", artwork: "assets/artists/anirudh.jpg", image: "assets/artists/anirudh.jpg", duration: 207 },
+                    { id: 'seed_h3', title: "Naa Ready", artist: "Thalapathy Vijay, Anirudh Ravichander", album: "Leo", language: "tamil", artwork: "assets/foryou_chill.jpg", image: "assets/foryou_chill.jpg", duration: 248 },
+                    { id: 'seed_h4', title: "Arabic Kuthu", artist: "Anirudh Ravichander, Jonita Gandhi", album: "Beast", language: "tamil", artwork: "assets/foryou_tamil50.jpg", image: "assets/foryou_tamil50.jpg", duration: 280 }
                 ];
             }
+            setActiveViewSongs(dailyTracks);
         }
 
         const heroTrack = dailyTracks[0] || {
@@ -943,6 +979,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             quality: "FLAC / 320kbps Lossless",
             artwork: "assets/foryou_radar.jpg"
         };
+        const homeMarket = CHART_MARKET_CONFIG[lang] || CHART_MARKET_CONFIG.all;
 
         let html = `
             <!-- Hero Banner -->
@@ -1133,6 +1170,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <span class="chip-flame">🏆</span> Monthly Hits <span class="trending-badge">Top 50</span>
                     </button>
                 </div>
+                <div class="chart-market-bar home-chart-markets" role="tablist" aria-label="Hit Chart Markets">
+                    ${PRIMARY_CHART_MARKETS.map(code => {
+                        const m = CHART_MARKET_CONFIG[code];
+                        return `<button type="button" class="chart-market-pill ${lang === code ? 'active' : ''}" data-home-chart-lang="${code}">${m.emoji} ${m.label}</button>`;
+                    }).join('')}
+                    <button type="button" class="chart-market-pill chart-market-more-btn" id="openFullChartsFromHomeBtn">All Hit Charts ›</button>
+                </div>
             </section>
 
             <!-- Artist Wise Shelf (Spotlight) -->
@@ -1147,9 +1191,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
                 <div class="artist-shelf">
                     ${artists.map(a => `
-                        <div class="artist-shelf-item" data-artist-id="${a.id}">
-                            <img class="artist-shelf-avatar" src="${a.avatar}" alt="${a.name}" loading="lazy">
-                            <span class="artist-shelf-name">${a.name}</span>
+                        <div class="artist-shelf-item" data-artist-id="${escapeHtml(a.id)}">
+                            <img class="artist-shelf-avatar" src="${escapeHtml(a.avatar)}" alt="${escapeHtml(a.name)}" loading="lazy">
+                            <span class="artist-shelf-name">${escapeHtml(a.name)}</span>
                         </div>
                     `).join('')}
                 </div>
@@ -1160,8 +1204,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             <section style="margin-top: 20px;">
                 <div class="section-header">
                     <div class="section-title-wrap">
-                        <h2 class="section-title">🔥 Daily Top Hits</h2>
-                        <span class="section-subtitle">Lossless FLAC studio masters ranking highest today</span>
+                        <h2 class="section-title" id="homeChartSectionTitle">🔥 ${escapeHtml(homeMarket.spotifyName)} • Daily</h2>
+                        <span class="section-subtitle" id="homeChartSectionSub">${escapeHtml(homeMarket.subtitle)}</span>
                     </div>
                 </div>
                 <div class="track-table-header">
@@ -1284,32 +1328,58 @@ document.addEventListener('DOMContentLoaded', async () => {
             renderView('daily-hits');
         });
 
+        async function reloadHomeCharts(timeframe, marketCode) {
+            activeHomeTf = timeframe || activeHomeTf || 'daily';
+            currentChartLang = marketCode || currentChartLang || 'all';
+            const market = CHART_MARKET_CONFIG[currentChartLang] || CHART_MARKET_CONFIG.all;
+            const titleEl = document.getElementById('homeChartSectionTitle');
+            const subEl = document.getElementById('homeChartSectionSub');
+            const tfLabel = activeHomeTf === 'daily' ? 'Daily' : activeHomeTf === 'weekly' ? 'Weekly' : 'Monthly';
+            if (titleEl) titleEl.textContent = `${market.emoji} ${market.spotifyName} • ${tfLabel}`;
+            if (subEl) subEl.textContent = market.subtitle;
+
+            const trackListEl = document.getElementById('homeTrackList');
+            if (!trackListEl) return;
+            trackListEl.innerHTML = '<div style="text-align: center; padding: 24px;"><div class="pulse-loader"></div></div>';
+            try {
+                const res = await fetch(`${API_PREFIX}/api/charts?type=${encodeURIComponent(activeHomeTf)}&lang=${encodeURIComponent(currentChartLang)}&resolve=false&_t=${Date.now()}`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                const tracks = (Array.isArray(data.tracks) && data.tracks.length)
+                    ? data.tracks
+                    : await getEmbeddedChartTracks(activeHomeTf, currentChartLang);
+                setActiveViewSongs(tracks);
+                trackListEl.innerHTML = renderTrackRowsHtml(tracks);
+                bindTrackRowEvents(tracks);
+            } catch (e) {
+                const fallbackTracks = await getEmbeddedChartTracks(activeHomeTf, currentChartLang);
+                const list = fallbackTracks.length ? fallbackTracks : dailyTracks;
+                setActiveViewSongs(list);
+                trackListEl.innerHTML = renderTrackRowsHtml(list);
+                bindTrackRowEvents(list);
+            }
+        }
+
         // Charts by time listeners - updates dashboard table immediately in-place
         document.querySelectorAll('[data-charts-filter]').forEach(btn => {
-            btn.addEventListener('click', async () => {
+            btn.addEventListener('click', () => {
                 document.querySelectorAll('[data-charts-filter]').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
-                const f = btn.getAttribute('data-charts-filter') || 'daily';
-                const lang = 'all';
-                const trackListEl = document.getElementById('homeTrackList');
-                if (trackListEl) {
-                    trackListEl.innerHTML = '<div style="text-align: center; padding: 24px;"><div class="pulse-loader"></div></div>';
-                    try {
-                        const res = await fetch(`${API_PREFIX}/api/charts?type=${f}&lang=${lang}&resolve=false&_t=${Date.now()}`);
-                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                        const data = await res.json();
-                        const tracks = (Array.isArray(data.tracks) && data.tracks.length)
-                            ? data.tracks
-                            : await getEmbeddedChartTracks(f, lang);
-                        setActiveViewSongs(tracks);
-                        trackListEl.innerHTML = renderTrackRowsHtml(tracks);
-                        bindTrackRowEvents(tracks);
-                    } catch (e) {
-                        trackListEl.innerHTML = renderTrackRowsHtml(dailyTracks);
-                        bindTrackRowEvents(dailyTracks);
-                    }
-                }
+                reloadHomeCharts(btn.getAttribute('data-charts-filter') || 'daily', currentChartLang);
             });
+        });
+
+        // Home Chart Market pills
+        document.querySelectorAll('[data-home-chart-lang]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-home-chart-lang]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                reloadHomeCharts(activeHomeTf, btn.getAttribute('data-home-chart-lang') || 'all');
+            });
+        });
+
+        document.getElementById('openFullChartsFromHomeBtn')?.addEventListener('click', () => {
+            renderView('daily-hits');
         });
 
         // View all artists
@@ -1420,11 +1490,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             <!-- Artist Profile Header -->
             <div class="artist-profile-header">
-                <img class="artist-profile-avatar" src="${artist.avatar}" alt="${artist.name}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500';">
+                <img class="artist-profile-avatar" src="${escapeHtml(artist.avatar)}" alt="${escapeHtml(artist.name)}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500';">
                 <div class="artist-profile-details">
                     <span class="artist-verified-pill">✓ Verified Lossless Artist</span>
-                    <h1 class="artist-profile-name">${artist.name}</h1>
-                    <div class="artist-profile-meta">${artist.role || 'Composer / Music Director'} • ${artist.monthlyListeners || '15M+'} monthly listeners • ${tracks.length} Discography Tracks</div>
+                    <h1 class="artist-profile-name">${escapeHtml(artist.name)}</h1>
+                    <div class="artist-profile-meta">${escapeHtml(artist.role || 'Composer / Music Director')} • ${escapeHtml(artist.monthlyListeners || '15M+')} monthly listeners • ${tracks.length} Discography Tracks</div>
                     <div class="artist-profile-actions">
                         <button class="btn-hero play" id="playArtistAllBtn">
                             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.54.84l11.08-6.86a1 1 0 0 0 0-1.68L9.54 4.3A1 1 0 0 0 8 5.14z"/></svg>
@@ -1532,7 +1602,29 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                 }
             } else {
-                tracks = catalog?.charts?.[lang]?.[type] || catalog?.charts?.tamil?.[type] || [];
+                tracks = catalog?.charts?.[lang]?.[type] || [];
+                if (!tracks.length && lang === 'global') {
+                    const globalSources = ['english', 'spanish', 'kpop', 'hindi', 'tamil', 'telugu'];
+                    const buckets = globalSources
+                        .map(c => Array.isArray(catalog?.charts?.[c]?.[type]) ? catalog.charts[c][type] : [])
+                        .filter(arr => arr.length > 0);
+                    const seen = new Set();
+                    const maxLen = buckets.reduce((m, b) => Math.max(m, b.length), 0);
+                    for (let i = 0; i < maxLen && tracks.length < 40; i++) {
+                        for (const bucket of buckets) {
+                            const track = bucket[i];
+                            if (!track) continue;
+                            const key = String(track.id || `${track.title}::${track.artist}`);
+                            if (seen.has(key)) continue;
+                            seen.add(key);
+                            tracks.push(track);
+                            if (tracks.length >= 40) break;
+                        }
+                    }
+                }
+                if (!tracks.length) {
+                    tracks = catalog?.charts?.tamil?.[type] || [];
+                }
             }
             return tracks.map(track => ({ ...track, streamUrl: track.streamUrl || track.url || '' }));
         } catch (error) {
@@ -1541,13 +1633,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // 3D. Hits Charts View (Daily, Weekly, Monthly)
+    // 3D. Hits Charts View (Daily, Weekly, Monthly + Spotify-Style Hit Markets)
     async function renderHitsView() {
-        const activeLang = 'all';
+        const activeLang = (currentChartLang || 'all').toLowerCase();
+        const market = CHART_MARKET_CONFIG[activeLang] || CHART_MARKET_CONFIG.all;
 
         let hits = [];
         try {
-            const res = await fetch(`${API_PREFIX}/api/charts?type=${currentChartType}&lang=${activeLang}&resolve=false&_t=${Date.now()}`);
+            const res = await fetch(`${API_PREFIX}/api/charts?type=${encodeURIComponent(currentChartType)}&lang=${encodeURIComponent(activeLang)}&resolve=false&_t=${Date.now()}`);
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             hits = Array.isArray(data.tracks) ? data.tracks : [];
@@ -1559,13 +1652,37 @@ document.addEventListener('DOMContentLoaded', async () => {
             setActiveViewSongs(hits);
         }
 
+        const coverArt = (hits[0] && (hits[0].artwork || hits[0].image)) || 'icon-512.png';
+        const tfLabel = currentChartType === 'daily' ? 'Daily' : currentChartType === 'weekly' ? 'Weekly' : 'Monthly';
+
         let html = `
-            <div class="section-header">
+            <div class="spotify-chart-hero" style="background: ${market.gradient};">
+                <div class="spotify-chart-cover-wrap">
+                    <img class="spotify-chart-cover" src="${escapeHtml(coverArt)}" alt="${escapeHtml(market.spotifyName)}" onerror="this.src='icon-512.png';">
+                    <span class="spotify-chart-cover-tag">${escapeHtml(market.badge)}</span>
+                </div>
+                <div class="spotify-chart-meta">
+                    <span class="spotify-chart-verified">✓ OFFICIAL HIT CHARTS • LOSSLESS AUDIO</span>
+                    <h1 class="spotify-chart-title">${market.emoji} ${escapeHtml(market.spotifyName)} (${tfLabel})</h1>
+                    <p class="spotify-chart-desc">${escapeHtml(market.subtitle)}</p>
+                    <div class="spotify-chart-stats">Omonk Charts • ${hits.length} tracks • 24-bit/48kHz Hi-Fi</div>
+                </div>
+            </div>
+
+            <!-- Spotify-Style Hit Chart Market Switcher (Tamil, English, Telugu, Hindi, Global & More) -->
+            <div class="chart-market-bar" role="tablist" aria-label="Chart Markets">
+                ${ALL_CHART_MARKETS.map(code => {
+                    const m = CHART_MARKET_CONFIG[code];
+                    return `<button type="button" class="chart-market-pill ${activeLang === code ? 'active' : ''}" data-chart-lang="${code}">${m.emoji} ${m.label}</button>`;
+                }).join('')}
+            </div>
+
+            <div class="section-header" style="margin-bottom: 12px;">
                 <div class="section-title-wrap">
-                    <h1 class="section-title">
+                    <h2 class="section-title">
                         ${currentChartType === 'daily' ? '⚡ Daily Hits' : currentChartType === 'weekly' ? '📈 Weekly Top Hits' : '🏆 Monthly Blockbuster Hits'}
-                    </h1>
-                    <span class="section-subtitle">Top verified anthems in lossless audio</span>
+                    </h2>
+                    <span class="section-subtitle">${escapeHtml(market.label)} Top Charts in lossless audio</span>
                 </div>
 
                 <!-- Timeframe Switcher Tabs -->
@@ -1579,7 +1696,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <!-- Action Banner -->
             <div class="hits-action-banner">
                 <div class="hits-action-meta">
-                    Showing ${hits.length} songs • High-Res Lossless • Real-Time Sync
+                    Showing ${hits.length} songs • ${escapeHtml(market.label)} • High-Res Lossless • Real-Time Sync
                 </div>
                 <div class="hits-action-buttons">
                     <button class="btn-chip primary" id="playAllHitsBtn">▶ Play All</button>
@@ -1596,6 +1713,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         contentScroll.innerHTML = html;
 
+        // Chart market tab listeners
+        document.querySelectorAll('[data-chart-lang]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentChartLang = btn.getAttribute('data-chart-lang') || 'all';
+                renderHitsView();
+            });
+        });
+
         // Chart type tab listeners
         document.querySelectorAll('[data-chart-type]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -1607,14 +1732,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Live Active Sync Button (Shared single-flight lock; preserves playback)
         document.getElementById('syncLiveHitsBtn')?.addEventListener('click', () => {
             const btn = document.getElementById('syncLiveHitsBtn');
-            const tfLabel = currentChartType.toUpperCase();
+            const tfLabelUpper = currentChartType.toUpperCase();
             performManualChartSync({
                 timeframe: currentChartType,
                 lang: activeLang,
                 buttonEl: btn,
                 loadingHtml: '⏳ Syncing...',
-                restoreHtml: `🔄 Sync ${tfLabel}`,
-                startToast: `Syncing ${currentChartType} hits...`
+                restoreHtml: `🔄 Sync ${tfLabelUpper}`,
+                startToast: `Syncing ${market.label} ${currentChartType} hits...`
             });
         });
 
@@ -1622,7 +1747,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('playAllHitsBtn')?.addEventListener('click', () => {
             if (hits.length > 0) {
                 AudioPlayer.playTrack(hits[0], hits, 0, true);
-                showToast(`Playing ${hits.length} ${currentChartType} hits`, '▶️');
+                showToast(`Playing ${hits.length} ${market.label} ${currentChartType} hits`, '▶️');
             }
         });
 
@@ -1939,7 +2064,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                         <!-- Modern Playlist Hero Banner (Matching User Reference) -->
             <div class="hero-banner playlist-hero" style="background: linear-gradient(135deg, rgba(29, 185, 84, 0.2) 0%, rgba(15, 23, 42, 0.85) 100%), var(--bg-surface); padding: 32px 36px; border-radius: 16px;">
-                <img class="playlist-hero-art" src="${playlist.artwork || 'assets/foryou_latest_tamil.jpg'}" alt="${escapeHtml(decodeHtmlEntities(playlist.name))}" style="width: 190px; height: 190px; min-width: 190px; border-radius: 8px; box-shadow: 0 12px 36px rgba(0,0,0,0.6); object-fit: cover;">
+                <img class="playlist-hero-art" src="${playlist.artwork || 'assets/foryou_latest_tamil.jpg'}" alt="${escapeHtml(decodeHtmlEntities(playlist.name))}" onerror="this.onerror=null;this.src='assets/foryou_latest_tamil.jpg';" style="width: 190px; height: 190px; min-width: 190px; border-radius: 8px; box-shadow: 0 12px 36px rgba(0,0,0,0.6); object-fit: cover;">
                 <div class="hero-info" style="display: flex; flex-direction: column; justify-content: flex-end; gap: 8px;">
                     <span class="hero-tag" style="background: transparent; color: #fff; font-size: 12px; font-weight: 800; letter-spacing: 1px; padding: 0; text-transform: uppercase;">PUBLIC PLAYLIST</span>
                     <h1 class="hero-title" style="font-size: clamp(28px, 4vw, 52px); font-weight: 900; line-height: 1.1; margin: 0; letter-spacing: -0.5px;">${escapeHtml(decodeHtmlEntities(playlist.name))}</h1>
@@ -2088,16 +2213,22 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         }
 
-        // Automatically repair existing Spotify imported playlists if multiple tracks share the playlist cover
+        // Automatically repair existing Spotify & YouTube imported playlists if multiple tracks share the playlist cover or use low-res YouTube/fallback thumbnails
+        const isPlImportedForArt = String(playlist.id || '').startsWith('pl_sp_') || String(playlist.id || '').startsWith('pl_yt_');
         if (
-            String(playlist.id || '').startsWith('pl_sp_') &&
-            tracks.length > 1 &&
-            playlist.artwork &&
+            isPlImportedForArt &&
+            tracks.length > 0 &&
             !playlist._autoArtworkRepaired &&
             typeof Importer.repairPlaylistArtwork === 'function'
         ) {
-            const sharedCount = tracks.filter(t => (t.artwork || t.image || '') === playlist.artwork).length;
-            if (sharedCount >= Math.min(2, tracks.length)) {
+            const weakArtCount = tracks.filter(t => {
+                const a = String(t?.artwork || t?.image || '').trim().toLowerCase();
+                const s = String(t?.artworkSource || '').trim().toLowerCase();
+                const isWeak = !a || a.includes('ytimg.com') || a.includes('img.youtube.com') || a.includes('yt3.ggpht.com') || a.includes('/playlist') || s === 'youtube_thumb' || s === 'playlist_cover' || s === 'playlist_fallback' || s === 'fallback';
+                const isShared = Boolean(tracks.length > 1 && playlist.artwork && (t?.artwork || t?.image || '') === playlist.artwork);
+                return isWeak || isShared;
+            }).length;
+            if (weakArtCount > 0) {
                 playlist._autoArtworkRepaired = true;
                 Importer.repairPlaylistArtwork(playlist.id, { force: false }).then(res => {
                     if (res.updated > 0 && currentView === 'playlist-detail') {
@@ -2542,11 +2673,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (AudioPlayer && Array.isArray(AudioPlayer.history)) {
             [...AudioPlayer.history].reverse().forEach(pushUnique);
         }
+        const playbackKey = (window.ProfileManager && window.ProfileManager.getStorageKey)
+            ? window.ProfileManager.getStorageKey('playback_state')
+            : 'lossless_prof_local_primary_playback_state';
         try {
-            const profId = (window.ProfileManager && window.ProfileManager.getActiveProfileId)
-                ? window.ProfileManager.getActiveProfileId()
-                : 'primary';
-            const rawState = localStorage.getItem(`lossless_prof_${profId}_playback_state`);
+            const rawState = localStorage.getItem(playbackKey);
             if (rawState) {
                 const st = JSON.parse(rawState);
                 if (st?.track) pushUnique(st.track);
@@ -5550,7 +5681,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         playerTitle.textContent = cleanTitle;
         playerArtist.textContent = cleanArtist;
         playerArt.onerror = () => { playerArt.onerror = null; playerArt.src = 'icon-512.png'; };
-        playerArt.src = track.artwork || track.image || 'assets/omonk_logo.jpg';
+        const activeArtUrl = track.artwork || track.image || 'assets/omonk_logo.jpg';
+        playerArt.src = activeArtUrl;
+
+        // Live-sync visible track row thumbnail / artist / album if resolution upgraded artwork or metadata
+        const trackIdStr = String(track.id || '');
+        if (trackIdStr) {
+            document.querySelectorAll('.track-row').forEach(row => {
+                if (row.getAttribute('data-song-id') !== trackIdStr && row.getAttribute('data-track-id') !== trackIdStr) return;
+                const thumbEl = row.querySelector('.track-thumb');
+                if (thumbEl && activeArtUrl && thumbEl.getAttribute('src') !== activeArtUrl) {
+                    thumbEl.src = activeArtUrl;
+                }
+                const artistEl = row.querySelector('.track-artist');
+                if (artistEl && cleanArtist && artistEl.textContent !== cleanArtist) {
+                    artistEl.textContent = cleanArtist;
+                    artistEl.setAttribute('data-artist', cleanArtist);
+                }
+                const albumEl = row.querySelector('.track-album');
+                if (albumEl && track.album && albumEl.textContent !== track.album) {
+                    albumEl.textContent = track.album;
+                }
+            });
+        }
 
         playerLikeBtn.textContent = likedTrackIds.has(String(track.id)) ? '❤️' : '🤍';
         playerLikeBtn.classList.toggle('liked', likedTrackIds.has(String(track.id)));
@@ -6134,6 +6287,18 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // Immediately play imported single song directly
                 if (count === 1 && window.AudioPlayer) {
                     await window.AudioPlayer.playTrack(result.tracks[0], result.tracks, 0);
+                } else if (count > 1 && result.id && typeof Importer.repairPlaylistArtwork === 'function') {
+                    result._autoArtworkRepaired = true;
+                    Importer.repairPlaylistArtwork(result.id, { force: false }).then(repRes => {
+                        if (repRes && repRes.updated > 0) {
+                            if (currentView === 'playlist-detail') {
+                                renderPlaylistDetailView(result.id);
+                            } else if (currentView === 'library') {
+                                const cardImg = document.querySelector(`.media-card[data-playlist-id="${result.id}"] .card-img`);
+                                if (cardImg && repRes.playlist?.artwork) cardImg.src = repRes.playlist.artwork;
+                            }
+                        }
+                    }).catch(() => {});
                 }
             }
         } catch (err) {
@@ -6853,13 +7018,168 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    const BACKUP_SKIP_KEYS = new Set([
+        'omonk_last_backup_timestamp',
+        'last_backup_timestamp',
+        'omonk_build_v',
+        'omonk_dismissed_update',
+        'omonk_api_origin',
+        'lossless_active_profile_id_v1'
+    ]);
+    const SCOPED_PROFILE_SUFFIXES = [
+        'playlists',
+        'user_imported_playlists',
+        'liked_tracks_ids',
+        'liked_tracks_data',
+        'recommender_state_v1',
+        'sp_taste_profile_v1',
+        'playback_state',
+        'blocked_artists',
+        'blocked_tracks'
+    ];
+
+    function inferBackupBaseKey(key) {
+        if (!key || typeof key !== 'string') return { isScoped: false, legacy: false, profileId: null, baseKey: key };
+        for (const suffix of SCOPED_PROFILE_SUFFIXES) {
+            if (key === suffix) {
+                const baseKey = suffix === 'user_imported_playlists' ? 'playlists' : suffix;
+                return { isScoped: false, legacy: true, profileId: null, baseKey };
+            }
+            if (key.startsWith('lossless_') && key.endsWith('_' + suffix)) {
+                const profileId = key.slice('lossless_'.length, -(suffix.length + 1));
+                const baseKey = suffix === 'user_imported_playlists' ? 'playlists' : suffix;
+                return { isScoped: true, legacy: false, profileId, baseKey };
+            }
+        }
+        return { isScoped: false, legacy: false, profileId: null, baseKey: key };
+    }
+
+    function detectPrimaryBackupProfileId(incomingData, explicitActiveProfileId) {
+        if (explicitActiveProfileId && typeof explicitActiveProfileId === 'string') {
+            return explicitActiveProfileId;
+        }
+        if (incomingData && typeof incomingData.lossless_active_profile_id_v1 === 'string' && incomingData.lossless_active_profile_id_v1.trim()) {
+            return incomingData.lossless_active_profile_id_v1.trim();
+        }
+        const scopedProfIds = new Set();
+        for (const key of Object.keys(incomingData || {})) {
+            const info = inferBackupBaseKey(key);
+            if (info.isScoped && info.profileId) scopedProfIds.add(info.profileId);
+        }
+        if (scopedProfIds.has('prof_local_primary')) return 'prof_local_primary';
+        return scopedProfIds.values().next().value || null;
+    }
+
+    function remapBackupEntries(incomingData, explicitActiveProfileId = null, targetProfId = null) {
+        const activeTarget = targetProfId || ((window.ProfileManager && window.ProfileManager.getActiveProfileId)
+            ? window.ProfileManager.getActiveProfileId()
+            : 'prof_local_primary');
+        const sourcePrimary = detectPrimaryBackupProfileId(incomingData, explicitActiveProfileId);
+        const remapped = {};
+
+        for (const [rawKey, rawVal] of Object.entries(incomingData || {})) {
+            if (!rawKey || BACKUP_SKIP_KEYS.has(rawKey) || rawVal === undefined || rawVal === null) {
+                continue;
+            }
+            const valStr = typeof rawVal === 'string' ? rawVal : JSON.stringify(rawVal);
+            const info = inferBackupBaseKey(rawKey);
+            if (info.legacy) {
+                remapped[`lossless_${activeTarget}_${info.baseKey}`] = valStr;
+                continue;
+            }
+            if (info.isScoped) {
+                if (!sourcePrimary || info.profileId === sourcePrimary) {
+                    remapped[`lossless_${activeTarget}_${info.baseKey}`] = valStr;
+                } else {
+                    remapped[`lossless_${info.profileId}_${info.baseKey}`] = valStr;
+                }
+                continue;
+            }
+            remapped[rawKey] = valStr;
+        }
+
+        // Keep liked_tracks_ids and liked_tracks_data consistent on target profile
+        const idsKey = `lossless_${activeTarget}_liked_tracks_ids`;
+        const dataKey = `lossless_${activeTarget}_liked_tracks_data`;
+        try {
+            const dataTracks = remapped[dataKey] ? JSON.parse(remapped[dataKey]) : [];
+            const idList = remapped[idsKey] ? JSON.parse(remapped[idsKey]) : [];
+            if (Array.isArray(dataTracks) && dataTracks.length > 0) {
+                const mergedIds = new Set(Array.isArray(idList) ? idList.map(x => String(x)) : []);
+                for (const t of dataTracks) {
+                    if (t && t.id) mergedIds.add(String(t.id));
+                }
+                remapped[idsKey] = JSON.stringify(Array.from(mergedIds));
+            }
+        } catch (e) {}
+
+        return { remapped, targetProfId: activeTarget, sourcePrimary };
+    }
+
+    function deepMergeTrackObject(existingTrack, incomingTrack) {
+        if (!existingTrack) return incomingTrack;
+        if (!incomingTrack) return existingTrack;
+        return {
+            ...incomingTrack,
+            ...existingTrack,
+            artwork: existingTrack.artwork || incomingTrack.artwork || '',
+            image: existingTrack.image || incomingTrack.image || '',
+            streamUrl: existingTrack.streamUrl || incomingTrack.streamUrl || '',
+            language: existingTrack.language || incomingTrack.language || '',
+            album: existingTrack.album || incomingTrack.album || ''
+        };
+    }
+
+    function mergeNumericAndCollectionState(currentObj, incomingObj) {
+        const merged = { ...currentObj };
+        for (const [k, inVal] of Object.entries(incomingObj || {})) {
+            const curVal = merged[k];
+            if (Array.isArray(curVal) && Array.isArray(inVal)) {
+                if (k === 'history' || k === 'recentTracks') {
+                    const seen = new Set();
+                    const combined = [...inVal, ...curVal].filter(item => {
+                        if (!item) return false;
+                        const sig = typeof item === 'object'
+                            ? `${item.id || item.trackId || item.title || ''}::${item.playedAt || item.timestamp || ''}`
+                            : String(item);
+                        if (seen.has(sig)) return false;
+                        seen.add(sig);
+                        return true;
+                    });
+                    merged[k] = combined.slice(-500);
+                } else {
+                    merged[k] = Array.from(new Set([...curVal.map(String), ...inVal.map(String)]));
+                }
+            } else if (curVal && inVal && typeof curVal === 'object' && typeof inVal === 'object' && !Array.isArray(curVal) && !Array.isArray(inVal)) {
+                const subMerged = { ...curVal };
+                for (const [sk, sv] of Object.entries(inVal)) {
+                    if (typeof subMerged[sk] === 'number' && typeof sv === 'number') {
+                        subMerged[sk] = Math.max(subMerged[sk], sv);
+                    } else if (subMerged[sk] && sv && typeof subMerged[sk] === 'object' && typeof sv === 'object' && !Array.isArray(subMerged[sk]) && !Array.isArray(sv)) {
+                        subMerged[sk] = mergeNumericAndCollectionState(subMerged[sk], sv);
+                    } else if (subMerged[sk] === undefined) {
+                        subMerged[sk] = sv;
+                    }
+                }
+                merged[k] = subMerged;
+            } else if (curVal === undefined) {
+                merged[k] = inVal;
+            }
+        }
+        return merged;
+    }
+
     function exportBackup() {
         try {
+            if (window.Importer && typeof window.Importer.savePlaylists === 'function') {
+                window.Importer.savePlaylists();
+            }
+            saveLikedTracks();
+
             const exportData = {};
             for (let i = 0; i < localStorage.length; i++) {
                 const key = localStorage.key(i);
-                // Exclude last backup timestamp from exports
-                if (key === 'omonk_last_backup_timestamp' || key === 'last_backup_timestamp') {
+                if (!key || BACKUP_SKIP_KEYS.has(key)) {
                     continue;
                 }
                 exportData[key] = localStorage.getItem(key);
@@ -6870,10 +7190,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             const month = String(now.getMonth() + 1).padStart(2, '0');
             const day = String(now.getDate()).padStart(2, '0');
             const filename = `my-music-site-backup-${year}-${month}-${day}.json`;
+            const activeProfileId = (window.ProfileManager && window.ProfileManager.getActiveProfileId)
+                ? window.ProfileManager.getActiveProfileId()
+                : 'prof_local_primary';
 
             const payload = {
                 app: 'my-music-site',
-                version: '1.0',
+                version: '1.1',
+                activeProfileId,
                 exportedAt: now.toISOString(),
                 data: exportData
             };
@@ -6887,9 +7211,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            URL.revokeObjectURL(url);
+            setTimeout(() => {
+                try { URL.revokeObjectURL(url); } catch (e) {}
+            }, 60000);
 
-            // Record last backup timestamp and remove warning class
+            if (IS_NATIVE_CAPACITOR && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+                try {
+                    const shareFile = new File([jsonStr], filename, { type: 'application/json' });
+                    if (!navigator.canShare || navigator.canShare({ files: [shareFile] })) {
+                        navigator.share({ files: [shareFile], title: 'Omonk Backup', text: 'Omonk playlists, liked tracks & studio preferences backup' }).catch(() => {});
+                    }
+                } catch (e) {}
+            }
+
             localStorage.setItem('omonk_last_backup_timestamp', Date.now().toString());
             checkBackupStatus();
             requestPersistentStorage();
@@ -6901,8 +7235,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    function mergeBackupData(incomingData) {
-        for (const [key, rawVal] of Object.entries(incomingData)) {
+    function mergeBackupData(incomingData, explicitActiveProfileId = null) {
+        const { remapped, targetProfId } = remapBackupEntries(incomingData, explicitActiveProfileId);
+
+        for (const [key, rawVal] of Object.entries(remapped)) {
             const currentVal = localStorage.getItem(key);
             if (!currentVal) {
                 localStorage.setItem(key, rawVal);
@@ -6912,19 +7248,32 @@ document.addEventListener('DOMContentLoaded', async () => {
             try {
                 const currentObj = JSON.parse(currentVal);
                 const incomingObj = JSON.parse(rawVal);
+                const keyInfo = inferBackupBaseKey(key);
+
+                if (key === 'lossless_device_profiles_v1' && Array.isArray(currentObj) && Array.isArray(incomingObj)) {
+                    const profMap = new Map();
+                    currentObj.forEach(p => { if (p && p.id) profMap.set(p.id, p); });
+                    incomingObj.forEach(p => { if (p && p.id && !profMap.has(p.id)) profMap.set(p.id, p); });
+                    localStorage.setItem(key, JSON.stringify(Array.from(profMap.values())));
+                    continue;
+                }
 
                 if (Array.isArray(currentObj) && Array.isArray(incomingObj)) {
-                    if (key.includes('playlists') || (incomingObj[0] && typeof incomingObj[0] === 'object' && incomingObj[0].id)) {
+                    if (keyInfo.baseKey === 'playlists') {
                         const mergedPlaylists = [...currentObj];
                         for (const inPl of incomingObj) {
+                            if (!inPl || typeof inPl !== 'object') continue;
                             const existingPl = mergedPlaylists.find(p => p.id === inPl.id || (p.name && inPl.name && p.name.toLowerCase() === inPl.name.toLowerCase()));
                             if (!existingPl) {
                                 mergedPlaylists.push(inPl);
                             } else {
                                 const trackMap = new Map();
-                                (existingPl.tracks || []).forEach(t => trackMap.set(String(t.id), t));
+                                (existingPl.tracks || []).forEach(t => { if (t && t.id) trackMap.set(String(t.id), t); });
                                 (inPl.tracks || []).forEach(t => {
-                                    if (!trackMap.has(String(t.id))) trackMap.set(String(t.id), t);
+                                    if (t && t.id) {
+                                        const tid = String(t.id);
+                                        trackMap.set(tid, deepMergeTrackObject(trackMap.get(tid), t));
+                                    }
                                 });
                                 existingPl.tracks = Array.from(trackMap.values());
                             }
@@ -6933,20 +7282,127 @@ document.addEventListener('DOMContentLoaded', async () => {
                         continue;
                     }
 
-                    const mergedSet = new Set([...currentObj, ...incomingObj]);
+                    if (keyInfo.baseKey === 'liked_tracks_data') {
+                        const likedMap = new Map();
+                        currentObj.forEach(t => { if (t && t.id) likedMap.set(String(t.id), t); });
+                        incomingObj.forEach(t => {
+                            if (t && t.id) {
+                                const tid = String(t.id);
+                                likedMap.set(tid, deepMergeTrackObject(likedMap.get(tid), t));
+                            }
+                        });
+                        localStorage.setItem(key, JSON.stringify(Array.from(likedMap.values())));
+                        const idsKey = `lossless_${targetProfId}_liked_tracks_ids`;
+                        const curIds = JSON.parse(localStorage.getItem(idsKey) || '[]');
+                        const mergedIdSet = new Set([...(Array.isArray(curIds) ? curIds.map(String) : []), ...likedMap.keys()]);
+                        localStorage.setItem(idsKey, JSON.stringify(Array.from(mergedIdSet)));
+                        continue;
+                    }
+
+                    const mergedSet = new Set([...currentObj.map(x => String(x)), ...incomingObj.map(x => String(x))]);
                     localStorage.setItem(key, JSON.stringify(Array.from(mergedSet)));
                     continue;
                 }
 
                 if (typeof currentObj === 'object' && typeof incomingObj === 'object' && currentObj !== null && incomingObj !== null) {
-                    const mergedObj = { ...currentObj, ...incomingObj };
+                    const mergedObj = (keyInfo.baseKey === 'recommender_state_v1' || keyInfo.baseKey === 'sp_taste_profile_v1')
+                        ? mergeNumericAndCollectionState(currentObj, incomingObj)
+                        : { ...currentObj, ...incomingObj };
                     localStorage.setItem(key, JSON.stringify(mergedObj));
                     continue;
                 }
             } catch (e) {
-                // Non-JSON, keep current
+                // Non-JSON scalar: keep current value
             }
         }
+        return targetProfId;
+    }
+
+    function replaceBackupData(payload) {
+        const incomingData = payload?.data || payload || {};
+        const targetProfId = (window.ProfileManager && window.ProfileManager.getActiveProfileId)
+            ? window.ProfileManager.getActiveProfileId()
+            : 'prof_local_primary';
+        const prevApiOrigin = localStorage.getItem('omonk_api_origin');
+        const { remapped } = remapBackupEntries(incomingData, payload?.activeProfileId || null, targetProfId);
+
+        localStorage.clear();
+        if (prevApiOrigin) {
+            localStorage.setItem('omonk_api_origin', prevApiOrigin);
+        }
+        for (const [k, v] of Object.entries(remapped)) {
+            localStorage.setItem(k, v);
+        }
+
+        // Guarantee active profile ID remains valid inside lossless_device_profiles_v1
+        localStorage.setItem('lossless_active_profile_id_v1', targetProfId);
+        try {
+            const profs = JSON.parse(localStorage.getItem('lossless_device_profiles_v1') || '[]');
+            if (Array.isArray(profs) && !profs.some(p => p && p.id === targetProfId)) {
+                profs.unshift({
+                    id: targetProfId,
+                    name: 'Personal Studio',
+                    device: (window.ProfileManager && window.ProfileManager.detectDeviceName) ? window.ProfileManager.detectDeviceName() : 'Personal Device',
+                    avatar: '💻',
+                    createdAt: Date.now()
+                });
+                localStorage.setItem('lossless_device_profiles_v1', JSON.stringify(profs));
+            }
+        } catch (e) {}
+        localStorage.setItem('omonk_build_v', CURRENT_APP_VERSION);
+        localStorage.setItem('omonk_last_backup_timestamp', Date.now().toString());
+        return targetProfId;
+    }
+
+    async function syncRestoredStateToIndexedDB(targetProfId) {
+        if (window.ProfileManager && typeof window.ProfileManager.init === 'function') {
+            window.ProfileManager.init();
+        }
+        const prof = targetProfId || ((window.ProfileManager && window.ProfileManager.getActiveProfileId)
+            ? window.ProfileManager.getActiveProfileId()
+            : 'prof_local_primary');
+
+        // Re-sync Playlists to memory + IndexedDB
+        let playlists = [];
+        try {
+            playlists = JSON.parse(localStorage.getItem(`lossless_${prof}_playlists`) || '[]');
+            if (!Array.isArray(playlists)) playlists = [];
+        } catch (e) { playlists = []; }
+        if (window.Importer) {
+            window.Importer.playlists = playlists;
+            if (typeof window.Importer.savePlaylists === 'function') window.Importer.savePlaylists();
+        }
+        if (window.OfflineEngine && typeof window.OfflineEngine.replacePlaylistsInDB === 'function') {
+            await window.OfflineEngine.replacePlaylistsInDB(playlists).catch(() => {});
+        }
+
+        // Re-sync Liked Tracks to memory + IndexedDB
+        await loadLikedTracks();
+        saveLikedTracks();
+        if (window.OfflineEngine && typeof window.OfflineEngine.replaceLikedTracksInDB === 'function') {
+            await window.OfflineEngine.replaceLikedTracksInDB(Array.from(likedTracksMap.values())).catch(() => {});
+        }
+
+        // Re-sync Recommender state to memory + IndexedDB
+        if (window.Recommender) {
+            if (typeof window.Recommender.reloadForProfile === 'function') {
+                window.Recommender.reloadForProfile();
+            }
+            if (typeof window.Recommender.syncStateToIndexedDB === 'function') {
+                await window.Recommender.syncStateToIndexedDB().catch(() => {});
+            }
+        }
+    }
+
+    if (typeof window !== 'undefined') {
+        window.OmonkBackup = {
+            inferBackupBaseKey,
+            remapBackupEntries,
+            exportBackup,
+            mergeBackupData,
+            replaceBackupData,
+            syncRestoredStateToIndexedDB
+        };
     }
 
     function initBackupAndRestore() {
@@ -7021,15 +7477,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             confirmReplaceBackupBtn.blur();
             if (!pendingBackupPayload || !pendingBackupPayload.data) return;
             try {
-                localStorage.clear();
-                for (const [k, v] of Object.entries(pendingBackupPayload.data)) {
-                    localStorage.setItem(k, v);
-                }
-                localStorage.setItem('omonk_last_backup_timestamp', Date.now().toString());
+                const targetProfId = replaceBackupData(pendingBackupPayload);
+                await syncRestoredStateToIndexedDB(targetProfId);
                 await requestPersistentStorage();
                 showToast('Backup restored successfully! Reloading...', '✅');
                 backupRestoreModal?.classList.remove('active');
-                setTimeout(() => window.location.reload(), 700);
+                setTimeout(() => window.location.reload(), 500);
             } catch (err) {
                 console.error('[Backup Replace Error]', err);
                 if (err.name === 'QuotaExceededError') {
@@ -7044,12 +7497,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             confirmMergeBackupBtn.blur();
             if (!pendingBackupPayload || !pendingBackupPayload.data) return;
             try {
-                mergeBackupData(pendingBackupPayload.data);
+                const targetProfId = mergeBackupData(pendingBackupPayload.data, pendingBackupPayload.activeProfileId || null);
                 localStorage.setItem('omonk_last_backup_timestamp', Date.now().toString());
+                await syncRestoredStateToIndexedDB(targetProfId);
                 await requestPersistentStorage();
                 showToast('Backup merged successfully! Reloading...', '✅');
                 backupRestoreModal?.classList.remove('active');
-                setTimeout(() => window.location.reload(), 700);
+                setTimeout(() => window.location.reload(), 500);
             } catch (err) {
                 console.error('[Backup Merge Error]', err);
                 if (err.name === 'QuotaExceededError') {
@@ -7241,7 +7695,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateSidePanel(AudioPlayer.getCurrentTrack() || AudioPlayer.queue?.[AudioPlayer.currentIndex || 0]);
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.2.5";
+    const CURRENT_APP_VERSION = "9.2.6";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;
@@ -7372,9 +7826,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             triggerInstantRefresh();
             return;
         }
+        const activeViewChartLang = (currentView === 'hits' || currentView === 'daily-hits' || currentView === 'weekly-hits' || currentView === 'monthly-hits' || currentView === 'home')
+            ? (currentChartLang || 'all')
+            : getActiveLanguage();
         performManualChartSync({
             timeframe: 'all',
-            lang: getActiveLanguage(),
+            lang: activeViewChartLang,
             buttonEl: btn,
             loadingHtml: '<span>⏳ Syncing...</span>',
             restoreHtml: `<span id="${iconId}">🔄</span><span id="${textId}">${btn?.classList.contains('has-update') ? 'Update' : 'Sync'}</span>`

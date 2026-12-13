@@ -1,5 +1,5 @@
 {
-  "version": "9.2.5",
-  "build": "2026-12-09",
-  "description": "Strict Kuthu/Dance collaborative consensus vibe matching (zero melodic leakage), full zero-repeat radio/shuffle/queue tracking, and interactive Now Playing side recommendations."
+  "version": "9.2.6",
+  "build": "2026-12-11",
+  "description": "Strict language-locked music recommendations, reliable Backup Export/Import Replace & Merge across IndexedDB/profiles, Spotify-style Hit Charts (Tamil, English, Telugu, Hindi, Global), and responsive auto-fit layout across all viewports."
 }

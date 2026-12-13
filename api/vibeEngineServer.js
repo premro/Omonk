@@ -200,10 +200,17 @@ function detectLanguage(track) {
     if (/[\u0c80-\u0cff]/.test(text)) return 'kannada';
     if (/[\u0a00-\u0a7f]/.test(text)) return 'punjabi';
 
-    // Guard against upstream mis-tags (e.g. Tamil hits mis-tagged hindi by Saavn)
-    if (/(anirudh|a\.?\s*r\.?\s*rahman|harris jayaraj|yuvan|ilaiyaraaja|ilayaraja|sid sriram|santhosh narayanan|g\.?\s*v\.?\s*prakash|vidyasagar|kolaveri|tamil)/i.test(text)) {
+    // Explicit title/album language tags override upstream composer or CDN mis-tags
+    if (/(\[|\(|-\s*)(tamil|kollywood)\b|\b(hot hits tamil|latest tamil|jailer\s*2)\b/i.test(text)) return 'tamil';
+    if (/(\[|\(|-\s*)(hindi|bollywood)\b|\b(hot hits hindi)\b/i.test(text)) return 'hindi';
+    if (/(\[|\(|-\s*)(telugu|tollywood)\b|\b(hot hits telugu)\b/i.test(text)) return 'telugu';
+    if (/(\[|\(|-\s*)(malayalam|mollywood)\b|\b(hot hits malayalam)\b/i.test(text)) return 'malayalam';
+    if (/(\[|\(|-\s*)(kannada|sandalwood)\b|\b(hot hits kannada)\b/i.test(text)) return 'kannada';
+
+    // Guard against upstream mis-tags (e.g. Tamil hits mis-tagged hindi/english by Saavn)
+    if (/(anirudh|a\.?\s*r\.?\s*rahman|harris jayaraj|yuvan|ilaiyaraaja|ilayaraja|sid sriram|santhosh narayanan|g\.?\s*v\.?\s*prakash|vidyasagar|sai abhyankkar|deva|hiphop tamizha|d\.?\s*imman|vijay antony|sam c\.?\s*s\.?|sean roldan|gana bala|gana balachandar|anthony daasan|kolaveri|tamil)/i.test(text)) {
         if (!rawLang || rawLang === 'tamil') return 'tamil';
-        if (/kolaveri|munbe vaa|vaathi|arabic kuthu|why this/i.test(text)) return 'tamil';
+        if (/kolaveri|munbe vaa|vaathi|arabic kuthu|why this|jailer|roddy theme|one name|katchi sera|radhimaa|veezha veera/i.test(text)) return 'tamil';
     }
 
     if (rawLang) return rawLang;
@@ -212,10 +219,11 @@ function detectLanguage(track) {
     if (/(arijit singh|neha kakkar|badshah|kumar sanu|lata mangeshkar|pritam|shreya ghoshal|atif aslam|vishal mishra|sonu nigam|mithoon|jubin nautiyal|mohit chauhan|tanishk bagchi|tum hi ho|bollywood|hindi)/i.test(text)) return 'hindi';
     if (/(devi sri prasad|thaman|keeravani|mani sharma|tollywood|telugu)/i.test(text)) return 'telugu';
     if (/(sushin shyam|hesham abdul wahab|vineeth sreenivasan|shaan rahman|mollywood|malayalam)/i.test(text)) return 'malayalam';
-    if (/(the weeknd|adele|taylor swift|ed sheeran|dua lipa|drake|post malone|billie eilish|justin bieber|coldplay|bruno mars|eminem|sabrina carpenter|madcon|ariana grande|charlie puth|imagine dragons|m83|olivia rodrigo|sza|kendrick lamar|lady gaga|harry styles|shawn mendes|calvin harris|daft punk|katy perry|rihanna)/i.test(text)) return 'english';
-    if (/(blackpink|jungkook|bts|newjeans|stray kids|twice)/i.test(text)) return 'korean';
+    if (/(the weeknd|adele|taylor swift|ed sheeran|dua lipa|drake|post malone|billie eilish|justin bieber|coldplay|bruno mars|eminem|sabrina carpenter|madcon|ariana grande|charlie puth|imagine dragons|m83|olivia rodrigo|sza|kendrick lamar|lady gaga|harry styles|shawn mendes|calvin harris|daft punk|katy perry|rihanna|chappell roan|benson boone|gracie abrams|alex warren)/i.test(text)) return 'english';
+    if (/(blackpink|jungkook|bts|newjeans|stray kids|twice|aespa|ros[eé])/i.test(text)) return 'korean';
     if (/(yoasobi|ado|kenshi yonezu|fujii kaze)/i.test(text)) return 'japanese';
     if (/(bad bunny|karol g|j balvin|shakira|peso pluma)/i.test(text)) return 'spanish';
+    if (/(dhanush|silambarasan|simbu|siva\s*karthikeyan|leon james|justin prabhakaran|nivas k prasanna|vivek-mervin|darbuka siva|pradeep kumar|haricharan|tippu|chithra|p\.?\s*susheela|spb|s\.?\s*p\.?\s*balasubrahmanyam|arrol corelli)/i.test(text)) return 'tamil';
     return '';
 }
 
@@ -391,7 +399,7 @@ function getVibeSearchQueries(seedTitle, cleanArtist, seedVibe, lang, isClassicS
         return HINDI_POOLS[seedVibe] || HINDI_POOLS.melodic;
     }
 
-    if (langLower === 'english' || !langLower) {
+    if (langLower === 'english') {
         if (seedVibe === 'sad') {
             return ['english emotional sad ballads', 'adele sam smith sad piano hits', 'heartbreak acoustic pop ballads'];
         }
@@ -408,6 +416,23 @@ function getVibeSearchQueries(seedTitle, cleanArtist, seedVibe, lang, isClassicS
             return ['english romantic love ballads', 'soft r&b soul love songs'];
         }
         return ['english pop hits essentials', `${cleanArtist || seedTitle} essential hits`.trim()];
+    }
+
+    if (!langLower) {
+        const neutralVibeWord = {
+            sad: 'sad melody',
+            dance: 'dance groove',
+            mass: 'anthem',
+            romantic: 'romantic melody',
+            chill: 'chill acoustic',
+            devotional: 'devotional',
+            melodic: 'melody hits'
+        }[seedVibe] || 'hits';
+        return [
+            cleanArtist ? `${cleanArtist} ${neutralVibeWord}`.trim() : '',
+            cleanArtist ? `${cleanArtist} songs`.trim() : '',
+            seedTitle ? `${seedTitle} ${neutralVibeWord}`.trim() : ''
+        ].filter(Boolean);
     }
 
     const vibeWord = {
@@ -879,6 +904,26 @@ async function curateRadioQueue(params = {}) {
         : null);
     const saavnSugSongs = Array.isArray(saavnSug?.data) ? saavnSug.data.map(searchEngine.normalizeSong).filter(Boolean) : [];
 
+    // Infer consensus seed language when upstream seed lacked an explicit language tag
+    if (!lang && saavnSugSongs.length > 0) {
+        const langCounts = new Map();
+        for (const s of saavnSugSongs) {
+            const sl = detectLanguage(s);
+            if (sl) langCounts.set(sl, (langCounts.get(sl) || 0) + 1);
+        }
+        let bestLang = '';
+        let bestCount = 0;
+        for (const [lKey, cnt] of langCounts.entries()) {
+            if (cnt > bestCount) {
+                bestLang = lKey;
+                bestCount = cnt;
+            }
+        }
+        if (bestLang && (bestCount >= 2 || (saavnSugSongs.length <= 2 && bestCount >= 1))) {
+            lang = bestLang;
+        }
+    }
+
     if (itunesMeta && itunesMeta.trueYear) {
         // iTunes releaseDate is authoritative original year even when Saavn compilation re-upload says 2025/2026
         if (!seedYear || Math.abs(seedYear - itunesMeta.trueYear) >= 5) {
@@ -1027,13 +1072,13 @@ async function curateRadioQueue(params = {}) {
             return false;
         }
 
-        // Language check (strict when seed language is known; allows verified upstream/vibe matches when seed language is genuinely unknown)
-        const sLang = detectLanguage(s) || String(s.language || '').toLowerCase().trim();
+        // Language check (strict when seed language is known; allows verified upstream/vibe matches only when seed language is genuinely unknown)
+        const sLang = detectLanguage(s) || normalizeLanguageTag(s.language || s.lang || '');
         const artKey = cleanArtistKey(s.artist);
         const sharedArtist = Boolean(seedArtKey && artKey && artKey === seedArtKey);
         let langScore = 0;
         if (lang) {
-            if (sLang !== lang) return false;
+            if (!sLang || sLang !== lang) return false;
             langScore = 100;
         } else {
             if (!fromUpstream && !fromYtMix && !fromDeezer && candVibe !== seedVibe) return false;
