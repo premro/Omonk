@@ -8927,3 +8927,91 @@ body.light-theme .chart-market-pill.active {
         padding: 16px 14px !important;
     }
 }
+
+
+/* Responsive fit and safe-area refinements for narrow phones and tablets. */
+@media (max-width: 768px) {
+    #contentScroll,
+    #contentScroll > *,
+    #contentScroll section,
+    #contentScroll article,
+    #contentScroll .section-header,
+    #contentScroll .section-content {
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    #contentScroll img,
+    #contentScroll video,
+    #contentScroll canvas,
+    #contentScroll iframe {
+        max-width: 100%;
+    }
+
+    #contentScroll .quick-picks-grid,
+    #contentScroll .browse-all-grid,
+    #contentScroll .artist-grid,
+    #contentScroll .playlist-grid,
+    #contentScroll .album-grid,
+    #contentScroll .charts-grid,
+    #contentScroll .spotify-chart-grid {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr)) !important;
+        min-width: 0 !important;
+    }
+
+    .track-row,
+    .track-row > *,
+    .player-bar,
+    .player-main-row,
+    .player-now-playing,
+    .player-track-info,
+    .player-center {
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    .modal-card,
+    .modal-content,
+    .drawer-content {
+        max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+}
+
+@media (max-width: 420px) {
+    #contentScroll .quick-picks-grid,
+    #contentScroll .browse-all-grid,
+    #contentScroll .artist-grid,
+    #contentScroll .playlist-grid,
+    #contentScroll .album-grid,
+    #contentScroll .charts-grid,
+    #contentScroll .spotify-chart-grid {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)) !important;
+        gap: 8px !important;
+    }
+
+    .top-header,
+    .viewport-body,
+    .content-scroll {
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .player-track-title,
+    .player-track-artist {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+@media (max-height: 520px) and (max-width: 768px) {
+    .top-header .mobile-brand-bar {
+        display: none !important;
+    }
+
+    .player-bar {
+        bottom: calc(52px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+}
