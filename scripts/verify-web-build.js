@@ -37,11 +37,13 @@ for (const icon of manifest.icons || []) {
 }
 
 const html = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
-const localScripts = [...html.matchAll(/<script\\b[^>]*\\bsrc=["']([^"']+)["']/g)]
+const localScripts = [...html.matchAll(/<script[^>]*src=["']([^"']+)["']/g)]
     .map(match => match[1])
-    .filter(src => !/^(?:https?:)?\\/\\//i.test(src) && !src.startsWith('/_vercel/'));
+    .filter(src => !src.startsWith('http://') && !src.startsWith('https://') && !src.startsWith('//') && !src.startsWith('/_vercel/'));
 for (const src of localScripts) {
-    const pathname = src.split('?')[0].replace(/^\\.\\//, '').replace(/^\\//, '');
+    let pathname = src.split('?')[0];
+    while (pathname.startsWith('./')) pathname = pathname.slice(2);
+    while (pathname.startsWith('/')) pathname = pathname.slice(1);
     const scriptPath = path.join(root, 'client', pathname);
     if (!fs.existsSync(scriptPath)) {
         throw new Error('Missing client script referenced by index.html: ' + src);
