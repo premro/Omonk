@@ -1,5 +1,5 @@
 {
-  "version": "9.2.6",
-  "build": "2026-12-11",
-  "description": "Strict language-locked music recommendations, reliable Backup Export/Import Replace & Merge across IndexedDB/profiles, Spotify-style Hit Charts (Tamil, English, Telugu, Hindi, Global), and responsive auto-fit layout across all viewports."
+  "version": "9.2.7",
+  "build": "2026-12-18",
+  "description": "Mobile playback handoff reliability, accessible viewport scaling, responsive auto fit refinements, and complete PWA precache coverage."
 }
