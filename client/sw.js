@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lossless-studio-v9.2.6';
+const CACHE_NAME = 'lossless-studio-v9.2.7';
 const ASSETS = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ const ASSETS = [
   './lyrics.js',
   './importer.js',
   './miniplayer.js',
+  './pianoRoll.js',
   './manifest.json',
   './apple-touch-icon.png',
   './icon-192.png',
