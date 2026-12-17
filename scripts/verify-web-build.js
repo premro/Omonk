@@ -36,6 +36,25 @@ for (const icon of manifest.icons || []) {
     }
 }
 
+const html = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
+const localScripts = [...html.matchAll(/<script[^>]*src=["']([^"']+)["']/g)]
+    .map(match => match[1])
+    .filter(src => !src.startsWith('http://') && !src.startsWith('https://') && !src.startsWith('//') && !src.startsWith('/_vercel/'));
+for (const src of localScripts) {
+    let pathname = src.split('?')[0];
+    while (pathname.startsWith('./')) pathname = pathname.slice(2);
+    while (pathname.startsWith('/')) pathname = pathname.slice(1);
+    const scriptPath = path.join(root, 'client', pathname);
+    if (!fs.existsSync(scriptPath)) {
+        throw new Error('Missing client script referenced by index.html: ' + src);
+    }
+}
+
+const serviceWorker = fs.readFileSync(path.join(root, 'client/sw.js'), 'utf8');
+if (!serviceWorker.includes("'./pianoRoll.js'")) {
+    throw new Error('Piano roll script must be included in the service worker precache list.');
+}
+
 JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
 JSON.parse(fs.readFileSync(path.join(root, 'capacitor.config.json'), 'utf8'));
 console.log('Omonk web deployment assets and configuration are present.');

@@ -1386,8 +1386,9 @@ class AudioPlayerEngine {
         });
 
         el.addEventListener('ended', () => {
-            // Ignore duplicate native ended events after the timeupdate fallback ran.
-            if (this._endAdvanceTriggered && el.ended) return;
+            // The timeupdate fallback dispatches this same event after setting the guard.
+            // Ignore only a duplicate ended event once the track handoff is already underway.
+            if (this._endAdvanceTriggered && this._isTrackSwitching) return;
             this._endAdvanceTriggered = true;
 
             // Guard 1: Never auto-skip if ended fired on silence or placeholder

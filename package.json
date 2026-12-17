@@ -1,11 +1,11 @@
 {
   "name": "omonk-music",
-  "version": "9.2.6",
+  "version": "9.2.7",
   "description": "Omonk - Lossless Studio High-Fidelity Music Streaming Platform",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node -c client/app.js && node -c client/player.js && node -c api/index.js",
+    "test": "node -c client/app.js && node -c client/player.js && node -c client/media-session-service.js && node -c client/artwork-resolver.js && node -c client/algorithm.js && node -c client/vibeEngine.js && node -c client/recommender.js && node -c client/alacEngine.js && node -c client/profile.js && node -c client/offline.js && node -c client/lyrics.js && node -c client/importer.js && node -c client/miniplayer.js && node -c client/pianoRoll.js && node -c api/index.js && node -c api/vibeEngineServer.js",
     "build": "node scripts/verify-web-build.js",
     "vercel-build": "npm run build",
     "sync:android": "npx cap sync android",
