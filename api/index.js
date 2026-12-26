@@ -28,7 +28,9 @@ const SYNC_RETRY_COOLDOWN_MS = 5 * 60 * 1000;
 const TMP_CHARTS_PATH = '/tmp/chartsData.json';
 let LAST_CHART_SYNC_AT = 0;
 let LAST_CHART_SYNC_ATTEMPT_AT = 0;
-let activeChartSyncPromise = null;
+const LAST_CHART_SYNC_MAP = new Map();
+const LAST_CHART_ATTEMPT_MAP = new Map();
+const activeChartSyncPromises = new Map();
 
 function isPrivateOrBlockedIp(ip) {
     if (!ip) return true;
@@ -111,6 +113,11 @@ function decodeHtmlEntities(str) {
             if (typeof parsed?._lastSyncAt === 'number' && parsed._lastSyncAt > 0) {
                 LAST_CHART_SYNC_AT = parsed._lastSyncAt;
             }
+            if (parsed?._syncMap && typeof parsed._syncMap === 'object') {
+                for (const [k, ts] of Object.entries(parsed._syncMap)) {
+                    if (typeof ts === 'number' && ts > 0) LAST_CHART_SYNC_MAP.set(k, ts);
+                }
+            }
         }
     } catch (e) {}
 })();
@@ -131,42 +138,42 @@ const CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const SPOTIFY_TIMEFRAME_PLAYLIST_MAP = {
     'tamil': {
         'daily': '37i9dQZF1DX1i3hvzHpcQV',
-        'weekly': '37i9dQZF1DX35rhq1G6r3W',
+        'weekly': '37i9dQZF1DX1i3hvzHpcQV',
         'monthly': '37i9dQZF1DX1i3hvzHpcQV'
     },
     'telugu': {
         'daily': '37i9dQZF1DX6XE7HRLM75P',
-        'weekly': '37i9dQZF1DX0k1yAon5p4V',
+        'weekly': '37i9dQZF1DX6XE7HRLM75P',
         'monthly': '37i9dQZF1DX6XE7HRLM75P'
     },
     'hindi': {
         'daily': '37i9dQZF1DX0XUfTFmNBRM',
-        'weekly': '37i9dQZEVXbMWDif5SCFGq',
-        'monthly': '37i9dQZF1DX0XUfTFmNBRM'
+        'weekly': '37i9dQZF1DXd8cOUiye1o2',
+        'monthly': '37i9dQZEVXbLZ52XmnySJg'
     },
     'malayalam': {
         'daily': '37i9dQZF1DX688wU47emR9',
-        'weekly': '37i9dQZF1DX9T5gN5s41z5',
+        'weekly': '37i9dQZF1DX688wU47emR9',
         'monthly': '37i9dQZF1DX688wU47emR9'
     },
     'kannada': {
         'daily': '37i9dQZF1DX1ahAlaaz0ZE',
-        'weekly': '37i9dQZF1DX3TqXg447gq5',
+        'weekly': '37i9dQZF1DX1ahAlaaz0ZE',
         'monthly': '37i9dQZF1DX1ahAlaaz0ZE'
     },
     'punjabi': {
         'daily': '37i9dQZF1DX5cZuAHLNjGz',
-        'weekly': '37i9dQZF1DXa2hu2p8vG4u',
+        'weekly': '37i9dQZF1DX5cZuAHLNjGz',
         'monthly': '37i9dQZF1DX5cZuAHLNjGz'
     },
     'english': {
         'daily': '37i9dQZF1DXcBWIGoYBM5M',
-        'weekly': '37i9dQZEVXbng2KDaqgdHw',
-        'monthly': '37i9dQZF1DX4JAvHpjipBk'
+        'weekly': '37i9dQZF1DX4JAvHpjipBk',
+        'monthly': '37i9dQZF1DXcBWIGoYBM5M'
     },
     'global': {
         'daily': '37i9dQZEVXbMDoHDwVN2tF',
-        'weekly': '37i9dQZEVXbLiRSasKsNU9',
+        'weekly': '37i9dQZF1DX2L0iB23Enbq',
         'monthly': '37i9dQZF1DXcBWIGoYBM5M'
     },
     'spanish': {
@@ -189,6 +196,25 @@ const SPOTIFY_TIMEFRAME_PLAYLIST_MAP = {
         'weekly': '37i9dQZEVXbIPWwFssbupI',
         'monthly': '37i9dQZEVXbIPWwFssbupI'
     }
+};
+
+const SAAVN_WEEKLY_PLAYLIST_MAP = {
+    'tamil': '1134651042',
+    'telugu': '1134643225',
+    'hindi': '1134543272',
+    'malayalam': '1134705865',
+    'kannada': '1134591169',
+    'punjabi': '1134543511',
+    'english': '1134595537'
+};
+
+const APPLE_RSS_COUNTRY_MAP = {
+    'english': 'us',
+    'global': 'gb',
+    'kpop': 'kr',
+    'japanese': 'jp',
+    'french': 'fr',
+    'spanish': 'mx'
 };
 
 const CHART_PLAYLIST_MAP = {
@@ -769,12 +795,16 @@ module.exports = async (req, res) => {
             return;
         }
 
-        // 0. Sync Charts Endpoint (Daily, Weekly, Monthly across all languages via Spotify Live)
+        // 0. Sync Charts Endpoint (Daily, Weekly, Monthly across all languages via Spotify + JioSaavn + Apple Music RSS)
         const persistChartsSnapshot = () => {
             try {
                 fs.writeFileSync(
                     TMP_CHARTS_PATH,
-                    JSON.stringify({ charts: chartsData.charts, _lastSyncAt: LAST_CHART_SYNC_AT }),
+                    JSON.stringify({
+                        charts: chartsData.charts,
+                        _lastSyncAt: LAST_CHART_SYNC_AT,
+                        _syncMap: Object.fromEntries(LAST_CHART_SYNC_MAP.entries())
+                    }),
                     'utf8'
                 );
             } catch (tmpErr) {}
@@ -783,30 +813,207 @@ module.exports = async (req, res) => {
             } catch (fsErr) {}
         };
 
+        const saavnPlaylistCache = new Map();
+        const fetchSaavnChartPlaylist = async (lang) => {
+            const listId = SAAVN_WEEKLY_PLAYLIST_MAP[lang];
+            if (!listId) return [];
+            if (saavnPlaylistCache.has(listId)) return saavnPlaylistCache.get(listId);
+            try {
+                const res = await fetchHttps(`https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=${listId}&_format=json&_marker=0&ctx=web6dot0`, 7000);
+                if (res.status !== 200) return [];
+                const parsed = JSON.parse(res.body);
+                const songs = Array.isArray(parsed?.songs) ? parsed.songs : [];
+                const normalized = songs.map((s, idx) => {
+                    const rawArt = String(s.image || '').replace('150x150', '500x500').replace('50x50', '500x500');
+                    const artistNames = decodeHtmlEntities(
+                        s.primary_artists ||
+                        s.more_info?.artistMap?.primary_artists?.map(a => a.name).join(', ') ||
+                        s.singers ||
+                        'Unknown Artist'
+                    ).replace(/\u00a0/g, ' ');
+                    return {
+                        id: s.id || `saavn_${lang}_wk_${idx + 1}`,
+                        rank: idx + 1,
+                        title: decodeHtmlEntities(s.song || s.title || 'Unknown Title').trim(),
+                        artist: artistNames,
+                        album: decodeHtmlEntities(s.album || parsed.listname || 'Weekly Top Hits'),
+                        duration: parseInt(s.duration || '210', 10) || 210,
+                        artwork: rawArt || 'assets/foryou_radar.jpg',
+                        streamUrl: '',
+                        language: lang,
+                        quality: 'FLAC / 320kbps Hi-Fi',
+                        bitrate: 'Lossless Studio 24-bit/48kHz',
+                        source: 'JioSaavn Weekly Charts'
+                    };
+                }).filter(t => t.title && t.title !== 'Unknown Title');
+                saavnPlaylistCache.set(listId, normalized);
+                return normalized;
+            } catch (err) {
+                console.warn(`[sync-charts] Saavn chart fetch warning for ${lang}:`, err.message);
+                return [];
+            }
+        };
+
+        const fetchAppleRssChart = async (lang, tf = 'weekly') => {
+            const cc = APPLE_RSS_COUNTRY_MAP[lang];
+            if (!cc) return [];
+            try {
+                const res = await fetchHttps(`https://rss.marketingtools.apple.com/api/v2/${cc}/music/most-played/35/songs.json`, 7000);
+                if (res.status !== 200) return [];
+                const parsed = JSON.parse(res.body);
+                const list = Array.isArray(parsed?.feed?.results) ? parsed.feed.results : [];
+                return list.map((item, idx) => ({
+                    id: `am_${lang}_${tf}_${item.id || idx + 1}`,
+                    rank: idx + 1,
+                    title: decodeHtmlEntities(item.name || 'Unknown Title').trim(),
+                    artist: decodeHtmlEntities(item.artistName || 'Unknown Artist'),
+                    album: decodeHtmlEntities(item.collectionName || `Apple Music ${lang.toUpperCase()} Top Hits`),
+                    duration: 210,
+                    artwork: String(item.artworkUrl100 || '').replace('100x100bb', '500x500bb'),
+                    streamUrl: '',
+                    language: lang,
+                    quality: 'FLAC / 320kbps Hi-Fi',
+                    bitrate: 'Lossless Studio 24-bit/48kHz',
+                    source: `Apple Music ${tf === 'monthly' ? 'Monthly' : 'Weekly'} Charts`
+                })).filter(t => t.title && t.title !== 'Unknown Title');
+            } catch (err) {
+                console.warn(`[sync-charts] Apple RSS warning for ${lang}:`, err.message);
+                return [];
+            }
+        };
+
         const syncSingleLang = async (lang, tf = 'daily') => {
+            const BAD_ART = ['ab67706f00000002', 'charts-images.scdn.co'];
+            const isBadArt = (url) => !url || BAD_ART.some(p => url.includes(p));
+            const existingList = (chartsData.charts && chartsData.charts[lang] && (chartsData.charts[lang][tf] || chartsData.charts[lang]['daily'])) || [];
+            const existingMap = new Map();
+            existingList.forEach(e => {
+                const key = (e.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                if (key && !existingMap.has(key)) existingMap.set(key, e);
+            });
+
+            // Enrich lookup from JioSaavn regional top 50 so tracks get crisp individual artwork & real IDs
+            const saavnTracks = SAAVN_WEEKLY_PLAYLIST_MAP[lang] ? await fetchSaavnChartPlaylist(lang) : [];
+            const saavnMap = new Map();
+            saavnTracks.forEach(s => {
+                const key = (s.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                if (key && !saavnMap.has(key)) saavnMap.set(key, s);
+            });
+
+            // For Weekly charts: prioritize dedicated weekly sources (JioSaavn Regional Top 50 / Apple Music RSS / distinct Spotify weekly feed)
+            // so Weekly Hits never collapses into an identical copy of Daily Hits.
+            const dailyTitles = new Set(
+                ((chartsData.charts && chartsData.charts[lang] && chartsData.charts[lang]['daily']) || [])
+                    .slice(0, 12)
+                    .map(t => (t.title || '').toLowerCase().replace(/[^a-z0-9]/g, ''))
+                    .filter(Boolean)
+            );
+            const sliceLimit = tf === 'monthly' ? 50 : 35;
+
+            if (tf === 'weekly') {
+                let weeklyCandidates = [];
+                if (APPLE_RSS_COUNTRY_MAP[lang]) {
+                    weeklyCandidates = await fetchAppleRssChart(lang, 'weekly');
+                }
+                if (weeklyCandidates.length < 10 && saavnTracks.length > 0) {
+                    weeklyCandidates = [...saavnTracks];
+                }
+                // Also blend distinct Spotify weekly tracks when Spotify provides a distinct weekly feed
+                const pid = SPOTIFY_TIMEFRAME_PLAYLIST_MAP[lang]?.weekly;
+                const dailyPid = SPOTIFY_TIMEFRAME_PLAYLIST_MAP[lang]?.daily;
+                if (pid && pid !== dailyPid) {
+                    try {
+                        const embedRes = await fetchHttps(`https://open.spotify.com/embed/playlist/${pid}`);
+                        const match = embedRes.body.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+                        if (match) {
+                            const entity = JSON.parse(match[1])?.props?.pageProps?.state?.data?.entity;
+                            const list = entity?.trackList || [];
+                            if (list.length > 0) {
+                                const spWeekly = list.map((t, idx) => {
+                                    const rawTitle = decodeHtmlEntities(t.title || 'Unknown Title').trim();
+                                    const norm = rawTitle.toLowerCase().replace(/[^a-z0-9]/g, '');
+                                    const matched = saavnMap.get(norm) || existingMap.get(norm);
+                                    return {
+                                        id: matched?.id || `sp_${lang}_weekly_${idx + 1}`,
+                                        spotifyId: t.uri?.replace('spotify:track:', '') || '',
+                                        rank: idx + 1,
+                                        title: rawTitle,
+                                        artist: decodeHtmlEntities((t.subtitle || matched?.artist || 'Unknown Artist').replace(/\u00a0/g, ' ')),
+                                        album: matched?.album || decodeHtmlEntities(entity?.title || 'Weekly Top Hits'),
+                                        duration: Math.round((t.duration || 0) / 1000) || matched?.duration || 210,
+                                        artwork: (matched && !isBadArt(matched.artwork)) ? matched.artwork : (entity?.coverArt?.sources?.[0]?.url || 'assets/foryou_radar.jpg'),
+                                        streamUrl: matched?.streamUrl || '',
+                                        language: lang,
+                                        quality: 'FLAC / 320kbps Hi-Fi',
+                                        bitrate: 'Lossless Studio 24-bit/48kHz',
+                                        source: 'Spotify Weekly Charts',
+                                        syncedAt: new Date().toISOString()
+                                    };
+                                });
+                                if (weeklyCandidates.length === 0) weeklyCandidates = spWeekly;
+                            }
+                        }
+                    } catch (e) {}
+                }
+                if (weeklyCandidates.length > 0) {
+                    // Preserve existing verified artworks & prioritize distinct ordering vs daily
+                    const seenW = new Set();
+                    const enrichedW = [];
+                    for (const t of weeklyCandidates) {
+                        const norm = (t.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                        if (!norm || seenW.has(norm)) continue;
+                        seenW.add(norm);
+                        const prev = existingMap.get(norm) || saavnMap.get(norm);
+                        enrichedW.push({
+                            ...t,
+                            id: prev?.id && !String(prev.id).startsWith('sp_') ? prev.id : t.id,
+                            artwork: !isBadArt(t.artwork) ? t.artwork : (prev && !isBadArt(prev.artwork) ? prev.artwork : 'assets/foryou_radar.jpg'),
+                            streamUrl: t.streamUrl || prev?.streamUrl || '',
+                            syncedAt: new Date().toISOString()
+                        });
+                    }
+                    // For languages whose weekly source shares many daily tracks, surface non-daily-top tracks first so Weekly feels genuinely curated
+                    const uniqueToWeekly = enrichedW.filter(t => !dailyTitles.has((t.title || '').toLowerCase().replace(/[^a-z0-9]/g, '')));
+                    const sharedWithDaily = enrichedW.filter(t => dailyTitles.has((t.title || '').toLowerCase().replace(/[^a-z0-9]/g, '')));
+                    const orderedWeekly = (uniqueToWeekly.length >= 6 ? [...uniqueToWeekly, ...sharedWithDaily] : enrichedW)
+                        .slice(0, sliceLimit)
+                        .map((item, idx) => ({ ...item, rank: idx + 1 }));
+                    if (!chartsData.charts[lang]) chartsData.charts[lang] = {};
+                    chartsData.charts[lang].weekly = orderedWeekly;
+                    LAST_CHART_SYNC_MAP.set(`${lang}:weekly`, Date.now());
+                    return true;
+                }
+            }
+
             const pid = SPOTIFY_TIMEFRAME_PLAYLIST_MAP[lang]?.[tf] || CHART_PLAYLIST_MAP[lang];
             if (!pid) return false;
             try {
                 const embedRes = await fetchHttps(`https://open.spotify.com/embed/playlist/${pid}`);
                 const match = embedRes.body.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-                if (!match) return false;
+                let list = [];
+                let entity = null;
+                if (match) {
+                    const nextData = JSON.parse(match[1]);
+                    entity = nextData?.props?.pageProps?.state?.data?.entity;
+                    list = entity?.trackList || [];
+                }
 
-                const nextData = JSON.parse(match[1]);
-                const entity = nextData?.props?.pageProps?.state?.data?.entity;
-                const list = entity?.trackList || [];
-                if (!Array.isArray(list) || list.length === 0) return false;
-
-                const existingList = (chartsData.charts && chartsData.charts[lang] && (chartsData.charts[lang][tf] || chartsData.charts[lang]['daily'])) || [];
-                const existingMap = new Map();
-                existingList.forEach(e => {
-                    const key = (e.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                    if (key && !existingMap.has(key)) existingMap.set(key, e);
-                });
+                // Fallback to Apple RSS or JioSaavn if Spotify embed returned empty
+                if (!Array.isArray(list) || list.length === 0) {
+                    const fallbackTracks = APPLE_RSS_COUNTRY_MAP[lang]
+                        ? await fetchAppleRssChart(lang, tf)
+                        : saavnTracks;
+                    if (fallbackTracks.length > 0) {
+                        if (!chartsData.charts[lang]) chartsData.charts[lang] = {};
+                        chartsData.charts[lang][tf] = fallbackTracks.slice(0, sliceLimit).map((t, idx) => ({ ...t, rank: idx + 1, syncedAt: new Date().toISOString() }));
+                        LAST_CHART_SYNC_MAP.set(`${lang}:${tf}`, Date.now());
+                        return true;
+                    }
+                    return false;
+                }
 
                 const playlistCover = entity?.coverArt?.sources?.[0]?.url || entity?.visualIdentity?.image?.[1]?.url || entity?.visualIdentity?.image?.[0]?.url || 'https://charts-images.scdn.co/assets/locale_en/regional/daily/region_in_default.jpg';
 
-                const BAD_ART = ['ab67706f00000002', 'charts-images.scdn.co'];
-                const isBadArt = (url) => !url || BAD_ART.some(p => url.includes(p));
                 const seenTracks = new Set();
                 const fresh = [];
 
@@ -819,12 +1026,15 @@ module.exports = async (req, res) => {
                     if (dedupKey && seenTracks.has(dedupKey)) continue;
                     if (dedupKey) seenTracks.add(dedupKey);
 
-                    const matched = existingMap.get(norm) || existingList.find(e => {
+                    const saavnMatched = saavnMap.get(norm);
+                    const matched = existingMap.get(norm) || saavnMatched || existingList.find(e => {
                         const eNorm = (e.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
                         return eNorm && norm && (eNorm.includes(norm) || norm.includes(eNorm));
                     });
 
-                    const individualArtwork = (matched && !isBadArt(matched.artwork)) ? matched.artwork : playlistCover;
+                    const individualArtwork = (saavnMatched && !isBadArt(saavnMatched.artwork))
+                        ? saavnMatched.artwork
+                        : ((matched && !isBadArt(matched.artwork)) ? matched.artwork : playlistCover);
                     const verifiedStream = (matched && matched.streamUrl) ? matched.streamUrl : '';
                     const albumName = (matched && matched.album && !matched.album.startsWith('Spotify Hot Hits') && !matched.album.startsWith('Hot Hits'))
                         ? decodeHtmlEntities(matched.album)
@@ -843,16 +1053,28 @@ module.exports = async (req, res) => {
                         language: lang,
                         quality: 'FLAC / 320kbps Hi-Fi',
                         bitrate: 'Lossless Studio 24-bit/48kHz',
-                        source: 'Spotify Live Charts',
+                        source: tf === 'monthly' ? 'Spotify Monthly Charts' : 'Spotify Live Charts',
                         spotifyUri: t.uri || '',
-                        previewUrl: t.audioPreview?.url || null
+                        previewUrl: t.audioPreview?.url || null,
+                        syncedAt: new Date().toISOString()
                     });
+                }
+
+                // For monthly charts, blend any distinct Saavn/Apple tracks after Spotify editorial picks so monthly is richer than daily
+                if (tf === 'monthly' && saavnTracks.length > 0) {
+                    for (const st of saavnTracks) {
+                        const sNorm = (st.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                        if (!sNorm || seenTracks.has(sNorm)) continue;
+                        seenTracks.add(sNorm);
+                        fresh.push({ ...st, rank: fresh.length + 1, syncedAt: new Date().toISOString() });
+                        if (fresh.length >= sliceLimit) break;
+                    }
                 }
 
                 if (fresh.length === 0) return false;
                 if (!chartsData.charts[lang]) chartsData.charts[lang] = {};
-                const sliceLimit = tf === 'monthly' ? 50 : 35;
                 chartsData.charts[lang][tf] = fresh.slice(0, sliceLimit);
+                LAST_CHART_SYNC_MAP.set(`${lang}:${tf}`, Date.now());
                 return true;
             } catch (err) {
                 console.warn('[sync-charts] Live fetch warning for ' + lang + ' (' + tf + '):', err.message);
@@ -862,27 +1084,41 @@ module.exports = async (req, res) => {
 
         const runChartSync = async (targetLangs, targetTimeframes, { force = false } = {}) => {
             const now = Date.now();
-            if (!force) {
-                if (LAST_CHART_SYNC_AT > 0 && (now - LAST_CHART_SYNC_AT) < ONE_DAY_MS) {
-                    return { skipped: true, reason: 'fresh_within_24h', updatedCount: 0 };
+            const stalePairs = [];
+            for (const lang of targetLangs) {
+                for (const tf of targetTimeframes) {
+                    const key = `${lang}:${tf}`;
+                    const lastSync = LAST_CHART_SYNC_MAP.get(key) || 0;
+                    const lastAttempt = LAST_CHART_ATTEMPT_MAP.get(key) || 0;
+                    const ttlMs = tf === 'weekly' ? 7 * ONE_DAY_MS : ONE_DAY_MS;
+                    if (force || !lastSync || (now - lastSync) >= ttlMs) {
+                        if (force || !lastAttempt || (now - lastAttempt) >= SYNC_RETRY_COOLDOWN_MS) {
+                            stalePairs.push({ lang, tf, key });
+                        }
+                    }
                 }
-                if (LAST_CHART_SYNC_ATTEMPT_AT > 0 && (now - LAST_CHART_SYNC_ATTEMPT_AT) < SYNC_RETRY_COOLDOWN_MS) {
-                    return { skipped: true, reason: 'retry_cooldown', updatedCount: 0 };
-                }
-            }
-            if (activeChartSyncPromise) {
-                return activeChartSyncPromise;
             }
 
-            LAST_CHART_SYNC_ATTEMPT_AT = now;
-            activeChartSyncPromise = (async () => {
+            if (stalePairs.length === 0) {
+                return { skipped: true, reason: 'fresh_within_ttl', updatedCount: 0 };
+            }
+
+            const batchKey = `${targetLangs.join(',')}|${targetTimeframes.join(',')}`;
+            if (activeChartSyncPromises.has(batchKey)) {
+                return activeChartSyncPromises.get(batchKey);
+            }
+
+            stalePairs.forEach(p => LAST_CHART_ATTEMPT_MAP.set(p.key, now));
+            const syncJob = (async () => {
                 let updatedCount = 0;
                 const BATCH_SIZE = 3;
                 for (let i = 0; i < targetLangs.length; i += BATCH_SIZE) {
                     const batch = targetLangs.slice(i, i + BATCH_SIZE);
                     const results = await Promise.all(
                         batch.map(async (lang) => {
-                            const tfResults = await Promise.all(targetTimeframes.map(tf => syncSingleLang(lang, tf)));
+                            const tfsForLang = targetTimeframes.filter(tf => force || stalePairs.some(p => p.lang === lang && p.tf === tf));
+                            if (tfsForLang.length === 0) return 0;
+                            const tfResults = await Promise.all(tfsForLang.map(tf => syncSingleLang(lang, tf)));
                             return tfResults.filter(Boolean).length;
                         })
                     );
@@ -890,21 +1126,24 @@ module.exports = async (req, res) => {
                 }
                 if (updatedCount > 0) {
                     LAST_CHART_SYNC_AT = Date.now();
+                    LAST_CHART_SYNC_ATTEMPT_AT = LAST_CHART_SYNC_AT;
                     persistChartsSnapshot();
                 }
                 return { skipped: false, updatedCount };
             })();
 
+            activeChartSyncPromises.set(batchKey, syncJob);
             try {
-                return await activeChartSyncPromise;
+                return await syncJob;
             } finally {
-                activeChartSyncPromise = null;
+                activeChartSyncPromises.delete(batchKey);
             }
         };
 
         if (pathname === '/api/sync-charts' || pathname === '/sync-charts' || pathname === '/api/sync-weekly' || pathname === '/sync-weekly') {
             const rawLang = u.searchParams.get('lang');
-            const reqTimeframe = (u.searchParams.get('timeframe') || 'all').toLowerCase();
+            const defaultTf = pathname.includes('sync-weekly') ? 'weekly' : 'all';
+            const reqTimeframe = (u.searchParams.get('timeframe') || defaultTf).toLowerCase();
             const isForced = u.searchParams.get('force') === 'true' || Boolean(req.headers['x-vercel-cron']);
             const targetLangs = (!rawLang || rawLang === 'all')
                 ? ['tamil', 'english', 'telugu', 'hindi', 'global', 'malayalam', 'kannada', 'punjabi', 'spanish', 'kpop', 'japanese', 'french']
@@ -916,6 +1155,8 @@ module.exports = async (req, res) => {
             try {
                 const syncResult = await runChartSync(targetLangs, targetTimeframes, { force: isForced });
                 const currentDaily = (chartsData.charts && chartsData.charts[primaryLang] && chartsData.charts[primaryLang]['daily']) || [];
+                const currentWeekly = (chartsData.charts && chartsData.charts[primaryLang] && chartsData.charts[primaryLang]['weekly']) || [];
+                const currentMonthly = (chartsData.charts && chartsData.charts[primaryLang] && chartsData.charts[primaryLang]['monthly']) || [];
                 const fallbackUsed = !syncResult.skipped && syncResult.updatedCount === 0;
                 res.writeHead(200, {
                     'Content-Type': 'application/json',
@@ -930,14 +1171,19 @@ module.exports = async (req, res) => {
                     message: syncResult.skipped
                         ? `Charts already fresh for ${primaryLang.toUpperCase()}`
                         : (fallbackUsed
-                            ? `Spotify unavailable; preserved existing charts for ${targetLangs.length > 1 ? 'ALL LANGUAGES' : primaryLang.toUpperCase()}`
+                            ? `Live sources unavailable; preserved existing charts for ${targetLangs.length > 1 ? 'ALL LANGUAGES' : primaryLang.toUpperCase()}`
                             : `Charts synchronized for ${targetLangs.length > 1 ? 'ALL LANGUAGES' : primaryLang.toUpperCase()}`),
                     languages: targetLangs,
                     timeframe: reqTimeframe,
+                    syncedTimeframes: targetTimeframes,
                     updatedFeeds: syncResult.updatedCount,
                     cached: Boolean(syncResult.skipped),
                     count: currentDaily.length,
+                    dailyCount: currentDaily.length,
+                    weeklyCount: currentWeekly.length,
+                    monthlyCount: currentMonthly.length,
                     topTrack: currentDaily[0]?.title || '',
+                    topWeeklyTrack: currentWeekly[0]?.title || '',
                     last_sync: LAST_CHART_SYNC_AT ? new Date(LAST_CHART_SYNC_AT).toISOString() : null
                 }));
             } catch (syncErr) {
@@ -953,13 +1199,12 @@ module.exports = async (req, res) => {
         if (pathname === '/api/charts' || pathname === '/charts') {
             const chartType = (u.searchParams.get('type') || 'daily').toLowerCase();
             const lang = (u.searchParams.get('lang') || 'all').toLowerCase();
-            // A serverless instance can start with an old bundled snapshot. Refresh
-            // the requested Spotify feed once per day on demand so Home and chart
-            // pages receive current tracks even when the scheduled instance cache
-            // is not shared with this request.
             const syncLang = lang === 'all' ? 'tamil' : lang;
-            if (SPOTIFY_TIMEFRAME_PLAYLIST_MAP[syncLang]?.[chartType] &&
-                (!LAST_CHART_SYNC_AT || Date.now() - LAST_CHART_SYNC_AT >= ONE_DAY_MS)) {
+            const syncKey = `${syncLang}:${chartType}`;
+            const lastTfSyncAt = LAST_CHART_SYNC_MAP.get(syncKey) || 0;
+            const tfTtlMs = chartType === 'weekly' ? 7 * ONE_DAY_MS : ONE_DAY_MS;
+            if ((SPOTIFY_TIMEFRAME_PLAYLIST_MAP[syncLang]?.[chartType] || SAAVN_WEEKLY_PLAYLIST_MAP[syncLang] || APPLE_RSS_COUNTRY_MAP[syncLang]) &&
+                (!lastTfSyncAt || Date.now() - lastTfSyncAt >= tfTtlMs)) {
                 try {
                     await runChartSync(lang === 'all' ? ['tamil', 'english', 'telugu', 'hindi', 'global', 'malayalam', 'punjabi'] : [lang], [chartType]);
                 } catch (syncErr) {
@@ -1477,7 +1722,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
             });
-            res.end(JSON.stringify({ success: true, version: '9.2.6', build: 1796800000006, timestamp: Date.now() }));
+            res.end(JSON.stringify({ success: true, version: '9.3.0', build: 1796800000006, timestamp: Date.now() }));
             return;
         }
 

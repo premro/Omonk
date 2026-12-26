@@ -4,26 +4,29 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Omonk • Music Player</title>
-    <link rel="stylesheet" href="styles.css?v=9.2.6">
-        <link rel="icon" type="image/x-icon" href="favicon.ico?v=9.2.6">
-    <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=9.2.6">
-    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=9.2.6">
-    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=9.2.6">
-    <link rel="manifest" href="manifest.json?v=9.2.6">
-    <meta name="theme-color" content="#090817">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@500;600;700;800&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=9.3.0">
+        <link rel="icon" type="image/x-icon" href="favicon.ico?v=9.3.0">
+    <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=9.3.0">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=9.3.0">
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=9.3.0">
+    <link rel="manifest" href="manifest.json?v=9.3.0">
+    <meta name="theme-color" content="#0B0A09">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Omonk">
     <meta name="mobile-web-app-capable" content="yes">
     <script>
         (function() {
-            const CURRENT_BUILD = '9.2.6';
+            const CURRENT_BUILD = '9.3.0';
             const storedBuild = localStorage.getItem('omonk_build_v');
             if (storedBuild !== CURRENT_BUILD) {
                 localStorage.setItem('omonk_build_v', CURRENT_BUILD);
                 if ('caches' in window) {
                     caches.keys().then(keys => Promise.all(
-                        keys.filter(k => k !== 'lossless-studio-v9.2.6').map(k => caches.delete(k))
+                        keys.filter(k => k !== 'lossless-studio-v9.3.0').map(k => caches.delete(k))
                     ));
                 }
             }
@@ -82,7 +85,36 @@
     <script defer src="/_vercel/insights/script.js" onerror="window.__omonkVaLoadFailed=true"></script>
 </head>
 <body>
+    <!-- Warm Smoked Obsidian Ambient Orbs (Champagne Gold, Warm Coral, Warm Sand) -->
     <div class="ambient-glow"></div>
+    <div class="ambient-orbs" aria-hidden="true">
+        <span class="ambient-orb orb-gold"></span>
+        <span class="ambient-orb orb-coral"></span>
+        <span class="ambient-orb orb-sand"></span>
+    </div>
+
+    <!-- Mobile Platform Status Bar (Android Standard Bar vs iPhone Dynamic Island) -->
+    <div class="platform-status-bar" id="platformStatusBar" aria-hidden="true">
+        <div class="android-status-row">
+            <span class="status-time" id="androidStatusTime">19:58</span>
+            <span class="status-icons">
+                <span class="status-pill-tag">5G</span>
+                <span>📶</span>
+                <span>🔋 94%</span>
+            </span>
+        </div>
+        <div class="iphone-status-row">
+            <span class="status-time" id="iphoneStatusTime">19:58</span>
+            <div class="iphone-dynamic-island">
+                <span class="island-cam"></span>
+                <span class="island-wave"></span>
+            </div>
+            <span class="status-icons">
+                <span>5G</span>
+                <span>🔋</span>
+            </span>
+        </div>
+    </div>
 
     <div class="app-container">
         <!-- Sidebar (Desktop) -->
@@ -160,7 +192,7 @@
                     <span class="nav-icon">🏆</span>
                     <span class="nav-text">Monthly Hits</span>
                 </div>
-                <button class="btn-chip" id="syncWeeklyBtn" style="width: 100%; margin-top: 8px; font-size: 11px; justify-content: center; background: rgba(0, 210, 255, 0.12); border-color: rgba(0, 210, 255, 0.35); color: #00d2ff; font-weight: 700; border-radius: 14px;">
+                <button class="btn-chip" id="syncWeeklyBtn" style="width: 100%; margin-top: 8px; font-size: 11px; justify-content: center; font-weight: 700; border-radius: 14px;">
                     <span>⚡ Live Weekly Sync</span>
                 </button>
             </div>
@@ -218,15 +250,15 @@
                     <!-- Device Profile Selector -->
                     <button class="btn-chip header-pill" id="openDeviceProfileBtn" title="Switch Local Device Profile">
                         <span id="profileDeviceIcon">💻</span>
-                        <span id="profileDeviceName">Personal Studio</span>
+                        <span id="profileDeviceName">Studio</span>
                     </button>
 
                     <!-- PWA Install Button -->
-                    <button class="btn-chip header-pill" id="installAppBtn" title="Install to Phone / Desktop" style="background: rgba(0, 210, 255, 0.15); border-color: rgba(0, 210, 255, 0.4); color: #00d2ff; font-weight: 700;">
+                    <button class="btn-chip header-pill" id="installAppBtn" title="Install to Phone / Desktop" style="font-weight: 700;">
                         <span>📱 Install</span>
                     </button>
                     <a class="btn-chip header-pill android-apk-download" id="downloadAndroidApkBtn" href="/downloads/omonk-android.apk" download="omonk-android.apk" title="Download the Omonk Android app">
-                        <span>⬇️ Download Android APK</span>
+                        <span>⬇️ Android APK</span>
                     </a>
                     <!-- Offline Mode Switch -->
                     <div class="offline-toggle-container">
@@ -276,9 +308,25 @@
                     <!-- Tab 1: Now Playing Body -->
                     <div class="side-panel-tab-body active" id="sideBodyNowPlaying">
                         <div class="side-empty-state" id="sideEmptyState" style="display: flex;">
-                            <div style="font-size: 40px; margin-bottom: 12px; opacity: 0.6;">🎵</div>
-                            <div style="font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 6px;">Nothing Playing Right Now</div>
-                            <div style="font-size: 13px; color: var(--text-muted); max-width: 240px; line-height: 1.4;">Pick any song, album, or podcast to see detailed metadata, artwork, and notes on the side.</div>
+                            <div class="side-idle-hero">
+                                <div class="side-idle-orb">🎵</div>
+                                <div class="side-idle-title">Nothing Playing Right Now</div>
+                                <div class="side-idle-sub">Pick any song, album, or podcast to inspect high-res artwork, live lyrics, and studio DSP telemetry.</div>
+                            </div>
+                            <div class="side-dsp-card" id="sideIdleDspCard">
+                                <div class="side-dsp-head">
+                                    <span class="side-dsp-title">Studio DSP</span>
+                                    <span class="side-dsp-badge mono-spec">32-bit Float</span>
+                                </div>
+                                <div class="side-dsp-metrics mono-spec">
+                                    <div class="side-dsp-row"><span>Sound Check</span><strong>-16 LUFS</strong></div>
+                                    <div class="side-dsp-row"><span>Vocal Clarity</span><strong>+1.8 dB</strong></div>
+                                </div>
+                                <div class="side-dsp-actions">
+                                    <button type="button" class="side-dsp-btn" onclick="document.getElementById('openLyricsBtn')?.click()">🎤 Lyrics</button>
+                                    <button type="button" class="side-dsp-btn" onclick="document.getElementById('openPianoBtn')?.click()">🎹 Piano Roll</button>
+                                </div>
+                            </div>
                         </div>
                         <div class="side-now-playing-content" id="sideNowPlayingContent" style="display: none;">
                             <!-- Populated dynamically with Now Playing card + Next in Queue -->
@@ -312,7 +360,7 @@
                         </div>
                     </div>
                     <div id="playerArtist" class="player-track-artist">Select a track to play</div>
-                    <div class="player-badge-pill" id="playerQualityBadge" title="Playback format and Audio Studio (Click to configure)" style="cursor: pointer; user-select: none;">Maximum Quality • 320 kbps AAC</div>
+                    <div class="player-badge-pill" id="playerQualityBadge" title="Playback format and Audio Studio (Click to configure)" style="cursor: pointer; user-select: none;">320 kbps FLAC • -16 LUFS</div>
                 </div>
                 <button class="action-icon-btn" id="playerLikeBtn" title="Save to Liked Songs">🤍</button>
                 <button class="action-icon-btn" id="playerAddToPlaylistBtn" title="Add to Playlist">➕</button>
@@ -420,8 +468,8 @@
         </div>
     </footer>
 
-    <!-- Mobile Bottom Navigation Bar (Visible on mobile screen) -->
-    <nav class="mobile-bottom-nav">
+    <!-- Mobile Bottom Navigation Bar (Android Material Docked / iPhone Floating Liquid-Glass Pill) -->
+    <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
         <a class="mobile-nav-item active" data-view="home">
             <span class="nav-icon">🏠</span>
             <span>Home</span>
@@ -432,17 +480,18 @@
         </a>
         <a class="mobile-nav-item" data-view="hits">
             <span class="nav-icon">🔥</span>
-            <span>Charts / Hits</span>
+            <span>Charts</span>
         </a>
         <a class="mobile-nav-item" data-view="library">
             <span class="nav-icon">📚</span>
-            <span>Your Collection</span>
+            <span>Library</span>
         </a>
         <a class="mobile-nav-item" data-view="offline">
             <span class="nav-icon">💾</span>
             <span>Offline</span>
         </a>
     </nav>
+    <div class="iphone-home-indicator" aria-hidden="true"><span></span></div>
 
     <!-- MODAL 2: Universal Playlist Importer -->
     <div class="modal-overlay" id="importModal">
@@ -731,20 +780,20 @@
     </div>
 
     <!-- Core Application & Subsystem Scripts -->
-    <script src="offline.js?v=9.2.6"></script>
-    <script src="media-session-service.js?v=9.2.6"></script>
-    <script src="artwork-resolver.js?v=9.2.6"></script>
-    <script src="algorithm.js?v=9.2.6"></script>
-    <script src="profile.js?v=9.2.6"></script>
-    <script src="vibeEngine.js?v=9.2.6"></script>
-    <script src="recommender.js?v=9.2.6"></script>
-    <script src="alacEngine.js?v=9.2.6"></script>
-    <script src="player.js?v=9.2.6"></script>
-    <script src="lyrics.js?v=9.2.6"></script>
-    <script src="importer.js?v=9.2.6"></script>
-    <script src="miniplayer.js?v=9.2.6"></script>
-    <script src="pianoRoll.js?v=9.2.6"></script>
-    <script src="app.js?v=9.2.6"></script>
+    <script src="offline.js?v=9.3.0"></script>
+    <script src="media-session-service.js?v=9.3.0"></script>
+    <script src="artwork-resolver.js?v=9.3.0"></script>
+    <script src="algorithm.js?v=9.3.0"></script>
+    <script src="profile.js?v=9.3.0"></script>
+    <script src="vibeEngine.js?v=9.3.0"></script>
+    <script src="recommender.js?v=9.3.0"></script>
+    <script src="alacEngine.js?v=9.3.0"></script>
+    <script src="player.js?v=9.3.0"></script>
+    <script src="lyrics.js?v=9.3.0"></script>
+    <script src="importer.js?v=9.3.0"></script>
+    <script src="miniplayer.js?v=9.3.0"></script>
+    <script src="pianoRoll.js?v=9.3.0"></script>
+    <script src="app.js?v=9.3.0"></script>
     <!-- Service Worker Auto-Update & Offline PWA Engine -->
     <script>
         if ('serviceWorker' in navigator) {
@@ -760,7 +809,7 @@
                     );
                     if (isPlayingNow) {
                         if (typeof window.showUpdateAvailableUI === 'function') {
-                            window.showUpdateAvailableUI('9.2.6');
+                            window.showUpdateAvailableUI('9.3.0');
                         }
                         return;
                     }
@@ -770,7 +819,7 @@
                     }
                 });
 
-                navigator.serviceWorker.register('./sw.js?v=9.2.6').then((reg) => {
+                navigator.serviceWorker.register('./sw.js?v=9.3.0').then((reg) => {
                     console.log('[PWA] Service Worker registered:', reg.scope);
                     reg.update().catch(() => {});
                     if (reg.waiting && navigator.serviceWorker.controller) {
@@ -780,7 +829,7 @@
                         );
                         if (isPlayingWaiting) {
                             if (typeof window.showUpdateAvailableUI === 'function') {
-                                window.showUpdateAvailableUI('9.2.6');
+                                window.showUpdateAvailableUI('9.3.0');
                             }
                         } else {
                             reg.waiting.postMessage({ type: 'SKIP_WAITING' });
@@ -798,7 +847,7 @@
                                     if (isPlayingNow) {
                                         console.log('[PWA] New version ready; deferring reload while audio is playing.');
                                         if (typeof window.showUpdateAvailableUI === 'function') {
-                                            window.showUpdateAvailableUI('9.2.6');
+                                            window.showUpdateAvailableUI('9.3.0');
                                         }
                                     } else {
                                         console.log('[PWA] New version ready! Activating...');
