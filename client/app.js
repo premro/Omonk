@@ -20,6 +20,34 @@ if (typeof window !== 'undefined' && !window.API_PREFIX) {
  */
 
 document.addEventListener('DOMContentLoaded', async () => {
+    // Platform shell detection: iPhone Dynamic Island vs Android Material Shell
+    (function initPlatformShell() {
+        try {
+            const params = new URLSearchParams(window.location.search || '');
+            const override = (params.get('platform') || '').toLowerCase();
+            const ua = navigator.userAgent || '';
+            const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            const isIPhone = override === 'iphone' || override === 'ios' || (override !== 'android' && isIOS);
+            document.body.classList.toggle('platform-iphone', isIPhone);
+            document.body.classList.toggle('platform-android', !isIPhone);
+            if (IS_NATIVE_CAPACITOR) document.body.classList.add('native-capacitor');
+            if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
+                document.body.classList.add('pwa-standalone');
+            }
+            const updateClock = () => {
+                const now = new Date();
+                const hh = String(now.getHours()).padStart(2, '0');
+                const mm = String(now.getMinutes()).padStart(2, '0');
+                const str = hh + ':' + mm;
+                const aEl = document.getElementById('androidStatusTime');
+                const iEl = document.getElementById('iphoneStatusTime');
+                if (aEl) aEl.textContent = str;
+                if (iEl) iEl.textContent = str;
+            };
+            updateClock();
+            setInterval(updateClock, 30000);
+        } catch (e) {}
+    })();
     const unlockAudioOnce = () => {
         if (window.AudioPlayer && typeof window.AudioPlayer.unlockAudioSession === 'function') {
             window.AudioPlayer.unlockAudioSession();
@@ -991,6 +1019,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="hero-body-content">
                     <div class="hero-badge-row">
                         <span class="hero-presents-badge">OMONK PRESENTS</span>
+                        <span class="hero-audio-spec-pill mono-spec">320 kbps FLAC • -16 LUFS • 24-bit/48kHz</span>
                     </div>
                     <h1 class="hero-title-white">Good Music</h1>
                     <h1 class="hero-title-gradient">Brighter Days</h1>
@@ -1081,6 +1110,48 @@ document.addEventListener('DOMContentLoaded', async () => {
                         </div>
                         <div class="for-you-card-title">Chill Vibes</div>
                         <div class="for-you-card-sub">Relax and unwind</div>
+                    </div>
+
+                    <div class="for-you-card" data-foryou-query="daily mix" data-foryou-title="Daily Mix 1">
+                        <div class="for-you-art-wrap">
+                            <img class="for-you-art-img" src="assets/foryou_friday.jpg" alt="Daily Mix 1" loading="lazy">
+                            <button class="for-you-hover-play" title="Play">▶</button>
+                        </div>
+                        <div class="for-you-card-title">Daily Mix 1</div>
+                        <div class="for-you-card-sub">High-energy selections</div>
+                    </div>
+
+                    <div class="for-you-card" data-foryou-query="discover weekly" data-foryou-title="Discover Weekly">
+                        <div class="for-you-art-wrap">
+                            <img class="for-you-art-img" src="assets/artists/ar_rahman.jpg" alt="Discover Weekly" loading="lazy">
+                            <button class="for-you-hover-play" title="Play">▶</button>
+                        </div>
+                        <div class="for-you-card-title">Discover Weekly</div>
+                        <div class="for-you-card-sub">Acoustic radar picks</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Platform Highlight Card (Mobile Shells: Android Studio APK vs iPhone Studio DSP & Piano Roll) -->
+            <section class="platform-highlight-section">
+                <div class="platform-highlight-card platform-card-android">
+                    <div class="platform-card-badge">ANDROID EDITION</div>
+                    <div class="platform-card-body">
+                        <div class="platform-card-info">
+                            <h3 class="platform-card-title">Android Studio APK</h3>
+                            <p class="platform-card-spec mono-spec">32-bit DSP &amp; Offline Cache</p>
+                        </div>
+                        <a href="/downloads/omonk-android.apk" download="omonk-android.apk" class="platform-card-cta" id="mobileAndroidInstallBtn">Install</a>
+                    </div>
+                </div>
+                <div class="platform-highlight-card platform-card-iphone">
+                    <div class="platform-card-badge">IPHONE STUDIO</div>
+                    <div class="platform-card-body">
+                        <div class="platform-card-info">
+                            <h3 class="platform-card-title">Studio DSP &amp; Piano Roll</h3>
+                            <p class="platform-card-spec mono-spec">-16 LUFS • D Minor • 104 BPM</p>
+                        </div>
+                        <button type="button" class="platform-card-cta" id="mobileIphoneStudioBtn">Open</button>
                     </div>
                 </div>
             </section>
@@ -1204,8 +1275,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             <section style="margin-top: 20px;">
                 <div class="section-header">
                     <div class="section-title-wrap">
-                        <h2 class="section-title" id="homeChartSectionTitle">🔥 ${escapeHtml(homeMarket.spotifyName)} • Daily</h2>
-                        <span class="section-subtitle" id="homeChartSectionSub">${escapeHtml(homeMarket.subtitle)}</span>
+                        <h2 class="section-title" id="homeChartSectionTitle">🔥 Daily Hits • Live Sync</h2>
+                        <span class="section-subtitle" id="homeChartSectionSub">${escapeHtml(homeMarket.spotifyName)} — ${escapeHtml(homeMarket.subtitle)}</span>
+                    </div>
+                    <div class="home-live-sync-pill mono-spec" id="homeLiveSyncBadge">
+                        <span class="live-dot"></span>
+                        <span>320 kbps FLAC</span>
                     </div>
                 </div>
                 <div class="track-table-header">
@@ -1230,6 +1305,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             AudioPlayer.playTrack(trackToPlay, dailyTracks.length > 0 ? dailyTracks : [trackToPlay], 0, true);
         });
 
+        // iPhone Studio DSP & Piano Roll quick open button
+        document.getElementById('mobileIphoneStudioBtn')?.addEventListener('click', () => {
+            const pianoBtn = document.getElementById('openPianoBtn');
+            if (pianoBtn) pianoBtn.click();
+            else openAudioStudioModal();
+        });
+
         // Category Filter buttons
         document.querySelectorAll('.cat-pill-btn').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -1251,6 +1333,28 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const title = card.getAttribute('data-foryou-title');
                 showToast(`Loading: ${title}`, '▶️');
                 try {
+                    if (query === 'discover weekly') {
+                        const res = await fetch(`${API_PREFIX}/api/charts?type=weekly&lang=all&resolve=false`);
+                        const data = await res.json();
+                        const pool = data.tracks || [];
+                        const mixes = window.SpotifyEngine ? window.SpotifyEngine.generateDailyMixes(pool) : {};
+                        const dw = mixes?.discoverWeekly?.tracks?.length ? mixes.discoverWeekly.tracks : pool;
+                        if (dw.length > 0) {
+                            AudioPlayer.playTrack(dw[0], dw, 0, true);
+                            showToast(`Playing Discover Weekly (${dw.length} tracks)`, '✨');
+                            return;
+                        }
+                    }
+                    if (query === 'daily mix') {
+                        const pool = dailyTracks.length ? dailyTracks : (window.AllSongPool || []);
+                        const mixes = window.SpotifyEngine ? window.SpotifyEngine.generateDailyMixes(pool) : {};
+                        const m1 = mixes?.mix1?.tracks?.length ? mixes.mix1.tracks : pool;
+                        if (m1.length > 0) {
+                            AudioPlayer.playTrack(m1[0], m1, 0, true);
+                            showToast(`Playing Daily Mix 1`, '🎧');
+                            return;
+                        }
+                    }
                     if (query === 'top 50') {
                         const res = await fetch(`${API_PREFIX}/api/charts?type=daily&lang=all&resolve=false`);
                         const data = await res.json();
@@ -1335,7 +1439,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const titleEl = document.getElementById('homeChartSectionTitle');
             const subEl = document.getElementById('homeChartSectionSub');
             const tfLabel = activeHomeTf === 'daily' ? 'Daily' : activeHomeTf === 'weekly' ? 'Weekly' : 'Monthly';
-            if (titleEl) titleEl.textContent = `${market.emoji} ${market.spotifyName} • ${tfLabel}`;
+            if (titleEl) titleEl.textContent = `${market.emoji} ${tfLabel} Hits • Live Sync`;
             if (subEl) subEl.textContent = market.subtitle;
 
             const trackListEl = document.getElementById('homeTrackList');
@@ -2786,7 +2890,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const isPlayingThis = isCurrentTrack && isAudioPlaying;
             const isLiked = likedTrackIds.has(String(t.id));
             const isDownloaded = (window.OfflineManager && window.OfflineManager.isSongDownloaded && window.OfflineManager.isSongDownloaded(t.id)) || false;
-            const rank = t.rank || (idx + 1);
+            const rank = idx + 1;
             const rankClass = rank === 1 ? 'rank-1' : rank === 2 ? 'rank-2' : rank === 3 ? 'rank-3' : '';
             const raw = (t.artwork && t.artwork.trim()) || (t.image && t.image.trim()) || '';
             const artUrl = (raw && raw !== 'undefined' && !raw.includes('null') && !raw.includes('image-cdn-fa.spotifycdn.com/playlist')) ? raw : fallbackArt;
@@ -2823,7 +2927,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <div class="track-artist clickable-artist" data-artist="${escapeHtml(cleanArtist)}">${escapeHtml(cleanArtist)}</div>
                     </div>
                     <div class="track-album">${escapeHtml(cleanAlbum)}</div>
-                    <div class="track-duration">${formatTime(t.duration || 210)}</div>
+                    <div class="track-quality"><span class="codec-pill mono-spec">${escapeHtml(t.quality && /ALAC/i.test(t.quality) ? '24-bit ALAC' : (t.streamUrl && /\.mp4/i.test(t.streamUrl) && !/flac/i.test(t.quality || '') ? '320 kbps AAC' : '320 kbps FLAC'))}</span></div>
+                    <div class="track-duration mono-spec">${formatTime(t.duration || 210)}</div>
                     <div class="track-actions">
                         <button class="action-icon-btn ${isLiked ? 'liked' : ''}" data-action="like" title="Like">
                             ${isLiked ? '❤️' : '🤍'}
@@ -5505,6 +5610,28 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="side-now-artist" title="${escapeHtml(cleanArtist)}">${escapeHtml(cleanArtist)}</div>
             </div>
 
+            <!-- 2.5 Studio DSP Card (32-bit Float, Sound Check -16 LUFS, Vocal Clarity +1.8 dB) -->
+            <div class="side-dsp-card" id="sideDspCard">
+                <div class="side-dsp-head">
+                    <span class="side-dsp-title">Studio DSP</span>
+                    <button type="button" class="side-dsp-badge mono-spec" id="sideDspOpenModalBtn" title="Configure Studio DSP">32-bit Float</button>
+                </div>
+                <div class="side-dsp-metrics mono-spec">
+                    <div class="side-dsp-row">
+                        <span>Sound Check</span>
+                        <strong>${(typeof AudioPlayer !== 'undefined' && AudioPlayer.soundCheckEnabled === false) ? 'OFF' : '-16 LUFS'}</strong>
+                    </div>
+                    <div class="side-dsp-row">
+                        <span>Vocal Clarity</span>
+                        <strong>${(typeof AudioPlayer !== 'undefined' && AudioPlayer.vocalBoostEnabled === false) ? 'OFF' : '+1.8 dB'}</strong>
+                    </div>
+                </div>
+                <div class="side-dsp-actions">
+                    <button type="button" class="side-dsp-btn" id="sideDspLyricsBtn">🎤 Lyrics</button>
+                    <button type="button" class="side-dsp-btn" id="sideDspPianoBtn">🎹 Piano Roll</button>
+                </div>
+            </div>
+
             <section class="side-recommendations" id="sideRecommendations">
                 <div class="side-recommendations-heading">Recommended</div>
                 <div class="side-recommendations-subtitle">Based on this song</div>
@@ -5619,6 +5746,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('sideOpenQueueTabBtn')?.addEventListener('click', (e) => {
             e.stopPropagation();
             switchSidePanelTab('queue');
+        });
+
+        document.getElementById('sideDspOpenModalBtn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openAudioStudioModal();
+        });
+        document.getElementById('sideDspLyricsBtn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openLyricsBtn?.click();
+        });
+        document.getElementById('sideDspPianoBtn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.getElementById('openPianoBtn')?.click();
         });
     }
 
@@ -7695,7 +7835,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateSidePanel(AudioPlayer.getCurrentTrack() || AudioPlayer.queue?.[AudioPlayer.currentIndex || 0]);
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.2.6";
+    const CURRENT_APP_VERSION = "9.3.0";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;

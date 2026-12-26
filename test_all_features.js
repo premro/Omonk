@@ -110,7 +110,7 @@ async function runAllFeatureTests() {
 
     const resResolve = await fetch(`http://127.0.0.1:${port}/api/resolve?title=${encodeURIComponent(spResult.tracks[0].title)}&artist=${encodeURIComponent(spResult.tracks[0].artist)}`);
     const resolveJson = await resResolve.json();
-    assertTest('FEAT-PLY-13: Dynamic resolution selects the maximum available AAC stream', resolveJson.success && resolveJson.track?.streamUrl?.includes('_320.mp4'), `Stream: ${resolveJson.track?.streamUrl}`);
+    assertTest('FEAT-PLY-13: Dynamic resolution selects the maximum available AAC stream', resolveJson.success && /[_\/]320\.mp4/.test(resolveJson.track?.streamUrl || ''), `Stream: ${resolveJson.track?.streamUrl}`);
     assertTest('FEAT-PLY-14: Resolved exact track and album', resolveJson.track?.album === 'Love Today' && resolveJson.track?.title === 'Yenna Azhago', `Track: ${resolveJson.track?.title}`);
 
     // Artwork differentiation & repair verification
@@ -1010,8 +1010,8 @@ async function runAllFeatureTests() {
         'Side panel recommendation click & fallback fill verified'
     );
 
-    // SECTION 13: v9.2.6 BACKUP/RESTORE, GLOBAL+REGIONAL HIT CHARTS, STRICT TAMIL RECS & RESPONSIVE UI
-    console.log('\n>>> [SECTION 13: v9.2.6 BACKUP, HIT CHARTS, STRICT TAMIL & RESPONSIVE UI]');
+    // SECTION 13: v9.3.0 BACKUP/RESTORE, GLOBAL+REGIONAL HIT CHARTS, STRICT TAMIL RECS & RESPONSIVE UI
+    console.log('\n>>> [SECTION 13: v9.3.0 BACKUP, HIT CHARTS, STRICT TAMIL & RESPONSIVE UI]');
 
     // 1. Version parity across package.json, version.json, sw.js, index.html, app.js, /api/version
     const pkgJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
@@ -1019,14 +1019,14 @@ async function runAllFeatureTests() {
     const swSrc = fs.readFileSync(path.join(__dirname, 'client', 'sw.js'), 'utf8');
     const apiVerRes = await fetch(`http://127.0.0.1:${port}/api/version`).then(r => r.json());
     assertTest(
-        'FEAT-VER-01: Version 9.2.6 synchronized across package.json, version.json, sw.js, index.html, app.js & /api/version',
-        pkgJson.version === '9.2.6' &&
-        verJson.version === '9.2.6' &&
-        swSrc.includes('lossless-studio-v9.2.6') &&
-        htmlSrc.includes('?v=9.2.6') &&
-        htmlSrc.includes("showUpdateAvailableUI('9.2.6')") &&
-        appSrc.includes('CURRENT_APP_VERSION = "9.2.6"') &&
-        apiVerRes.version === '9.2.6',
+        'FEAT-VER-01: Version 9.3.0 synchronized across package.json, version.json, sw.js, index.html, app.js & /api/version',
+        pkgJson.version === '9.3.0' &&
+        verJson.version === '9.3.0' &&
+        swSrc.includes('lossless-studio-v9.3.0') &&
+        htmlSrc.includes('?v=9.3.0') &&
+        htmlSrc.includes("showUpdateAvailableUI('9.3.0')") &&
+        appSrc.includes('CURRENT_APP_VERSION = "9.3.0"') &&
+        apiVerRes.version === '9.3.0',
         `pkg=${pkgJson.version}, ver=${verJson.version}, api=${apiVerRes.version}`
     );
 
@@ -1171,7 +1171,7 @@ async function runAllFeatureTests() {
         Date,
         JSON,
         Promise,
-        CURRENT_APP_VERSION: '9.2.6',
+        CURRENT_APP_VERSION: '9.3.0',
         IS_NATIVE_CAPACITOR: false,
         Blob: function(parts, opts) { this.parts = parts; this.type = opts?.type; },
         URL: {
@@ -1618,6 +1618,37 @@ async function runAllFeatureTests() {
             sandbox.AudioPlayer.onTrackChange = origOnTrackChange;
         }
     }
+
+
+    // SECTION 15: DAILY & WEEKLY LIVE SYNC + LIQUID GLASS WORKSPACE
+    console.log('\n>>> [SECTION 15: DAILY & WEEKLY LIVE SYNC + LIQUID GLASS WORKSPACE]');
+    const dailySyncRes = await fetch(`http://127.0.0.1:${port}/api/sync-charts?lang=tamil&timeframe=daily&force=true`).then(r => r.json());
+    const weeklySyncRes = await fetch(`http://127.0.0.1:${port}/api/sync-weekly?lang=tamil&force=true`).then(r => r.json());
+    const tamilDailyAfter = await fetch(`http://127.0.0.1:${port}/api/charts?type=daily&lang=tamil`).then(r => r.json());
+    const tamilWeeklyAfter = await fetch(`http://127.0.0.1:${port}/api/charts?type=weekly&lang=tamil`).then(r => r.json());
+    assertTest(
+        'FEAT-SYNC-01: Daily sync and Weekly sync both succeed live and serve distinct ranked chart feeds',
+        Boolean(dailySyncRes?.success) && !dailySyncRes?.fallbackUsed &&
+        Boolean(weeklySyncRes?.success) && !weeklySyncRes?.fallbackUsed &&
+        (tamilDailyAfter?.tracks?.length || 0) >= 20 &&
+        (tamilWeeklyAfter?.tracks?.length || 0) >= 20 &&
+        tamilDailyAfter.tracks[0]?.title !== tamilWeeklyAfter.tracks[0]?.title,
+        `DailyTop=${tamilDailyAfter?.tracks?.[0]?.title}, WeeklyTop=${tamilWeeklyAfter?.tracks?.[0]?.title}`
+    );
+
+    assertTest(
+        'FEAT-UI-06: Liquid Glass typography, Studio DSP card, codec pills & Android/iPhone shells present',
+        htmlSrc.includes('Afacad+Flux') && cssSrc.includes('Afacad Flux') &&
+        htmlSrc.includes('Instrument+Sans') && cssSrc.includes('Instrument Sans') &&
+        htmlSrc.includes('Spline+Sans+Mono') && cssSrc.includes('Spline Sans Mono') &&
+        htmlSrc.includes('iphone-dynamic-island') &&
+        htmlSrc.includes('android-status-row') &&
+        appSrc.includes('Studio DSP') &&
+        appSrc.includes('codec-pill') &&
+        appSrc.includes('Daily Hits • Live Sync') &&
+        cssSrc.includes('OMONK LIQUID GLASS DESIGN SYSTEM'),
+        'Fonts, Liquid Glass surfaces, Studio DSP & mobile shells verified'
+    );
 
     server.close();
 

@@ -47,7 +47,7 @@
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
 }
 
@@ -8925,5 +8925,1312 @@ body.light-theme .chart-market-pill.active {
     .modal-card {
         width: calc(100vw - 16px) !important;
         padding: 16px 14px !important;
+    }
+}
+
+
+/* ==========================================================================
+   OMONK LIQUID GLASS DESIGN SYSTEM (v9.3.0)
+   Warm Smoked Obsidian • Champagne Gold • Warm Coral • Warm Sand
+   Desktop 3-Column Floating Glass Workspace + Android & iPhone Mobile Shells
+   ========================================================================== */
+
+:root {
+    --bg-dark: #0B0A09;
+    --bg-surface: rgba(21, 18, 16, 0.62);
+    --bg-glass: rgba(24, 21, 18, 0.56);
+    --bg-glass-strong: rgba(28, 24, 20, 0.72);
+    --bg-card: rgba(255, 246, 232, 0.035);
+    --bg-card-hover: rgba(255, 246, 232, 0.075);
+    --border-glass: rgba(255, 244, 224, 0.12);
+    --border-highlight: rgba(255, 246, 230, 0.22);
+
+    --accent-gold: #E8C57B;
+    --accent-coral: #F07B63;
+    --accent-sand: #D6B892;
+    --accent-green: #E8C57B;
+    --accent-blue: #F07B63;
+    --accent-cyan: #E8C57B;
+    --accent-purple: #D6B892;
+
+    --text-primary: #FAF6EE;
+    --text-secondary: #D4CBBF;
+    --text-muted: #9B9184;
+
+    --font-display: "Afacad Flux", "Instrument Sans", -apple-system, sans-serif;
+    --font-ui: "Instrument Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, monospace;
+
+    --glass-blur: blur(28px) saturate(145%);
+    --glass-rim: inset 0 1px 0 rgba(255, 248, 232, 0.18), inset 0 -1px 0 rgba(255, 244, 224, 0.04);
+    --glass-specular: linear-gradient(135deg, rgba(255, 246, 228, 0.09) 0%, rgba(255, 246, 228, 0.015) 48%, rgba(232, 197, 123, 0.05) 100%);
+    --player-height: 84px;
+}
+
+body {
+    background:
+        radial-gradient(circle at 14% 16%, rgba(232, 197, 123, 0.10), transparent 40%),
+        radial-gradient(circle at 86% 14%, rgba(240, 123, 99, 0.08), transparent 42%),
+        radial-gradient(circle at 52% 92%, rgba(214, 184, 146, 0.08), transparent 46%),
+        #0B0A09 !important;
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+}
+
+/* Typography Hierarchy */
+h1, h2, h3, .brand-title, .hero-title-white, .hero-title-gradient,
+.section-title, .omonk-shelf-title, .spotify-chart-title, .mobile-brand-title,
+.side-idle-title, .platform-card-title {
+    font-family: var(--font-display) !important;
+    letter-spacing: -0.02em;
+}
+
+.mono-spec, .time-stamp, .track-duration, .codec-pill, .player-badge-pill,
+.hero-audio-spec-pill, .home-live-sync-pill, .side-dsp-badge, .side-dsp-metrics,
+.platform-card-spec, .status-time, .status-pill-tag {
+    font-family: var(--font-mono) !important;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Ambient Floating Light Orbs */
+.ambient-glow {
+    background: radial-gradient(circle, rgba(232, 197, 123, 0.12) 0%, rgba(240, 123, 99, 0.07) 48%, transparent 72%) !important;
+}
+
+.ambient-orbs {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 0;
+}
+
+.ambient-orb {
+    position: absolute;
+    border-radius: 999px;
+    filter: blur(85px);
+    opacity: 0.55;
+    animation: omonkOrbFloat 18s ease-in-out infinite alternate;
+}
+
+.ambient-orb.orb-gold {
+    width: 44vw;
+    height: 44vw;
+    max-width: 560px;
+    max-height: 560px;
+    top: -12%;
+    left: 16%;
+    background: radial-gradient(circle, rgba(232, 197, 123, 0.30) 0%, rgba(232, 197, 123, 0.06) 55%, transparent 75%);
+}
+
+.ambient-orb.orb-coral {
+    width: 38vw;
+    height: 38vw;
+    max-width: 480px;
+    max-height: 480px;
+    top: 26%;
+    right: -6%;
+    background: radial-gradient(circle, rgba(240, 123, 99, 0.24) 0%, rgba(240, 123, 99, 0.05) 55%, transparent 75%);
+    animation-delay: -6s;
+}
+
+.ambient-orb.orb-sand {
+    width: 42vw;
+    height: 42vw;
+    max-width: 520px;
+    max-height: 520px;
+    bottom: -16%;
+    left: -8%;
+    background: radial-gradient(circle, rgba(214, 184, 146, 0.22) 0%, rgba(214, 184, 146, 0.05) 55%, transparent 75%);
+    animation-delay: -11s;
+}
+
+@keyframes omonkOrbFloat {
+    0% { transform: translate3d(0, 0, 0) scale(1); }
+    100% { transform: translate3d(24px, -18px, 0) scale(1.07); }
+}
+
+/* ==========================================================================
+   DESKTOP 3-COLUMN FLOATING GLASS WORKSPACE + BOTTOM CAPSULE (>= 769px)
+   ========================================================================== */
+@media (min-width: 769px) {
+    .platform-status-bar,
+    .platform-highlight-section,
+    .iphone-home-indicator {
+        display: none !important;
+    }
+
+    .app-container {
+        padding: 12px 14px calc(var(--player-height) + 22px) !important;
+        gap: 14px !important;
+        height: 100dvh !important;
+        background: transparent !important;
+    }
+
+    /* 1. Left Navigation Rail */
+    .sidebar {
+        width: 248px !important;
+        flex-shrink: 0;
+        border-radius: 24px !important;
+        background: var(--glass-specular), var(--bg-glass) !important;
+        backdrop-filter: var(--glass-blur) !important;
+        -webkit-backdrop-filter: var(--glass-blur) !important;
+        border: 1px solid var(--border-glass) !important;
+        box-shadow: var(--glass-rim), 0 24px 48px rgba(0, 0, 0, 0.45) !important;
+        padding: 18px 14px !important;
+        gap: 14px !important;
+    }
+
+    /* 2. Center Discovery Canvas */
+    .main-viewport {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        border-radius: 24px !important;
+        background: var(--glass-specular), rgba(18, 16, 14, 0.52) !important;
+        backdrop-filter: var(--glass-blur) !important;
+        -webkit-backdrop-filter: var(--glass-blur) !important;
+        border: 1px solid var(--border-glass) !important;
+        box-shadow: var(--glass-rim), 0 24px 48px rgba(0, 0, 0, 0.45) !important;
+        overflow: hidden !important;
+    }
+
+    .viewport-body {
+        gap: 14px;
+    }
+
+    /* 3. Right Inspector Panel */
+    .side-panel {
+        border-radius: 20px !important;
+        margin: 10px 10px 10px 0 !important;
+        height: calc(100% - 20px) !important;
+        background: var(--glass-specular), rgba(24, 21, 18, 0.62) !important;
+        backdrop-filter: var(--glass-blur) !important;
+        -webkit-backdrop-filter: var(--glass-blur) !important;
+        border: 1px solid var(--border-glass) !important;
+        box-shadow: var(--glass-rim), 0 18px 40px rgba(0, 0, 0, 0.4) !important;
+    }
+
+    /* 4. Full-Width Floating Bottom Player Capsule */
+    .player-bar {
+        position: fixed !important;
+        left: 14px !important;
+        right: 14px !important;
+        bottom: 12px !important;
+        width: auto !important;
+        height: var(--player-height) !important;
+        border-radius: 999px !important;
+        padding: 0 22px !important;
+        background:
+            linear-gradient(135deg, rgba(255, 246, 228, 0.11) 0%, rgba(255, 246, 228, 0.025) 50%, rgba(232, 197, 123, 0.08) 100%),
+            rgba(22, 19, 16, 0.72) !important;
+        backdrop-filter: blur(34px) saturate(160%) !important;
+        -webkit-backdrop-filter: blur(34px) saturate(160%) !important;
+        border: 1px solid rgba(255, 246, 230, 0.18) !important;
+        box-shadow:
+            inset 0 1px 0 rgba(255, 250, 238, 0.25),
+            0 18px 44px rgba(0, 0, 0, 0.58) !important;
+        z-index: 950 !important;
+    }
+
+    .for-you-cards-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 16px !important;
+    }
+}
+
+/* Liquid Glass Navigation & Pills */
+.brand-logo-img {
+    border-radius: 12px !important;
+    border: 1px solid rgba(232, 197, 123, 0.35);
+    box-shadow: 0 6px 18px rgba(232, 197, 123, 0.22);
+}
+
+.brand-title {
+    font-size: 21px !important;
+    font-weight: 800 !important;
+    background: linear-gradient(135deg, #FAF6EE 0%, #E8C57B 100%) !important;
+    -webkit-background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+}
+
+.brand-tagline {
+    color: var(--accent-sand) !important;
+    font-size: 11.5px !important;
+}
+
+.nav-section-title {
+    color: rgba(214, 184, 146, 0.72) !important;
+    letter-spacing: 1.2px;
+    font-size: 10.5px !important;
+}
+
+.nav-item {
+    border-radius: 14px !important;
+    border: 1px solid transparent;
+    transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.16s ease !important;
+}
+
+.nav-item:hover {
+    background: rgba(255, 246, 232, 0.06) !important;
+    border-color: rgba(255, 246, 232, 0.10) !important;
+    color: var(--text-primary) !important;
+}
+
+.nav-item.active {
+    background: linear-gradient(135deg, rgba(232, 197, 123, 0.22) 0%, rgba(240, 123, 99, 0.14) 100%) !important;
+    border: 1px solid rgba(232, 197, 123, 0.38) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 248, 232, 0.24), 0 6px 18px rgba(232, 197, 123, 0.14) !important;
+    color: #FAF6EE !important;
+}
+
+.btn-chip, .header-pill, .cat-pill-btn, .charts-chip-btn, .chart-market-pill, .chart-tab-btn {
+    border-radius: 999px !important;
+    background: linear-gradient(180deg, rgba(255, 248, 236, 0.09) 0%, rgba(255, 248, 236, 0.03) 100%) !important;
+    border: 1px solid rgba(255, 244, 224, 0.15) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 250, 238, 0.16) !important;
+    color: var(--text-primary) !important;
+    backdrop-filter: blur(14px);
+}
+
+.btn-chip:hover, .header-pill:hover, .cat-pill-btn:hover, .charts-chip-btn:hover, .chart-market-pill:hover {
+    background: linear-gradient(180deg, rgba(232, 197, 123, 0.18) 0%, rgba(240, 123, 99, 0.08) 100%) !important;
+    border-color: rgba(232, 197, 123, 0.38) !important;
+}
+
+.cat-pill-btn.active, .charts-chip-btn.active, .chart-market-pill.active, .chart-tab-btn.active,
+.btn-chip.primary, .neon-import-btn {
+    background: linear-gradient(135deg, #F5DBA0 0%, #E8C57B 55%, #F07B63 100%) !important;
+    border-color: rgba(255, 248, 232, 0.45) !important;
+    color: #1A140D !important;
+    font-weight: 700 !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 8px 22px rgba(232, 197, 123, 0.28) !important;
+}
+
+#syncWeeklyBtn {
+    background: linear-gradient(135deg, rgba(232, 197, 123, 0.18), rgba(214, 184, 146, 0.10)) !important;
+    border-color: rgba(232, 197, 123, 0.38) !important;
+    color: #F4DAA0 !important;
+}
+
+/* Top Utility Bar */
+.top-header {
+    background: rgba(20, 17, 14, 0.36) !important;
+    border-bottom: 1px solid rgba(255, 244, 224, 0.09) !important;
+    backdrop-filter: blur(18px) !important;
+}
+
+.search-input {
+    border-radius: 999px !important;
+    background: rgba(255, 248, 236, 0.06) !important;
+    border: 1px solid rgba(255, 244, 224, 0.14) !important;
+    color: var(--text-primary) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 248, 236, 0.12) !important;
+}
+
+.search-input:focus {
+    border-color: rgba(232, 197, 123, 0.55) !important;
+    box-shadow: 0 0 0 3px rgba(232, 197, 123, 0.15) !important;
+}
+
+.android-apk-download {
+    color: #F4DAA0 !important;
+    border-color: rgba(232, 197, 123, 0.35) !important;
+}
+
+/* Hero Banner ("Good Music, Brighter Days" + Gold Liquid-Drop Play Button + Audio Spec Pill) */
+.omonk-hero-banner {
+    border-radius: 24px !important;
+    border: 1px solid rgba(255, 244, 224, 0.16) !important;
+    background:
+        linear-gradient(125deg, rgba(28, 22, 18, 0.88) 0%, rgba(20, 16, 13, 0.72) 55%, rgba(232, 197, 123, 0.14) 100%) !important;
+    box-shadow: var(--glass-rim), 0 24px 52px rgba(0, 0, 0, 0.45) !important;
+    overflow: hidden !important;
+}
+
+.hero-gradient-overlay {
+    background:
+        linear-gradient(95deg, rgba(11, 10, 9, 0.92) 0%, rgba(16, 13, 10, 0.76) 46%, rgba(20, 15, 12, 0.35) 100%),
+        radial-gradient(circle at 80% 30%, rgba(232, 197, 123, 0.25), transparent 55%) !important;
+}
+
+.hero-badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.hero-presents-badge {
+    background: rgba(255, 248, 236, 0.10) !important;
+    border: 1px solid rgba(255, 246, 230, 0.22) !important;
+    color: #F4DAA0 !important;
+    backdrop-filter: blur(12px);
+    border-radius: 999px !important;
+}
+
+.hero-audio-spec-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #FAF6EE;
+    background: rgba(14, 12, 10, 0.65);
+    border: 1px solid rgba(232, 197, 123, 0.36);
+    box-shadow: inset 0 1px 0 rgba(255, 248, 236, 0.18);
+    backdrop-filter: blur(14px);
+}
+
+.hero-title-white {
+    color: #FAF6EE !important;
+    font-weight: 800 !important;
+}
+
+.hero-title-gradient {
+    background: linear-gradient(120deg, #FAF6EE 0%, #E8C57B 48%, #F07B63 100%) !important;
+    -webkit-background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+}
+
+.hero-tagline-text {
+    color: #E2D8C8 !important;
+}
+
+/* Glowing Gold Play Now Liquid-Drop Button */
+.hero-play-now-btn {
+    border-radius: 999px !important;
+    background: linear-gradient(135deg, #FCE7B2 0%, #E8C57B 50%, #F07B63 100%) !important;
+    color: #1A130B !important;
+    border: 1px solid rgba(255, 252, 242, 0.62) !important;
+    box-shadow:
+        inset 0 2px 3px rgba(255, 255, 255, 0.65),
+        inset 0 -3px 6px rgba(168, 92, 52, 0.35),
+        0 12px 30px rgba(232, 197, 123, 0.38),
+        0 4px 12px rgba(240, 123, 99, 0.25) !important;
+    font-weight: 800 !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.hero-play-now-btn:hover {
+    transform: translateY(-2px) scale(1.02) !important;
+    box-shadow:
+        inset 0 2px 4px rgba(255, 255, 255, 0.78),
+        0 16px 36px rgba(232, 197, 123, 0.48) !important;
+}
+
+/* For You & Trending Glass Cards */
+.for-you-card, .trending-h-card, .card {
+    border-radius: 18px !important;
+    background: var(--glass-specular), rgba(255, 246, 232, 0.04) !important;
+    border: 1px solid rgba(255, 244, 224, 0.11) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 248, 236, 0.14) !important;
+    backdrop-filter: blur(18px);
+}
+
+.for-you-card:hover, .trending-h-card:hover, .card:hover {
+    background: var(--glass-specular), rgba(232, 197, 123, 0.09) !important;
+    border-color: rgba(232, 197, 123, 0.32) !important;
+}
+
+.for-you-hover-play, .trending-h-play, .play-btn-overlay {
+    background: linear-gradient(135deg, #FCE7B2, #E8C57B) !important;
+    color: #1A130B !important;
+    box-shadow: 0 8px 20px rgba(232, 197, 123, 0.45) !important;
+}
+
+/* Daily Hits • Live Sync Track Table & Lossless Codec Pills */
+.home-live-sync-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #F4DAA0;
+    background: rgba(232, 197, 123, 0.12);
+    border: 1px solid rgba(232, 197, 123, 0.32);
+    box-shadow: inset 0 1px 0 rgba(255, 248, 236, 0.18);
+}
+
+.home-live-sync-pill .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: #E8C57B;
+    box-shadow: 0 0 10px #E8C57B;
+}
+
+.track-table-header {
+    display: grid;
+    align-items: center;
+    padding: 6px 14px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    border-bottom: 1px solid rgba(255, 244, 224, 0.08);
+    margin-bottom: 6px;
+}
+
+.track-table-header .th-title {
+    grid-column: 2 / 4;
+}
+
+.track-table-header,
+.track-row {
+    grid-template-columns: 34px 44px minmax(150px, 1.9fr) minmax(90px, 1fr) 114px 46px 118px !important;
+    gap: 8px;
+}
+
+@media (min-width: 769px) and (max-width: 1100px) {
+    .track-table-header,
+    .track-row {
+        grid-template-columns: 36px 46px minmax(0, 1fr) 124px 60px 132px !important;
+    }
+    .th-album,
+    .track-album {
+        display: none !important;
+    }
+}
+
+.track-row {
+    border-radius: 14px !important;
+    background: rgba(255, 246, 232, 0.025) !important;
+    border: 1px solid rgba(255, 244, 224, 0.06) !important;
+}
+
+.track-row:hover {
+    background: rgba(255, 246, 232, 0.07) !important;
+    border-color: rgba(232, 197, 123, 0.24) !important;
+}
+
+.track-row.playing {
+    background: linear-gradient(90deg, rgba(232, 197, 123, 0.14), rgba(240, 123, 99, 0.08)) !important;
+    border-color: rgba(232, 197, 123, 0.42) !important;
+}
+
+.track-row.playing .track-name,
+.track-row.playing .track-rank {
+    color: #F4DAA0 !important;
+}
+
+.track-row.playing .playing-bar {
+    background: #E8C57B !important;
+}
+
+.track-rank .row-play-btn {
+    background: linear-gradient(135deg, #F6DDA4, #E8C57B) !important;
+    color: #1A130B !important;
+    box-shadow: 0 4px 14px rgba(232, 197, 123, 0.4) !important;
+}
+
+.track-quality {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.codec-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #F4DAA0;
+    background: rgba(232, 197, 123, 0.11);
+    border: 1px solid rgba(232, 197, 123, 0.28);
+    white-space: nowrap;
+}
+
+/* Right Inspector Panel + Studio DSP Card */
+.side-empty-state {
+    flex-direction: column;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    gap: 16px;
+    padding: 18px 16px !important;
+    text-align: center;
+}
+
+.side-idle-hero {
+    padding: 20px 12px 10px;
+}
+
+.side-idle-orb {
+    width: 56px;
+    height: 56px;
+    margin: 0 auto 12px;
+    border-radius: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    background: linear-gradient(135deg, rgba(232, 197, 123, 0.22), rgba(240, 123, 99, 0.16));
+    border: 1px solid rgba(232, 197, 123, 0.34);
+    box-shadow: var(--glass-rim);
+}
+
+.side-idle-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #FAF6EE;
+    margin-bottom: 6px;
+}
+
+.side-idle-sub {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    line-height: 1.45;
+}
+
+.side-dsp-card {
+    text-align: left;
+    padding: 14px;
+    border-radius: 18px;
+    background:
+        linear-gradient(135deg, rgba(232, 197, 123, 0.12) 0%, rgba(240, 123, 99, 0.06) 100%),
+        rgba(18, 16, 14, 0.65);
+    border: 1px solid rgba(232, 197, 123, 0.28);
+    box-shadow: var(--glass-rim), 0 10px 24px rgba(0, 0, 0, 0.28);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.side-dsp-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.side-dsp-title {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 700;
+    color: #FAF6EE;
+}
+
+.side-dsp-badge {
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #1A130B;
+    background: linear-gradient(135deg, #FCE7B2, #E8C57B);
+    border: none;
+    cursor: pointer;
+}
+
+.side-dsp-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: rgba(11, 10, 9, 0.45);
+    border: 1px solid rgba(255, 244, 224, 0.08);
+    font-size: 11.5px;
+}
+
+.side-dsp-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--text-secondary);
+}
+
+.side-dsp-row strong {
+    color: #F4DAA0;
+    font-weight: 600;
+}
+
+.side-dsp-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.side-dsp-btn {
+    padding: 8px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #FAF6EE;
+    background: rgba(255, 246, 232, 0.08);
+    border: 1px solid rgba(255, 244, 224, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 248, 236, 0.15);
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.side-dsp-btn:hover {
+    background: rgba(232, 197, 123, 0.20);
+    border-color: rgba(232, 197, 123, 0.45);
+    color: #FCE7B2;
+}
+
+.side-lyrics-preview-card, .side-about-card, .side-next-card, .side-recommendations {
+    border-radius: 18px !important;
+    background: var(--glass-specular), rgba(255, 246, 232, 0.04) !important;
+    border: 1px solid rgba(255, 244, 224, 0.12) !important;
+}
+
+/* Bottom Player Capsule Accents */
+.player-badge-pill {
+    background: rgba(232, 197, 123, 0.13) !important;
+    border: 1px solid rgba(232, 197, 123, 0.32) !important;
+    color: #F4DAA0 !important;
+    border-radius: 999px !important;
+    padding: 2px 9px !important;
+    font-size: 10.5px !important;
+}
+
+.ctrl-btn.play-main {
+    background: linear-gradient(135deg, #FCE7B2 0%, #E8C57B 55%, #F07B63 100%) !important;
+    color: #1A130B !important;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.65), 0 6px 20px rgba(232, 197, 123, 0.38) !important;
+}
+
+.progress-fill {
+    background: linear-gradient(90deg, #E8C57B 0%, #F07B63 100%) !important;
+}
+
+.progress-handle {
+    background: #FAF6EE !important;
+    box-shadow: 0 0 10px rgba(232, 197, 123, 0.75) !important;
+}
+
+/* Modals */
+.modal-card {
+    border-radius: 24px !important;
+    background: var(--glass-specular), rgba(20, 17, 14, 0.86) !important;
+    backdrop-filter: blur(32px) saturate(150%) !important;
+    border: 1px solid rgba(255, 244, 224, 0.16) !important;
+    box-shadow: var(--glass-rim), 0 28px 64px rgba(0, 0, 0, 0.65) !important;
+}
+
+/* ==========================================================================
+   ANDROID & IPHONE MOBILE SHELLS (<= 768px)
+   ========================================================================== */
+@media (max-width: 768px) {
+    body.native-capacitor .platform-status-bar,
+    body.pwa-standalone .platform-status-bar {
+        display: none !important;
+    }
+
+    .platform-status-bar {
+        display: block;
+        width: 100%;
+        padding: 6px 16px 4px;
+        background: rgba(11, 10, 9, 0.82);
+        backdrop-filter: blur(20px);
+        border-bottom: 1px solid rgba(255, 244, 224, 0.06);
+        z-index: 60;
+        flex-shrink: 0;
+    }
+
+    .android-status-row,
+    .iphone-status-row {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #FAF6EE;
+    }
+
+    body.platform-android .android-status-row {
+        display: flex;
+    }
+
+    body.platform-iphone .iphone-status-row {
+        display: flex;
+    }
+
+    .status-icons {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        color: #E2D8C8;
+    }
+
+    .status-pill-tag {
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: rgba(232, 197, 123, 0.16);
+        color: #F4DAA0;
+        font-size: 10px;
+    }
+
+    .iphone-dynamic-island {
+        width: 96px;
+        height: 24px;
+        border-radius: 999px;
+        background: #050505;
+        border: 1px solid rgba(255, 244, 224, 0.14);
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 10px;
+        box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.08);
+    }
+
+    .iphone-dynamic-island .island-cam {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background: radial-gradient(circle, #2a3342 0%, #090b10 70%);
+    }
+
+    .iphone-dynamic-island .island-wave {
+        width: 14px;
+        height: 8px;
+        border-radius: 4px;
+        background: linear-gradient(90deg, #E8C57B, #F07B63);
+        opacity: 0.9;
+    }
+
+    .top-header {
+        background: rgba(18, 15, 13, 0.62) !important;
+        backdrop-filter: var(--glass-blur) !important;
+    }
+
+    .mobile-sync-btn,
+    .mobile-tools-toggle {
+        border-radius: 999px !important;
+        background: rgba(255, 246, 232, 0.08) !important;
+        border: 1px solid rgba(255, 244, 224, 0.16) !important;
+        color: #FAF6EE !important;
+    }
+
+    .omonk-hero-banner {
+        min-height: 170px !important;
+        padding: 16px !important;
+        border-radius: 20px !important;
+    }
+
+    .hero-audio-spec-pill {
+        font-size: 10px !important;
+        padding: 4px 10px !important;
+    }
+
+    .category-filters-row {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        gap: 8px !important;
+        padding-bottom: 4px;
+        scrollbar-width: none;
+    }
+
+    .category-filters-row::-webkit-scrollbar {
+        display: none;
+    }
+
+    .cat-pill-btn {
+        flex: 0 0 auto !important;
+    }
+
+    /* 2-Column For You Grid on Mobile */
+    .for-you-cards-grid {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+    }
+
+    /* Platform Highlight Card */
+    .platform-highlight-section {
+        display: block;
+        margin: 14px 0 6px;
+    }
+
+    .platform-highlight-card {
+        display: none;
+        padding: 14px 16px;
+        border-radius: 20px;
+        background:
+            linear-gradient(135deg, rgba(232, 197, 123, 0.16) 0%, rgba(240, 123, 99, 0.10) 100%),
+            rgba(22, 19, 16, 0.72);
+        border: 1px solid rgba(232, 197, 123, 0.34);
+        box-shadow: var(--glass-rim), 0 14px 32px rgba(0, 0, 0, 0.4);
+        backdrop-filter: var(--glass-blur);
+    }
+
+    body.platform-android .platform-card-android {
+        display: block;
+    }
+
+    body.platform-iphone .platform-card-iphone {
+        display: block;
+    }
+
+    .platform-card-badge {
+        display: inline-block;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.9px;
+        color: #F4DAA0;
+        margin-bottom: 6px;
+    }
+
+    .platform-card-body {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .platform-card-title {
+        font-size: 17px;
+        font-weight: 700;
+        color: #FAF6EE;
+        margin: 0 0 2px;
+    }
+
+    .platform-card-spec {
+        font-size: 11px;
+        color: #D4CBBF;
+        margin: 0;
+    }
+
+    .platform-card-cta {
+        flex-shrink: 0;
+        padding: 9px 18px;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #FCE7B2 0%, #E8C57B 55%, #F07B63 100%);
+        color: #1A130B;
+        font-size: 12.5px;
+        font-weight: 800;
+        text-decoration: none;
+        border: 1px solid rgba(255, 252, 242, 0.6);
+        box-shadow: 0 8px 20px rgba(232, 197, 123, 0.32);
+        cursor: pointer;
+    }
+
+    .track-table-header {
+        display: none !important;
+    }
+
+    .track-row {
+        grid-template-columns: 28px 44px minmax(0, 1fr) auto !important;
+        gap: 10px !important;
+        padding: 8px 10px !important;
+    }
+
+    .track-quality {
+        display: none !important;
+    }
+
+    /* Floating Pill Miniplayer above 5-Tab Bottom Bar */
+    .player-bar {
+        left: 10px !important;
+        right: 10px !important;
+        width: auto !important;
+        border-radius: 999px !important;
+        padding: 6px 12px !important;
+        background:
+            linear-gradient(135deg, rgba(255, 246, 228, 0.12) 0%, rgba(232, 197, 123, 0.08) 100%),
+            rgba(22, 19, 16, 0.84) !important;
+        backdrop-filter: blur(28px) saturate(155%) !important;
+        border: 1px solid rgba(255, 246, 230, 0.18) !important;
+        box-shadow: var(--glass-rim), 0 12px 30px rgba(0, 0, 0, 0.55) !important;
+    }
+
+    /* Android Docked Material-Style 5-Tab Bar */
+    body.platform-android .player-bar {
+        bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    body.platform-android .mobile-bottom-nav {
+        position: fixed !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        border-radius: 0 !important;
+        background: rgba(18, 16, 14, 0.92) !important;
+        backdrop-filter: blur(24px) !important;
+        border-top: 1px solid rgba(255, 244, 224, 0.12) !important;
+        padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    body.platform-android .mobile-nav-item.active .nav-icon {
+        background: rgba(232, 197, 123, 0.24);
+        border-radius: 999px;
+        padding: 2px 12px;
+    }
+
+    /* iPhone Floating Liquid-Glass Pill Tab Bar above Home Indicator */
+    body.platform-iphone .player-bar {
+        bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    body.platform-iphone .mobile-bottom-nav {
+        position: fixed !important;
+        left: 12px !important;
+        right: 12px !important;
+        bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+        border-radius: 999px !important;
+        background:
+            linear-gradient(135deg, rgba(255, 246, 228, 0.14) 0%, rgba(232, 197, 123, 0.08) 100%),
+            rgba(22, 19, 16, 0.80) !important;
+        backdrop-filter: blur(30px) saturate(165%) !important;
+        -webkit-backdrop-filter: blur(30px) saturate(165%) !important;
+        border: 1px solid rgba(255, 246, 230, 0.22) !important;
+        box-shadow: var(--glass-rim), 0 14px 36px rgba(0, 0, 0, 0.58) !important;
+        padding: 4px 8px !important;
+    }
+
+    body.platform-iphone .mobile-nav-item.active {
+        color: #F4DAA0 !important;
+    }
+
+    body.platform-iphone .iphone-home-indicator {
+        display: flex;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: max(5px, env(safe-area-inset-bottom, 0px));
+        justify-content: center;
+        pointer-events: none;
+        z-index: 970;
+    }
+
+    body.platform-iphone .iphone-home-indicator span {
+        width: 120px;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(250, 246, 238, 0.48);
+    }
+
+    .content-scroll {
+        padding-bottom: calc(164px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+}
+
+/* Light Theme Override Parity */
+body.light-theme {
+    background: #f5f2ec !important;
+    color: #181411 !important;
+}
+
+body.light-theme .ambient-orbs {
+    opacity: 0.28;
+}
+
+body.light-theme .sidebar,
+body.light-theme .main-viewport,
+body.light-theme .side-panel {
+    background: rgba(255, 253, 249, 0.78) !important;
+    border-color: rgba(24, 20, 17, 0.10) !important;
+    color: #181411 !important;
+}
+
+body.light-theme .player-bar {
+    background: rgba(255, 253, 249, 0.90) !important;
+    border-color: rgba(24, 20, 17, 0.14) !important;
+    color: #181411 !important;
+}
+
+body.light-theme .modal-card {
+    background: rgba(255, 253, 249, 0.96) !important;
+    color: #181411 !important;
+}
+
+
+/* Liquid Glass Layout & Viewport Polish (v9.3.0) */
+.hero-dot.active {
+    background: #E8C57B !important;
+    box-shadow: 0 0 10px rgba(232, 197, 123, 0.75) !important;
+}
+
+.trending-badge {
+    background: rgba(232, 197, 123, 0.16) !important;
+    color: #F4DAA0 !important;
+}
+
+.charts-chip-btn.active .trending-badge {
+    background: rgba(26, 19, 11, 0.20) !important;
+    color: #1A130B !important;
+}
+
+.mobile-brand-title {
+    background: linear-gradient(135deg, #FAF6EE 0%, #E8C57B 100%) !important;
+    -webkit-background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+}
+
+.home-live-sync-pill {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+}
+
+@media (min-width: 769px) {
+    .top-header {
+        padding: 0 18px !important;
+        gap: 12px !important;
+    }
+
+    .search-box {
+        flex: 1 1 220px !important;
+        max-width: 420px !important;
+    }
+
+    .header-actions {
+        gap: 7px !important;
+        flex-wrap: nowrap !important;
+    }
+
+    .header-pill {
+        padding: 6px 11px !important;
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+    }
+
+    .track-table-header .th-title {
+        grid-column: 2 / 4 !important;
+    }
+
+    .track-table-header,
+    .track-row {
+        grid-template-columns: 32px 44px minmax(160px, 2fr) minmax(84px, 0.85fr) 114px 48px auto !important;
+        gap: 8px !important;
+    }
+
+    .track-duration {
+        text-align: right;
+        padding-right: 4px;
+        white-space: nowrap;
+    }
+
+    .track-actions {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        gap: 4px !important;
+        white-space: nowrap !important;
+    }
+
+    .player-main-row {
+        grid-template-columns: minmax(330px, 385px) minmax(0, 1fr) auto !important;
+        gap: 12px !important;
+    }
+
+    .player-badge-pill {
+        white-space: nowrap !important;
+        max-width: 100% !important;
+        font-size: 9.5px !important;
+        padding: 2px 8px !important;
+    }
+
+    .side-now-playing-content {
+        padding: 14px 16px 32px !important;
+        gap: 14px !important;
+    }
+
+    .side-now-art-wrap {
+        max-width: 230px !important;
+        margin: 0 auto !important;
+    }
+}
+
+@media (min-width: 769px) and (max-width: 1120px) {
+    .sidebar {
+        width: 78px !important;
+        padding: 16px 10px !important;
+        align-items: center;
+    }
+
+    .sidebar .brand-info,
+    .sidebar .nav-section-title,
+    .sidebar .nav-text,
+    .sidebar .sidebar-credits,
+    .sidebar #syncWeeklyBtn,
+    .sidebar #openImportModalBtn {
+        display: none !important;
+    }
+
+    .top-header {
+        height: auto !important;
+        min-height: 64px !important;
+        padding: 10px 14px !important;
+        flex-wrap: wrap !important;
+    }
+
+    .search-box {
+        flex: 1 1 200px !important;
+        max-width: none !important;
+    }
+
+    .header-actions {
+        width: 100%;
+        overflow-x: auto !important;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+    }
+
+    .header-actions::-webkit-scrollbar {
+        display: none;
+    }
+
+    .track-table-header,
+    .track-row {
+        grid-template-columns: 32px 44px minmax(140px, 1.8fr) 114px 48px auto !important;
+    }
+
+    .th-album,
+    .track-album {
+        display: none !important;
+    }
+
+    .player-main-row {
+        grid-template-columns: minmax(195px, 245px) minmax(0, 1fr) auto !important;
+        gap: 8px !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .platform-status-bar {
+        box-sizing: border-box !important;
+        width: 100% !important;
+    }
+
+    .top-header {
+        padding: 8px 12px !important;
+    }
+
+    .mobile-brand-bar {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .omonk-hero-banner {
+        flex-shrink: 0 !important;
+        height: auto !important;
+        min-height: 0 !important;
+        padding: 0 !important;
+    }
+
+    .hero-script-watermark {
+        display: none !important;
+    }
+
+    .hero-body-content {
+        padding: 16px 16px 18px !important;
+        max-width: 100% !important;
+    }
+
+    .hero-title-white,
+    .hero-title-gradient {
+        font-size: 26px !important;
+        line-height: 1.08 !important;
+    }
+
+    .hero-tagline-text {
+        font-size: 12.5px !important;
+        margin: 0 0 12px 0 !important;
+    }
+
+    .hero-play-now-btn {
+        padding: 8px 18px !important;
+        font-size: 13px !important;
+        min-height: 38px !important;
+    }
+
+    .for-you-card {
+        min-width: 0 !important;
+        width: 100% !important;
+    }
+
+    #playPauseBtn {
+        width: 38px !important;
+        height: 38px !important;
+        min-width: 38px !important;
+        min-height: 38px !important;
+        background: linear-gradient(135deg, #FCE7B2 0%, #E8C57B 55%, #F07B63 100%) !important;
+        color: #1A130B !important;
+        box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.65), 0 6px 18px rgba(232, 197, 123, 0.42) !important;
+    }
+
+    #playPauseBtn svg {
+        fill: #1A130B !important;
+    }
+
+    .scrubber-container .progress-fill {
+        background: linear-gradient(90deg, #E8C57B 0%, #F07B63 100%) !important;
+    }
+
+    #prevBtn,
+    #nextBtn {
+        width: 30px !important;
+        height: 34px !important;
+        min-width: 30px !important;
+        min-height: 34px !important;
+        color: #FAF6EE !important;
+    }
+
+    #playerLikeBtn {
+        width: 30px !important;
+        height: 34px !important;
+        min-width: 30px !important;
+        min-height: 34px !important;
+        flex: 0 0 30px !important;
+    }
+
+    #playerShareBtn {
+        display: none !important;
+    }
+
+    .player-bar .player-badge-pill {
+        font-size: 9px !important;
+        padding: 1px 6px !important;
+        max-width: 100% !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+    }
+
+    .mobile-bottom-nav {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        height: auto !important;
+        min-height: 60px !important;
+        padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+        box-sizing: border-box !important;
+    }
+
+    .mobile-nav-item {
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
+        min-height: 44px !important;
+        padding: 4px 2px !important;
+        justify-content: center !important;
+        gap: 2px !important;
+    }
+
+    .mobile-nav-item .nav-icon {
+        font-size: 16px !important;
+        line-height: 1.2 !important;
+    }
+
+    .mobile-nav-item span:last-child {
+        font-size: 10px !important;
+        white-space: nowrap !important;
+    }
+
+    body.platform-android .mobile-nav-item.active {
+        color: #F4DAA0 !important;
+    }
+
+    body.platform-android .mobile-nav-item.active .nav-icon {
+        background: rgba(232, 197, 123, 0.24) !important;
+        border-radius: 999px !important;
+        padding: 2px 10px !important;
     }
 }
