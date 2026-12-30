@@ -1473,6 +1473,25 @@ async function importYouTube(inputUrl) {
         ''
     ) || 'assets/foryou_radar.jpg';
 
+    // A YouTube Mix URL is a recommendation feed seeded by one video. Import the
+    // requested seed only; the first item returned by the feed may be another song.
+    if (isMixList && videoId) {
+        const seedTrack = tracks.find(track => String(track.youtubeId || '') === String(videoId));
+        tracks.splice(0, tracks.length, seedTrack || {
+            id: `yt_${videoId}`,
+            youtubeId: videoId,
+            title: cleanImportText(title || 'YouTube video'),
+            artist: cleanImportText(primaryArtist || 'YouTube'),
+            album: '',
+            duration: videoDuration || 210,
+            durationEstimated: !videoDuration,
+            artwork: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+            image: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+            artworkSource: 'youtube_thumb',
+            quality: 'Pending Match'
+        });
+    }
+
     const matchedCount = tracks.filter(t => Boolean(t.resolvedId || t.streamUrl || t.artworkSource === 'omonk')).length;
 
     return {
