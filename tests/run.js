@@ -25,6 +25,7 @@ async function main() {
         process.exit(1);
     }
     console.log(`\n[TEST RUN PASSED] All ${files.length} modular test suites succeeded.`);
+    process.exit(0);
 }
 
 main().catch((err) => {
