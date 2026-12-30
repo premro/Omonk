@@ -1102,14 +1102,14 @@ async function runAllFeatureTests() {
     const swSrc = fs.readFileSync(path.join(__dirname, 'client', 'sw.js'), 'utf8');
     const apiVerRes = await fetch(`http://127.0.0.1:${port}/api/version`).then(r => r.json());
     assertTest(
-        'FEAT-VER-01: Version 9.3.6 synchronized across package.json, version.json, sw.js, index.html, app.js & /api/version',
-        pkgJson.version === '9.3.6' &&
-        verJson.version === '9.3.6' &&
-        swSrc.includes('lossless-studio-v9.3.6') &&
-        htmlSrc.includes('?v=9.3.6') &&
-        htmlSrc.includes("showUpdateAvailableUI('9.3.6')") &&
-        appSrc.includes('CURRENT_APP_VERSION = "9.3.6"') &&
-        apiVerRes.version === '9.3.6',
+        'FEAT-VER-01: Version 9.3.7 synchronized across package.json, version.json, sw.js, index.html, app.js & /api/version',
+        pkgJson.version === '9.3.7' &&
+        verJson.version === '9.3.7' &&
+        swSrc.includes('lossless-studio-v9.3.7') &&
+        htmlSrc.includes('?v=9.3.7') &&
+        htmlSrc.includes("showUpdateAvailableUI('9.3.7')") &&
+        appSrc.includes('CURRENT_APP_VERSION = "9.3.7"') &&
+        apiVerRes.version === '9.3.7',
         `pkg=${pkgJson.version}, ver=${verJson.version}, api=${apiVerRes.version}`
     );
 
@@ -1254,7 +1254,7 @@ async function runAllFeatureTests() {
         Date,
         JSON,
         Promise,
-        CURRENT_APP_VERSION: '9.3.6',
+        CURRENT_APP_VERSION: '9.3.7',
         IS_NATIVE_CAPACITOR: false,
         Blob: function(parts, opts) { this.parts = parts; this.type = opts?.type; },
         URL: {
