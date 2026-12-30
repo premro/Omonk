@@ -1477,7 +1477,7 @@ async function runAllFeatureTests() {
                         metadata: { playlistMetadataRenderer: { title: 'HTML Fallback Mix' } },
                         contents: { playlistVideoListRenderer: { contents: [
                             { playlistVideoRenderer: { videoId: 'vidHtmlOne11', title: { runs: [{ text: 'Love Today - Yenna Azhago' }] }, shortBylineText: { runs: [{ text: 'Siva C.' }] }, lengthSeconds: '245', thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/vidHtmlOne11/hqdefault.jpg' }] } } },
-                            { playlistVideoRenderer: { videoId: 'vidHtmlTwo22', title: { runs: [{ text: 'Yuvan Shankar Raja - Oru Naalil' }] }, shortBylineText: { runs: [{ text: 'Think Music' }] }, lengthSeconds: '310', thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/vidHtmlTwo22/hqdefault.jpg' }] } }
+                            { playlistVideoRenderer: { videoId: 'vidHtmlTwo22', title: { runs: [{ text: 'Yuvan Shankar Raja - Oru Naalil' }] }, shortBylineText: { runs: [{ text: 'Think Music' }] }, lengthSeconds: '310', thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/vidHtmlTwo22/hqdefault.jpg' }] } } }
                         ] } }
                     };
                     makeMockResponse(200, { 'content-type': 'text/html' }, `<html><script>var ytInitialData = ${JSON.stringify(htmlData)};</script></html>`, cb);
