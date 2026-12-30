@@ -25,6 +25,19 @@ const MIME_TYPES = {
 };
 
 const server = http.createServer((req, res) => {
+    const rawReqPath = String(req.url || '/').split('?')[0];
+    let decodedRawPath = rawReqPath;
+    try { decodedRawPath = decodeURIComponent(rawReqPath); } catch (_) {}
+    if (
+        /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(rawReqPath) ||
+        /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(decodedRawPath) ||
+        rawReqPath.includes('\0') ||
+        decodedRawPath.includes('\0')
+    ) {
+        res.writeHead(403, { 'Content-Type': 'text/plain' });
+        return res.end('403 Forbidden');
+    }
+
     const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = parsedUrl.pathname;
 
