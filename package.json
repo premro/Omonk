@@ -1,11 +1,13 @@
 {
   "name": "omonk-music",
-  "version": "9.3.0",
-  "description": "Omonk - Lossless Studio High-Fidelity Music Streaming Platform",
+  "version": "9.3.1",
+  "description": "Omonk - High-Quality 320 kbps AAC & Studio DSP Music Streaming Platform",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node -c client/app.js && node -c client/player.js && node -c api/index.js",
+    "lint:syntax": "node -c server.js && node -c api/index.js && node -c client/app.js && node -c client/player.js && node -c client/importer.js && node -c client/vibeEngine.js && node -c client/recommender.js",
+    "test": "node tests/run.js && node test-piano-suite.js",
+    "test:features": "node test_all_features.js",
     "build": "node scripts/verify-web-build.js",
     "vercel-build": "npm run build",
     "sync:android": "npx cap sync android",
@@ -13,8 +15,8 @@
   },
   "keywords": [
     "music",
-    "lossless",
-    "flac",
+    "audio",
+    "dsp",
     "streaming",
     "pwa",
     "vercel",

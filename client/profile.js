@@ -142,12 +142,16 @@ class DeviceProfileManager {
                 .map(([name]) => name);
             let blockedArtists = [];
             let blockedTracks = [];
+            let blockedTrackTitles = [];
             try {
                 const ba = JSON.parse(localStorage.getItem(this.getStorageKey('blocked_artists')) || '[]');
                 if (Array.isArray(ba)) blockedArtists = ba;
                 const bt = JSON.parse(localStorage.getItem(this.getStorageKey('blocked_tracks')) || '[]');
                 if (Array.isArray(bt)) blockedTracks = bt;
+                const btt = JSON.parse(localStorage.getItem(this.getStorageKey('blocked_track_titles')) || '[]');
+                if (Array.isArray(btt)) blockedTrackTitles = btt;
             } catch (e) {}
+            const skippedTracks = (spProfile && Array.isArray(spProfile.skippedTracks)) ? spProfile.skippedTracks : [];
             return {
                 languages: (Array.isArray(prefLangs) && prefLangs.length > 0)
                     ? prefLangs
@@ -157,6 +161,8 @@ class DeviceProfileManager {
                 favoriteArtists,
                 blockedArtists,
                 blockedTracks,
+                blockedTrackTitles,
+                skippedTracks,
                 acousticPreferences: (spProfile && spProfile.acousticPreferences) || null
             };
         } catch (e) {
@@ -165,8 +171,86 @@ class DeviceProfileManager {
                 favoriteArtists: [],
                 blockedArtists: [],
                 blockedTracks: [],
+                blockedTrackTitles: [],
+                skippedTracks: [],
                 acousticPreferences: null
             };
+        }
+    }
+
+    getBlockedTrackIds() {
+        try {
+            const bt = JSON.parse(localStorage.getItem(this.getStorageKey('blocked_tracks')) || '[]');
+            return Array.isArray(bt) ? bt.map(String).filter(Boolean) : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    getBlockedTrackTitles() {
+        try {
+            const btt = JSON.parse(localStorage.getItem(this.getStorageKey('blocked_track_titles')) || '[]');
+            return Array.isArray(btt) ? btt.map(String).filter(Boolean) : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    getBlockedArtists() {
+        try {
+            const ba = JSON.parse(localStorage.getItem(this.getStorageKey('blocked_artists')) || '[]');
+            return Array.isArray(ba) ? ba.map(String).filter(Boolean) : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    blockTrack(track, options = {}) {
+        if (!track) return false;
+        try {
+            const idsKey = this.getStorageKey('blocked_tracks');
+            const titlesKey = this.getStorageKey('blocked_track_titles');
+            const existingIds = this.getBlockedTrackIds();
+            const existingTitles = this.getBlockedTrackTitles();
+            const tid = track.id ? String(track.id) : '';
+            const titleClean = String(track.title || '').trim().toLowerCase();
+            if (tid && !existingIds.includes(tid)) {
+                existingIds.push(tid);
+                if (existingIds.length > 200) existingIds.shift();
+                localStorage.setItem(idsKey, JSON.stringify(existingIds));
+            }
+            if (titleClean && !existingTitles.includes(titleClean)) {
+                existingTitles.push(titleClean);
+                if (existingTitles.length > 200) existingTitles.shift();
+                localStorage.setItem(titlesKey, JSON.stringify(existingTitles));
+            }
+            if (options.blockArtist && track.artist) {
+                this.blockArtist(track.artist);
+            }
+            if (typeof window !== 'undefined' && window.Recommender && typeof window.Recommender.recordFeedback === 'function') {
+                window.Recommender.recordFeedback(track, { event: 'dislike' });
+            }
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    blockArtist(artistName) {
+        if (!artistName) return false;
+        try {
+            const primary = String(artistName).split(/[,&]/)[0].trim().toLowerCase();
+            if (!primary) return false;
+            const key = this.getStorageKey('blocked_artists');
+            const list = this.getBlockedArtists();
+            if (!list.includes(primary)) {
+                list.push(primary);
+                if (list.length > 100) list.shift();
+                localStorage.setItem(key, JSON.stringify(list));
+            }
+            return true;
+        } catch (e) {
+            return false;
         }
     }
 }

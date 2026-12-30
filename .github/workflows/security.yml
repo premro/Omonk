@@ -1,0 +1,33 @@
+name: Omonk Security Checks
+
+on:
+  push:
+    branches: [ main, "audit/**" ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    name: Security Regression & Static Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run security test suite
+        run: node tests/security.test.js
+
+      - name: Scan frontend for inline event handler sinks
+        run: |
+          if grep -rnE "onerror=|onclick=\"javascript:|javascript:" client/app.js; then
+            echo "Unsafe inline handler or javascript: URI detected in client/app.js"
+            exit 1
+          fi

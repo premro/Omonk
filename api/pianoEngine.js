@@ -44,12 +44,30 @@ function parseDuration(raw) {
 }
 
 const MEMORY_CACHE = new Map();
+const MAX_MEMORY_CACHE = 300;
 const CACHE_DIR = path.join(os.tmpdir(), "omonk_piano_cache_v3");
 try {
     if (!fs.existsSync(CACHE_DIR)) {
         fs.mkdirSync(CACHE_DIR, { recursive: true });
     }
 } catch (e) {}
+
+function setBoundedMemoryCache(key, value) {
+    if (!key) return;
+    if (MEMORY_CACHE.has(key)) {
+        MEMORY_CACHE.delete(key);
+    } else if (MEMORY_CACHE.size >= MAX_MEMORY_CACHE) {
+        const oldestKey = MEMORY_CACHE.keys().next().value;
+        if (oldestKey) MEMORY_CACHE.delete(oldestKey);
+    }
+    MEMORY_CACHE.set(key, value);
+}
+
+function sanitizeTrackId(trackId) {
+    const clean = String(trackId || "").trim().replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
+    if (!clean || /^_+$/.test(clean)) return "";
+    return clean;
+}
 
 function getFileCache(trackId) {
     try {
@@ -328,23 +346,24 @@ function generateHarmonicNotes(trackId, duration = 180, title = "", artist = "")
 }
 
 function getPianoNotes(trackId, options = {}) {
-    if (!trackId) {
+    const safeId = sanitizeTrackId(trackId);
+    if (!safeId) {
         return generateHarmonicNotes("demo_default", 180, "Demo", "Piano");
     }
 
-    if (MEMORY_CACHE.has(trackId)) {
-        return MEMORY_CACHE.get(trackId);
+    if (MEMORY_CACHE.has(safeId)) {
+        return MEMORY_CACHE.get(safeId);
     }
-    const directFile = getFileCache(trackId);
+    const directFile = getFileCache(safeId);
     if (directFile) {
-        MEMORY_CACHE.set(trackId, directFile);
+        setBoundedMemoryCache(safeId, directFile);
         return directFile;
     }
 
     const dur = parseDuration(options.duration);
-    const title = options.title || "";
-    const artist = options.artist || "";
-    const cacheKey = `${trackId}_${Math.round(dur)}_${stringHash(title + artist)}`;
+    const title = String(options.title || "").slice(0, 200);
+    const artist = String(options.artist || "").slice(0, 200);
+    const cacheKey = `${safeId}_${Math.round(dur)}_${stringHash(title + artist)}`;
 
     if (MEMORY_CACHE.has(cacheKey)) {
         return MEMORY_CACHE.get(cacheKey);
@@ -352,28 +371,50 @@ function getPianoNotes(trackId, options = {}) {
 
     const fileCached = getFileCache(cacheKey);
     if (fileCached && fileCached.duration >= dur - 5) {
-        MEMORY_CACHE.set(cacheKey, fileCached);
+        setBoundedMemoryCache(cacheKey, fileCached);
         return fileCached;
     }
 
-    const payload = generateHarmonicNotes(trackId, dur, title, artist);
-    MEMORY_CACHE.set(cacheKey, payload);
+    const payload = generateHarmonicNotes(safeId, dur, title, artist);
+    setBoundedMemoryCache(cacheKey, payload);
     setFileCache(cacheKey, payload);
     return payload;
 }
 
 function savePianoNotes(trackId, data) {
-    if (!trackId || !data) return false;
+    const safeId = sanitizeTrackId(trackId);
+    if (!safeId || !data || typeof data !== "object") return false;
+    if (!Array.isArray(data.notes) || data.notes.length > 2500) return false;
+    const sanitizedNotes = [];
+    for (const n of data.notes) {
+        if (!n || typeof n !== "object") return false;
+        const midi = Number.isFinite(Number(n.midi)) ? Math.round(Number(n.midi)) : noteNameToMidi(n.pitch || n.note || "C4");
+        const start = Number(n.start);
+        const end = Number(n.end);
+        const velocity = Number.isFinite(Number(n.velocity)) ? Math.max(0.05, Math.min(1, Number(n.velocity))) : 0.75;
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || midi < 21 || midi > 108) {
+            return false;
+        }
+        sanitizedNotes.push({
+            pitch: typeof n.pitch === "string" && n.pitch.length <= 8 ? n.pitch : midiToNoteName(midi),
+            midi,
+            start: Number(start.toFixed(3)),
+            end: Number(end.toFixed(3)),
+            velocity: Number(velocity.toFixed(3))
+        });
+    }
+    const rawBpm = Number(data.bpm);
+    const bpm = Number.isFinite(rawBpm) && rawBpm >= 30 && rawBpm <= 260 ? Math.round(rawBpm) : 100;
     const payload = {
         success: true,
-        trackId: trackId,
-        bpm: data.bpm || 100,
+        trackId: safeId,
+        bpm,
         duration: parseDuration(data.duration),
-        notesCount: (data.notes && data.notes.length) || 0,
-        notes: data.notes || []
+        notesCount: sanitizedNotes.length,
+        notes: sanitizedNotes
     };
-    MEMORY_CACHE.set(trackId, payload);
-    setFileCache(trackId, payload);
+    setBoundedMemoryCache(safeId, payload);
+    setFileCache(safeId, payload);
     return true;
 }
 

@@ -34,6 +34,24 @@
     return scope;
   }
 
+  function escHtml(str) {
+    if (str === 0 || str === false) return String(str);
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function sanitizeArtUrl(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return 'icon-512.png';
+    if (/^(javascript|data:text\/html|vbscript):/i.test(raw)) return 'icon-512.png';
+    return raw.replace(/[\r\n"'()<>\\]/g, '');
+  }
+
   function resolveCurrentTrack(explicitTrack) {
     if (explicitTrack && explicitTrack.title) return explicitTrack;
     if (typeof AudioPlayer !== 'undefined' && typeof AudioPlayer.getCurrentTrack === 'function') {
@@ -48,10 +66,10 @@
 
     return {
       id: (explicitTrack && explicitTrack.id) || 'current',
-      title: (domTitle && domTitle !== 'Ready to Play') ? domTitle : 'Lossless Hi-Fi',
-      artist: (domArtist && domArtist !== 'Select a track to stream in lossless') ? domArtist : 'Omonk Studio',
+      title: (domTitle && domTitle !== 'Ready to Play') ? domTitle : 'Omonk Studio',
+      artist: (domArtist && !domArtist.includes('Select a track')) ? domArtist : 'Ready to Play',
       artwork: domArt || 'icon-512.png',
-      quality: domBadge || 'FLAC • 320kbps'
+      quality: domBadge || '320 kbps AAC'
     };
   }
 
@@ -686,19 +704,20 @@
 
     renderMiniplayerHtml(track, isPlaying) {
       const safeTrack = resolveCurrentTrack(track);
-      const art = safeTrack.artwork || 'icon-512.png';
-      const title = safeTrack.title || 'Lossless Hi-Fi';
-      const artist = safeTrack.artist || 'Omonk Studio';
+      const art = sanitizeArtUrl(safeTrack.artwork || 'icon-512.png');
+      const title = escHtml(safeTrack.title || 'Omonk Studio');
+      const artist = escHtml(safeTrack.artist || 'Ready to Play');
       const isLiked = typeof window !== 'undefined' && window.likedTrackIds && safeTrack.id && window.likedTrackIds.has(String(safeTrack.id));
       const fmtInfo = (typeof window !== 'undefined' && window.AudioPlayer && typeof window.AudioPlayer.getAudioFormatInfo === 'function')
         ? window.AudioPlayer.getAudioFormatInfo(safeTrack)
         : null;
-      const badgeLabel = fmtInfo
-        ? (fmtInfo.isLossless ? (fmtInfo.codec || 'FLAC') : (fmtInfo.bitrate === '128 kbps' && fmtInfo.codec === 'AAC' ? 'Podcast' : `${fmtInfo.bitrate.replace(' kbps', '')} AAC`))
-        : (/\.(flac|wav)(\?|$)/i.test(String(safeTrack.streamUrl || safeTrack.url || '')) ? 'FLAC' : 'Hi-Fi');
+      const rawBadge = fmtInfo
+        ? (fmtInfo.isLossless ? (fmtInfo.codec || 'FLAC') : (fmtInfo.bitrate === '128 kbps' && fmtInfo.codec === 'AAC' ? 'Podcast' : `${fmtInfo.bitrate.replace(' kbps', '')} ${fmtInfo.codec || 'AAC'}`))
+        : (/\.(flac|wav)(\?|$)/i.test(String(safeTrack.streamUrl || safeTrack.url || '')) ? 'FLAC' : '320 AAC');
+      const badgeLabel = escHtml(rawBadge);
 
       return `
-        <div class="mini-bg-blur" id="miniBgBlur" style="background-image: url('${art}');"></div>
+        <div class="mini-bg-blur" id="miniBgBlur" style="background-image: url('${escHtml(art)}');"></div>
         <div class="mini-container">
           <!-- Top Bar -->
           <div class="mini-top-bar">
@@ -717,7 +736,7 @@
 
           <!-- Main Artwork Area with Hover Controls (Screenshot 1) -->
           <div class="mini-art-wrap" id="miniArtWrap">
-            <img class="mini-art-img" id="miniArtImg" src="${art}" alt="${title}">
+            <img class="mini-art-img" id="miniArtImg" src="${escHtml(art)}" alt="${title}">
             <div class="mini-art-overlay">
               <button class="mini-overlay-btn" id="miniArtPrevBtn" title="Previous Track">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M6 5a1 1 0 0 1 1 1v12a1 1 0 1 1-2 0V6a1 1 0 0 1 1-1zm12.35 1.15a1 1 0 0 0-1.05.09L9 11.45a1 1 0 0 0 0 1.62l8.3 5.21A1 1 0 0 0 19 17.44V6.56a1 1 0 0 0-.65-.41z"/></svg>
@@ -742,7 +761,7 @@
 
           <!-- Track Info Row with Compact Artwork and Compact Player Controls -->
           <div class="mini-info-row">
-            <img class="mini-compact-thumb" id="miniCompactThumb" src="${art}" alt="${title}">
+            <img class="mini-compact-thumb" id="miniCompactThumb" src="${escHtml(art)}" alt="${title}">
             <div class="mini-meta">
               <div class="mini-title" id="miniTitle">${title}</div>
               <div class="mini-artist" id="miniArtist">${artist}</div>
@@ -1072,9 +1091,9 @@
       const scope = this.getActiveScope();
       if (!scope) return;
 
-      const art = safeTrack.artwork || 'icon-512.png';
-      const title = safeTrack.title || 'Lossless Hi-Fi';
-      const artist = safeTrack.artist || 'Omonk Studio';
+      const art = sanitizeArtUrl(safeTrack.artwork || 'icon-512.png');
+      const title = safeTrack.title || 'Omonk Studio';
+      const artist = safeTrack.artist || 'Ready to Play';
       const isLiked = typeof window !== 'undefined' && window.likedTrackIds && safeTrack.id && window.likedTrackIds.has(String(safeTrack.id));
 
       const titleEl = query(scope, 'miniTitle');

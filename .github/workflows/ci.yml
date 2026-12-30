@@ -1,0 +1,29 @@
+name: Omonk CI
+
+on:
+  push:
+    branches: [ main, "audit/**" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    name: Build, Syntax & Modular Test Suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Syntax check core JavaScript files
+        run: npm run lint:syntax
+
+      - name: Verify web build & version parity
+        run: npm run build
+
+      - name: Run modular unit & integration tests
+        run: npm test

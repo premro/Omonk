@@ -16,6 +16,15 @@ function escapeHtml(str) {
 function getLyricsApiPrefix() {
     if (typeof window === 'undefined') return '';
     if (window.API_PREFIX) return window.API_PREFIX;
+    const isNative = Boolean(
+        (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+        window.location.protocol === 'capacitor:' ||
+        window.location.protocol === 'file:' ||
+        (window.location.protocol === 'https:' && window.location.hostname === 'localhost' && !window.location.port)
+    );
+    if (isNative) {
+        return (window.OMONK_API_ORIGIN || localStorage.getItem('omonk_api_origin') || 'https://omonk-gold.vercel.app').trim().replace(/\/$/, '');
+    }
     const isCatalyst =
         window.location.hostname.includes('catalystserverless') ||
         window.location.hostname.includes('zohocatalyst') ||

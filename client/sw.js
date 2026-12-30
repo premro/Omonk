@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lossless-studio-v9.3.0';
+const CACHE_NAME = 'lossless-studio-v9.3.1';
 const ASSETS = [
   './',
   './index.html',
@@ -16,6 +16,9 @@ const ASSETS = [
   './lyrics.js',
   './importer.js',
   './miniplayer.js',
+  './pianoRoll.js',
+  './chartsData.json',
+  './version.json',
   './manifest.json',
   './apple-touch-icon.png',
   './icon-192.png',
@@ -98,24 +101,31 @@ self.addEventListener('fetch', (e) => {
           if (response && response.status === 200) {
             const clone = response.clone();
             const cacheTarget = isNavigation ? './index.html' : e.request;
-            caches.open(CACHE_NAME).then((cache) => cache.put(cacheTarget, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put(cacheTarget, clone)).catch(() => {});
           }
           return response;
         })
-        .catch(() => caches.match(e.request).then((hit) => hit || (isNavigation ? caches.match('./index.html') : undefined)))
+        .catch(() =>
+          caches.match(e.request, { ignoreSearch: true }).then(
+            (hit) => hit || (isNavigation ? caches.match('./index.html') : new Response('Offline', { status: 504, statusText: 'Gateway Timeout' }))
+          )
+        )
     );
     return;
   }
-  // Cache first for heavy images/media assets
+  // Stale-while-revalidate for local images and static media assets
   e.respondWith(
-    caches.match(e.request).then((response) => {
-      return response || fetch(e.request).then((netRes) => {
-        if (netRes && netRes.status === 200) {
-          const clone = netRes.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
-        }
-        return netRes;
-      });
+    caches.match(e.request, { ignoreSearch: true }).then((cached) => {
+      const netPromise = fetch(e.request)
+        .then((netRes) => {
+          if (netRes && netRes.status === 200) {
+            const clone = netRes.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone)).catch(() => {});
+          }
+          return netRes;
+        })
+        .catch(() => cached || new Response('Offline', { status: 504, statusText: 'Gateway Timeout' }));
+      return cached || netPromise;
     })
   );
 });

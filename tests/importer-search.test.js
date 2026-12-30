@@ -1,0 +1,176 @@
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+function createImporterSandbox(fetchImpl) {
+    const store = new Map();
+    const sandbox = {
+        console,
+        Math,
+        Date,
+        Set,
+        Map,
+        Array,
+        Object,
+        String,
+        Number,
+        Boolean,
+        JSON,
+        Promise,
+        URL,
+        Error,
+        RegExp,
+        fetch: fetchImpl || (async () => ({ ok: false, status: 404, json: async () => ({}) })),
+        localStorage: {
+            getItem: (k) => (store.has(k) ? store.get(k) : null),
+            setItem: (k, v) => store.set(k, String(v)),
+            removeItem: (k) => store.delete(k)
+        },
+        location: {
+            href: 'https://omonk.example/',
+            origin: 'https://omonk.example',
+            protocol: 'https:',
+            hostname: 'omonk.example',
+            pathname: '/'
+        },
+        window: null
+    };
+    sandbox.window = sandbox;
+    sandbox.self = sandbox;
+    vm.createContext(sandbox);
+    const code = fs.readFileSync(path.join(__dirname, '..', 'client', 'importer.js'), 'utf8');
+    vm.runInContext(code, sandbox, { filename: 'importer.js' });
+    return { sandbox, store };
+}
+
+async function runImporterSearchTests() {
+    let passed = 0;
+    let failed = 0;
+
+    async function test(name, fn) {
+        try {
+            await fn();
+            console.log(`  [PASS] ${name}`);
+            passed++;
+        } catch (err) {
+            console.error(`  [FAIL] ${name}:`, err.message);
+            failed++;
+        }
+    }
+
+    console.log('--- Importer, Search, Charts & UI Integrity Tests ---');
+
+    const searchEngine = require('../api/searchEngine');
+    const importEngine = require('../api/importEngine');
+    const chartStorage = require('../api/chartStorage');
+
+    await test('searchEngine.cleanDisplayText decodes entities and removes @@ artifacts', () => {
+        const cleaned = searchEngine.cleanDisplayText('Kaathalae &amp; &#039;96&#39; @@OST   Live');
+        assert.strictEqual(cleaned, "Kaathalae & '96' OST Live");
+    });
+
+    await test('searchEngine.phonetics produces canonical phonetic keys for Tamil/Hindi transliteration', () => {
+        const a = searchEngine.phonetics('Thalapathy');
+        const b = searchEngine.phonetics('Talapathi');
+        assert(a.length > 0 && a === b, `Expected matching phonetic key, got ${a} vs ${b}`);
+    });
+
+    await test('importEngine.normalizeSpotifyUrl normalizes URIs, strips tracking queries, and rejects untrusted hosts', () => {
+        const uri = importEngine.normalizeSpotifyUrl('spotify:playlist:37i9dQZF1DXcBWIGoYBM5M');
+        assert.strictEqual(uri.valid, true);
+        assert.strictEqual(uri.type, 'playlist');
+        assert.strictEqual(uri.id, '37i9dQZF1DXcBWIGoYBM5M');
+        assert.strictEqual(uri.cleanUrl, 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M');
+
+        const tracked = importEngine.normalizeSpotifyUrl('https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl?si=deadbeef');
+        assert.strictEqual(tracked.valid, true);
+        assert.strictEqual(tracked.type, 'track');
+        assert.strictEqual(tracked.cleanUrl, 'https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl');
+
+        const ssrf = importEngine.normalizeSpotifyUrl('https://127.0.0.1/playlist/abc123');
+        assert.strictEqual(ssrf.valid, false);
+        assert.strictEqual(ssrf.ssrfBlocked, true);
+    });
+
+    await test('importEngine.importYouTube blocks private/loopback SSRF URLs immediately', async () => {
+        const blocked = await importEngine.importYouTube('http://127.0.0.1/watch?v=dQw4w9WgXcQ');
+        assert.strictEqual(blocked.success, false);
+        assert(/blocked unsafe/i.test(blocked.error || ''));
+    });
+
+    await test('chartStorage.inferTruthfulQualityFromUrl & inferTruthfulBitrateFromUrl never mislabel AAC CDN URLs as FLAC', () => {
+        const q = chartStorage.inferTruthfulQualityFromUrl('https://aac.saavncdn.com/015/track_320.mp4', 'FLAC Lossless');
+        const br = chartStorage.inferTruthfulBitrateFromUrl('https://aac.saavncdn.com/015/track_320.mp4');
+        assert.strictEqual(q, '320 kbps AAC Hi-Fi');
+        assert(!/flac|lossless/i.test(br), `Expected AAC label, got ${br}`);
+
+        assert.strictEqual(chartStorage.inferTruthfulQualityFromUrl('https://cdn.example.com/master.flac'), 'FLAC Lossless');
+    });
+
+    await test('PlaylistImporter supports createPlaylist, batch addTracksToPlaylist deduping & retryFailedTracks', async () => {
+        const { sandbox } = createImporterSandbox(async (url) => {
+            if (String(url).includes('/api/import/retry-failed')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        success: true,
+                        tracks: [{ id: 'rec_1', title: 'Recovered Track', artist: 'Anirudh Ravichander', duration: 205 }],
+                        skippedTracks: [{ title: 'Still Missing', artist: 'Unknown' }]
+                    })
+                };
+            }
+            return { ok: false, status: 404, json: async () => ({}) };
+        });
+
+        const pl = sandbox.Importer.createPlaylist('Road Trip Mix');
+        assert(pl && pl.id);
+
+        const batchRes = sandbox.Importer.addTracksToPlaylist(pl.id, [
+            { id: 'tr_a', title: 'Arabic Kuthu', artist: 'Anirudh Ravichander', quality: 'FLAC Lossless' },
+            { id: 'tr_a', title: 'Arabic Kuthu', artist: 'Anirudh Ravichander' },
+            { id: 'tr_b', title: 'Naatu Naatu', artist: 'M.M. Keeravani' }
+        ]);
+        assert.strictEqual(batchRes.success, true);
+        assert.strictEqual(batchRes.addedCount, 2);
+        assert.strictEqual(batchRes.skippedCount, 1);
+        assert.strictEqual(sandbox.Importer.getPlaylistById(pl.id).tracks[0].quality, '320 kbps AAC');
+
+        pl._importReport = {
+            skippedTracks: [
+                { title: 'Recovered Track', artist: 'Anirudh Ravichander' },
+                { title: 'Still Missing', artist: 'Unknown' }
+            ]
+        };
+        const retryRes = await sandbox.Importer.retryFailedTracks(pl.id);
+        assert.strictEqual(retryRes.addedCount, 1);
+        assert.strictEqual(retryRes.remainingCount, 1);
+        assert.strictEqual(sandbox.Importer.getPlaylistById(pl.id).tracks.length, 3);
+    });
+
+    await test('Frontend index.html & app.js preserve v9.3.1, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
+        const html = fs.readFileSync(path.join(__dirname, '..', 'client', 'index.html'), 'utf8');
+        const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
+
+        assert(html.includes('https://buymeacoffee.com/premro'), 'Buy Me a Coffee URL must match verbatim');
+        assert(html.includes('id="playerDislikeBtn"'), 'Dislike button must exist in player bar');
+        assert(!/\bonerror\s*=\s*['"]/i.test(appJs), 'client/app.js must not contain inline onerror HTML sinks');
+        assert(appJs.includes('CURRENT_APP_VERSION = "9.3.1"'), 'app.js CURRENT_APP_VERSION must be 9.3.1');
+        assert(appJs.includes('function escapeHtml(') && appJs.includes('function sanitizeUrl('));
+        assert(appJs.includes('dislikeTrack'));
+    });
+
+    return { passed, failed };
+}
+
+if (require.main === module) {
+    runImporterSearchTests().then(({ passed, failed }) => {
+        console.log(`Importer & Search suite: ${passed} passed, ${failed} failed`);
+        if (failed > 0) process.exit(1);
+    });
+}
+
+module.exports = runImporterSearchTests;
