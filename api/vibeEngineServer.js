@@ -1,10 +1,12 @@
 'use strict';
 
-const https = require('https');
+const security = require('./security');
+const chartStorage = require('./chartStorage');
 const searchEngine = require('./searchEngine');
 const resolveEngine = require('./resolveEngine');
 const chartsData = require('./chartsData.json');
 
+const VIBE_UPSTREAM_HOSTS = ['itunes.apple.com', 'api.deezer.com', 'www.youtube.com'];
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const radioCache = new Map();
 const itunesCache = new Map();
@@ -19,70 +21,51 @@ function getCached(map, key) {
         map.delete(key);
         return null;
     }
+    // Refresh insertion order for LRU behavior
+    map.delete(key);
+    map.set(key, entry);
     return entry.val;
 }
 
 function setCached(map, key, val, maxSize = 250) {
-    if (map.size >= maxSize) {
+    if (map.has(key)) map.delete(key);
+    while (map.size >= maxSize) {
         const oldestKey = map.keys().next().value;
-        if (oldestKey !== undefined) map.delete(oldestKey);
+        if (oldestKey === undefined) break;
+        map.delete(oldestKey);
     }
     map.set(key, { at: Date.now(), val });
 }
 
-function httpsJsonRequest(urlString, options = {}) {
+async function httpsJsonRequest(urlString, options = {}) {
     const { method = 'GET', headers = {}, body = null, timeoutMs = 2200 } = options;
-    return new Promise((resolve) => {
-        let settled = false;
-        const done = (val) => {
-            if (!settled) {
-                settled = true;
-                resolve(val);
-            }
-        };
-        try {
-            const parsed = new URL(urlString);
-            const req = https.request({
-                hostname: parsed.hostname,
-                port: parsed.port || 443,
-                path: parsed.pathname + parsed.search,
-                method,
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-                    'Accept': 'application/json',
-                    ...headers
-                }
-            }, (res) => {
-                let raw = '';
-                res.on('data', chunk => {
-                    raw += chunk;
-                    if (raw.length > 2_000_000) {
-                        req.destroy();
-                        done(null);
-                    }
-                });
-                res.on('end', () => {
-                    if (res.statusCode < 200 || res.statusCode >= 300) {
-                        return done(null);
-                    }
-                    try {
-                        done(JSON.parse(raw));
-                    } catch (e) {
-                        done(null);
-                    }
-                });
-            });
-            req.on('error', () => done(null));
-            req.setTimeout(timeoutMs, () => {
-                req.destroy();
-                done(null);
-            });
-            if (body) req.write(typeof body === 'string' ? body : JSON.stringify(body));
-            req.end();
-        } catch (e) {
-            done(null);
+    try {
+        const parsed = new URL(String(urlString || ''));
+        if (parsed.protocol !== 'https:') return null;
+        const payload = body
+            ? (typeof body === 'string' ? body : JSON.stringify(body))
+            : null;
+        const res = await security.safeRequestRaw(urlString, {
+            method,
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+                'Accept': 'application/json',
+                ...headers
+            },
+            body: payload,
+            timeoutMs,
+            maxRedirects: 2,
+            maxBytes: 2 * 1024 * 1024,
+            allowHttp: false,
+            allowedHosts: VIBE_UPSTREAM_HOSTS
+        });
+        if (!res || res.statusCode < 200 || res.statusCode >= 300 || !res.body) {
+            return null;
         }
-    });
+        return JSON.parse(res.body.toString('utf8'));
+    } catch (e) {
+        return null;
+    }
 }
 
 function normalizeCanonicalTitle(title) {
@@ -92,7 +75,7 @@ function normalizeCanonicalTitle(title) {
         .replace(/\(from\s+["']?.*?["']?\)/gi, '')
         .replace(/[\(\[].*?[\)\]]/g, '')
         .replace(/\b(remastered|re-mastered|original motion picture soundtrack|full video|lyrical|lyrics|audio|video song|version|reprise|male|female|duet|explicit|album version|radio edit)\b/gi, '')
-        .replace(/[^a-z0-9\u0B80-\u0BFF\u0900-\u097F\u0C00-\u0C7F\u0D00-\u0D7F]/g, '')
+        .replace(/[^a-z0-9\u0B80-\u0BFF\u0900-\u097F\u0C00-\u0C7F\u0D00-\u0D7F\u0C80-\u0CFF\u0A00-\u0A7F]/g, '')
         .trim();
 }
 
@@ -163,14 +146,14 @@ function cleanAlbumKey(alb) {
         .toLowerCase();
 }
 
-const TRIBUTE_OR_JUNK_RE = /\b(karaoke|instrumental|minus\s*one|party\s*tyme|prosource|ameritz|serene\s*songs|made\s*pop|made\s*famous\s*by|in\s*the\s*style\s*of|type\s*beat|style\s*\)|soundalike|tribute\s*version|tribute\s*to|cover\s*version|backing\s*version|kidz\s*bop|music\s*box|lullaby\s*version|piano\s*tribute|string\s*quartet|hello\s*i'?m|thirukkural|thirupathigam|namasivaya|kolaru|sloka|stotram|mantra|discourse|audiobook|dialogue|slowed|reverb|8d\s*audio|sped\s*up|nightcore|mashup|jukebox|non\s*stop|megamix)\b/i;
+const TRIBUTE_OR_JUNK_RE = /\b(karaoke|instrumental|minus\s*one|party\s*tyme|prosource|ameritz|serene\s*songs|made\s*pop|made\s*famous\s*by|in\s*the\s*style\s*of|type\s*beat|style\s*\)|soundalike|tribute\s*version|tribute\s*to|cover\s*version|backing\s*version|kidz\s*bop|music\s*box|lullaby\s*version|piano\s*tribute|string\s*quartet|hello\s*i'?m|thirukkural|thirupathigam|namasivaya|kolaru|sloka|stotram|mantra|discourse|audiobook|dialogue|slowed|reverb|8d\s*audio|sped\s*up|spedup|nightcore|mashup|jukebox|non\s*stop|megamix|ringtone|8-?bit|chiptune|midi\s*version|a\s*cappella|acapella)\b/i;
 
-const SAD_VIBE_RE = /\b(sad|pathos|heartbreak|valikudhu|valiye|pirinthathu|pirivu|thanimai|azhugai|kanave|uyirin|kanmani|cheemayi|thenpaandi|thenpandi|thendral vandhu|amma endru|aarariraro|kanne kalaimane|poove sempoove|pogadhe|oru kal|yaen ennai|channa mereya|agar tum saath ho|tujhe bhula diya|kabira|bekhayali|judai|luka chuppi|ae dil hai|kal ho na|someone like you|hello|when we were young|easy on me|all i ask|fix you|the scientist|the night we met|all too well|lovely|arcade|drivers license|grief|tears|cry|pain|alone|lonely|broken|hurt|goodbye|miss you|empty|soga|sogam|glimpse of us|die with a smile|let her go|skinny love|stay with me)\b/i;
+const SAD_VIBE_RE = /\b(sad|pathos|heartbreak|valikudhu|valiye|pirinthathu|pirivu|thanimai|azhugai|kanave|uyirin|kanmani|cheemayi|thenpaandi|thenpandi|thendral vandhu|amma endru|aarariraro|kanne kalaimane|poove sempoove|pogadhe|oru kal|yaen ennai|channa mereya|agar tum saath ho|tujhe bhula diya|kabira|bekhayali|judai|luka chuppi|ae dil hai|kal ho na|someone like you|hello adele|when we were young|easy on me|all i ask|fix you|the scientist|the night we met|all too well|lovely|arcade|drivers license|grief|tears|cry|pain|alone|lonely|broken|hurt|goodbye|miss you|empty|soga|sogam|glimpse of us|die with a smile|let her go|skinny love|stay with me)\b/i;
 const DANCE_VIBE_RE = /\b(kuthu|dance|party|club|edm|disco|dappan|item|dj|thara local|jala jala|arabic kuthu|halamithi habibo|jimikki|dhol|nacho|fast|gym|power|alappara|bottle|machi|tasmac|sarakku|vethalaiya|vethala|potendi|billa|mankatha|baila|bailaa|thiruvizha|dappankuthu|aaluma|doluma|marana mass|vaathi coming|naa ready|jalabulanjangu|jalabulajangu|sodakku|otha sollaala|chinna machan|appadi podu|apdi podu|o podu|nakka mukka|jithu jilladi|danga maari|donu donu|why this kolaveri|saroja|jalsa|manmadha raasa|taxi taxi|urvasi|mukkala|chikku bukku|rowdy baby|selfie pulla|kaavaalaa|kaavaala|chill bro|verithanam|pathala|guleba|kutti story|dandanakka|whistle podu|manasilaayo|golden sparrow|matta|sawadeeka|kanimaa|chikitu|monica|jinguchaa|ranjithame|dippam dappam|adhaaru|karuthavanlaam|galeejaam|tasakku|kasu panam|local boys|kalasala|kurchi madathapetti|peelings|oo antava|naatu naatu|makkamishi|og sambavam|jolly o gymkhana|private party|kalyana vayasu|takkaru|senjitaley|pakkam vanthu|palanadhu|theri baby|adangaatha asuran|hunter vantaar|katchi sera|aasa kooda|illuminati|peppy|upbeat|funk|bhangra|lungi dance|badtameez|kar gayi chull|kala chashma|blinding lights|starboy|save your tears|after hours|levitating|don'?t start now|physical|espresso|uptown funk|can'?t stop the feeling|titanium|wake me up|closer|hips don'?t lie|dynamite|butter|gangnam|electronic|synthwave|synthpop|house|techno|trap|hip-hop|hip hop|r&b\/soul|pop|rhythm|groove|banger)\b/i;
 const MASS_VIBE_RE = /\b(mass|anthem|brass|hero|intro|whistle|thala|badass|hukum|tiger|jailer|master|leo|beast|vikram|roar|bgm|theme|veera|veezha veera|hunter|raavana|god mode|powerhouse|bloody sweet|kaththi|mersal|theri|kabali|neruppu da|aalaporan|petta|teaser|believer|thunder|natural|enemy|bones|starboy|humble|sicko mode|goosebumps|rap|drill)\b/i;
 const CHILL_VIBE_RE = /\b(chill|lofi|lo-fi|relax|peace|calm|coffee|midnight|breeze|ambient|aesthetic|unplugged|lullaby|midnight city|ocean eyes|vienna|put your head on my shoulder|golden hour|dandelions|snowfall|sweater weather|night changes|sunflower|circles|acoustic|indie)\b/i;
 const DEVOTIONAL_VIBE_RE = /\b(devotional|bhajan|carnatic|classical|raga|temple|flute|violin|nadaswaram|sloka|stotram|om|shiva|krishna|murugan|ayyappa|bakthi|bhakti|suprabhatam|gospel|worship|choral)\b/i;
-const ROMANTIC_VIBE_RE = /\b(kadhal|kaadhal|love|romance|romantic|anbe|nenjam|vizhi|heart|soft|sweet|duet|priya|prema|ishq|pyaar|pyar|mohabbat|tum hi ho|kesariya|perfect|ennavale|munbe vaa|vaseegara|poongatrile|uyire|suttrum vizhi|new york nagaram|moongil thottam|thalli pogathey|pookkale|nenjukkul|ennodu nee|hosanna|vinnaithaandi|venmathiye|all of me|thinking out loud|until i found you|blue|die with a smile|lover|a thousand years|can'?t help falling|aashiqui|sanam|humnava|kaun tujhe|chahun main|apna bana le|raataan lambiyan|raabta|khairiyat|shayad|gerua|tum mile|zaalima|tere sang yaara|janam janam|pehle bhi main|sahiba|chand sifarish|bheegi si|pal|enna solla|kannaana kanney|vennilave|malargale)\b/i;
+const ROMANTIC_VIBE_RE = /\b(kadhal|kaadhal|love|romance|romantic|anbe|nenjam|vizhi|heart|soft|sweet|duet|priya|prema|ishq|pyaar|pyar|mohabbat|tum hi ho|kesariya|perfect|ennavale|munbe vaa|vaseegara|poongatrile|uyire|suttrum vizhi|new york nagaram|moongil thottam|thalli pogathey|pookkale|nenjukkul|ennodu nee|hosanna|vinnaithaandi|venmathiye|all of me|thinking out loud|until i found you|blue yung kai|die with a smile|lover|a thousand years|can'?t help falling|aashiqui|sanam|humnava|kaun tujhe|chahun main|apna bana le|raataan lambiyan|raabta|khairiyat|shayad|gerua|tum mile|zaalima|tere sang yaara|janam janam|pehle bhi main|sahiba|chand sifarish|bheegi si|pal|enna solla|kannaana kanney|vennilave|malargale)\b/i;
 const KUTHU_VOCALIST_RE = /\b(anthony\s*daasan|velmurugan|gana\s*bala|gaana\s*bala|gaana\s*ulaganathan|rokesh|baba\s*sehgal|t\.?\s*rajendar|premgi\s*amaren|l\.?\s*r\.?\s*eswari|sukhbir|daler\s*mehndi|mika\s*singh|yo\s*yo\s*honey\s*singh|badshah|diljit\s*dosanjh|karan\s*aujla|nakash\s*aziz|benny\s*dayal)\b/i;
 
 const CLASSIC_ARTIST_RE = /\b(t\.?\s*m\.?\s*soundararajan|l\.?\s*r\.?\s*eswari|p\.?\s*susheela|m\.?\s*s\.?\s*viswanathan|k\.?\s*v\.?\s*mahadevan|a\.?\s*m\.?\s*rajah|ghantasala|p\.?\s*b\.?\s*srinivas|malaysia\s*vasudevan|lata\s*mangeshkar|kishore\s*kumar|mohammed\s*rafi|asha\s*bhosle|mukesh|manna\s*dey|elvis|frank\s*sinatra|beatles|queen|michael\s*jackson|abba|bee\s*gees)\b/i;
@@ -834,30 +817,70 @@ function inferConsensusVibe(ytMixItems = [], saavnSugSongs = [], deezerMeta = nu
     return null;
 }
 
+function parseListParam(val, maxItems = 120) {
+    if (!val) return [];
+    const arr = Array.isArray(val) ? val : String(val).split(',');
+    return arr.map(s => String(s || '').trim()).filter(Boolean).slice(0, maxItems);
+}
+
+function parseSessionHistoryParam(raw) {
+    if (!raw) return [];
+    try {
+        const parsed = Array.isArray(raw)
+            ? raw
+            : (typeof raw === 'string' && raw.trim().startsWith('[') ? JSON.parse(raw) : []);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.slice(-8).map(it => {
+            if (!it || typeof it !== 'object') return null;
+            return {
+                title: String(it.title || '').slice(0, 140),
+                artist: String(it.artist || '').slice(0, 140),
+                lang: normalizeLanguageTag(it.lang || it.language || ''),
+                vibe: String(it.vibe || '').toLowerCase().trim(),
+                genre: String(it.genre || '').slice(0, 60),
+                year: parseInt(it.year || '0', 10) || 0
+            };
+        }).filter(it => it && it.title);
+    } catch (e) {
+        return [];
+    }
+}
+
 async function curateRadioQueue(params = {}) {
     let songId = String(params.id || '').trim();
     const seedTitle = String(params.title || '').trim();
     const seedArtist = String(params.artist || '').trim();
     const seedAlbum = String(params.album || '').trim();
     const rawLangParam = normalizeLanguageTag(params.lang);
-    const excludeIds = new Set(String(params.excludeIds || '').split(',').map(s => s.trim()).filter(Boolean));
-    const skippedIds = new Set(String(params.skippedIds || '').split(',').map(s => s.trim()).filter(Boolean));
-    const excludeTitlesRaw = String(params.excludeTitles || '').split(',').map(s => s.trim()).filter(Boolean);
+    const excludeIds = new Set(parseListParam(params.excludeIds, 200));
+    const skippedIds = new Set(parseListParam(params.skippedIds, 150));
+    const blockedIds = new Set(parseListParam(params.blockedIds, 200));
+    const excludeTitlesRaw = parseListParam(params.excludeTitles, 200);
     const excludeCanonSet = new Set(excludeTitlesRaw.map(t => normalizeCanonicalTitle(t)).filter(Boolean));
+    const blockedTrackRaw = parseListParam(params.blockedTracks, 200);
+    const blockedTrackCanonSet = new Set(blockedTrackRaw.map(t => normalizeCanonicalTitle(t)).filter(Boolean));
+    const blockedArtistSet = new Set(parseListParam(params.blockedArtists, 120).map(a => cleanArtistKey(a)).filter(Boolean));
+    const sessionHistory = parseSessionHistoryParam(params.seedHistory || params.sessionTracks);
     const rawSeedYear = parseInt(params.year || '0', 10);
     const parsedYearMatch = `${seedTitle} ${seedAlbum}`.match(/\b(19[4-9]\d|20[0-2]\d)\b/);
     let seedYear = (rawSeedYear >= 1940 && rawSeedYear <= 2030) ? rawSeedYear : (parsedYearMatch ? parseInt(parsedYearMatch[1], 10) : 0);
 
-    const cacheKey = `${songId}|${seedTitle.toLowerCase()}|${seedArtist.toLowerCase()}|${rawLangParam}|${seedYear}`;
+    const sessionHashKey = sessionHistory.length > 0
+        ? sessionHistory.slice(-3).map(h => `${h.vibe || ''}:${cleanArtistKey(h.artist)}`).join('|')
+        : '';
+    const cacheKey = `${songId}|${seedTitle.toLowerCase()}|${seedArtist.toLowerCase()}|${rawLangParam}|${seedYear}|${sessionHashKey}`;
     const cachedPayload = getCached(radioCache, cacheKey);
+    const hasCustomFilters = excludeIds.size > 0 || skippedIds.size > 0 || blockedIds.size > 0 || blockedArtistSet.size > 0 || blockedTrackCanonSet.size > 0 || excludeCanonSet.size > 0 || excludeTitlesRaw.length > 0;
     if (cachedPayload) {
-        if (excludeIds.size === 0 && skippedIds.size === 0 && excludeCanonSet.size === 0 && excludeTitlesRaw.length === 0) return cachedPayload;
+        if (!hasCustomFilters) return cachedPayload;
         const filteredTracks = (cachedPayload.tracks || []).filter(t => {
             const tid = String(t?.id || '');
-            if (tid && (excludeIds.has(tid) || skippedIds.has(tid))) return false;
+            if (tid && (excludeIds.has(tid) || skippedIds.has(tid) || blockedIds.has(tid))) return false;
             const c = normalizeCanonicalTitle(t?.title || '');
-            if (c && excludeCanonSet.has(c)) return false;
+            if (c && (excludeCanonSet.has(c) || blockedTrackCanonSet.has(c))) return false;
             if (excludeTitlesRaw.some(et => isSameSongOrReprise(t?.title, et))) return false;
+            const artKey = cleanArtistKey(t?.artist || '');
+            if (artKey && blockedArtistSet.has(artKey)) return false;
             return true;
         });
         if (filteredTracks.length >= 10) {
@@ -933,15 +956,45 @@ async function curateRadioQueue(params = {}) {
         seedYear = deezerMeta.releaseYear;
     }
 
-    const seedGenre = (itunesMeta && itunesMeta.genre) ? itunesMeta.genre : '';
+    const seedGenre = (itunesMeta && itunesMeta.genre) ? itunesMeta.genre : String(params.genre || '').trim();
     const isClassicSeed = (seedYear > 0 && seedYear <= 1995) || CLASSIC_ARTIST_RE.test(seedArtist);
     const seedVibeClass = classifyTrackVibe(seedTitle, seedArtist, seedAlbum, seedGenre, {
-        bpm: deezerMeta?.bpm || undefined
+        bpm: deezerMeta?.bpm || (Number(params.bpm) > 40 ? Number(params.bpm) : undefined),
+        mood: params.mood || ''
     });
+
+    // Multi-track session momentum analysis
+    const sessionVibeVotes = new Map();
+    const sessionArtistFreq = new Map();
+    const sessionLangVotes = new Map();
+    sessionHistory.forEach((hist, idx) => {
+        const recencyWeight = 0.6 + ((idx + 1) / Math.max(1, sessionHistory.length)) * 0.8;
+        const hVibe = hist.vibe && ['sad', 'romantic', 'dance', 'mass', 'chill', 'devotional', 'melodic'].includes(hist.vibe)
+            ? hist.vibe
+            : detectTrackVibe(hist.title, hist.artist, '', hist.genre);
+        sessionVibeVotes.set(hVibe, (sessionVibeVotes.get(hVibe) || 0) + recencyWeight);
+        const hArt = cleanArtistKey(hist.artist);
+        if (hArt) sessionArtistFreq.set(hArt, (sessionArtistFreq.get(hArt) || 0) + 1);
+        const hLang = hist.lang || detectLanguage(hist);
+        if (hLang) sessionLangVotes.set(hLang, (sessionLangVotes.get(hLang) || 0) + recencyWeight);
+    });
+
+    if (!lang && sessionLangVotes.size > 0) {
+        const topSessionLang = Array.from(sessionLangVotes.entries()).sort((a, b) => b[1] - a[1])[0];
+        if (topSessionLang && topSessionLang[1] >= 1.5) lang = topSessionLang[0];
+    }
+
     let effectiveSeedVibe = seedVibeClass.vibe;
     if (!seedVibeClass.confident) {
         const consensusVibe = inferConsensusVibe(ytMixItems, saavnSugSongs, deezerMeta);
-        if (consensusVibe) effectiveSeedVibe = consensusVibe;
+        if (consensusVibe) {
+            effectiveSeedVibe = consensusVibe;
+        } else if (sessionVibeVotes.size > 0) {
+            const topSessionVibe = Array.from(sessionVibeVotes.entries()).sort((a, b) => b[1] - a[1])[0];
+            if (topSessionVibe && topSessionVibe[1] >= 1.4) {
+                effectiveSeedVibe = topSessionVibe[0];
+            }
+        }
     }
 
     const seedAcoustics = inferAcoustics({
@@ -1042,10 +1095,13 @@ async function curateRadioQueue(params = {}) {
         const sId = String(s.id || '');
         const titleKey = s.title.toLowerCase().trim();
         const canon = normalizeCanonicalTitle(s.title);
-        if (sId && (seen.has(sId) || excludeIds.has(sId) || skippedIds.has(sId))) return false;
-        if (seen.has(titleKey) || (canon && (seenCanon.has(canon) || excludeCanonSet.has(canon)))) return false;
+        const rawArtKey = cleanArtistKey(s.artist);
+        if (sId && (seen.has(sId) || excludeIds.has(sId) || skippedIds.has(sId) || blockedIds.has(sId))) return false;
+        if (seen.has(titleKey) || (canon && (seenCanon.has(canon) || excludeCanonSet.has(canon) || blockedTrackCanonSet.has(canon)))) return false;
+        if (rawArtKey && blockedArtistSet.has(rawArtKey)) return false;
         if (isSameSongOrReprise(s.title, seedTitle)) return false;
         if (excludeTitlesRaw.some(et => isSameSongOrReprise(s.title, et))) return false;
+        if (blockedTrackRaw.some(bt => isSameSongOrReprise(s.title, bt))) return false;
         if (seenTitlesList.some(st => isSameSongOrReprise(s.title, st))) return false;
 
         const fullCandStr = `${s.title} ${s.artist || ''} ${s.album || ''}`.toLowerCase();
@@ -1143,6 +1199,13 @@ async function curateRadioQueue(params = {}) {
         score += Math.max(0, 20 - energyGap * 35);
 
         if (sharedArtist) score += 38;
+        if (artKey && sessionArtistFreq.has(artKey)) {
+            const recentArtPlays = sessionArtistFreq.get(artKey) || 0;
+            if (recentArtPlays >= 2) score -= Math.min(45, (recentArtPlays - 1) * 20);
+        }
+        if (sessionVibeVotes.has(candVibe)) {
+            score += Math.min(18, sessionVibeVotes.get(candVibe) * 6);
+        }
         if (effectiveSeedYear && candYear) {
             const diff = Math.abs(effectiveSeedYear - candYear);
             if (diff <= 4) score += 35;
@@ -1152,6 +1215,8 @@ async function curateRadioQueue(params = {}) {
         const pop = Number(s.popularity || s.playCount || 0);
         if (pop > 0) score += Math.min(20, Math.log10(pop + 1) * 3);
 
+        s.quality = chartStorage.inferTruthfulQualityFromUrl(s.streamUrl || s.url, s.quality);
+        s.bitrate = chartStorage.inferTruthfulBitrateFromUrl(s.streamUrl || s.url, s.bitrate);
         s.bpm = candAc.bpm;
         s.energy = candAc.energy;
         s.mood = candAc.mood;
@@ -1223,8 +1288,9 @@ async function curateRadioQueue(params = {}) {
 
     // 6. Filtered contemporary chart fallback
     if (list.length < 8 && lang && !isClassicSeed && (!seedYear || seedYear >= 2010)) {
-        const dailyHits = chartsData.charts?.[lang]?.daily || [];
-        const weeklyHits = chartsData.charts?.[lang]?.weekly || [];
+        const snapshot = await chartStorage.readChartsSnapshot(chartsData).catch(() => chartsData);
+        const dailyHits = snapshot?.charts?.[lang]?.daily || chartsData.charts?.[lang]?.daily || [];
+        const weeklyHits = snapshot?.charts?.[lang]?.weekly || chartsData.charts?.[lang]?.weekly || [];
         for (const ch of [...dailyHits, ...weeklyHits]) {
             addCandidate(ch, { strictVibe: true, fromUpstream: false });
             if (list.length >= 20) break;
@@ -1271,7 +1337,7 @@ async function curateRadioQueue(params = {}) {
         tracks: list.slice(0, 24)
     };
 
-    if (excludeIds.size === 0 && skippedIds.size === 0 && excludeCanonSet.size === 0 && excludeTitlesRaw.length === 0 && list.length > 0) {
+    if (!hasCustomFilters && list.length > 0) {
         setCached(radioCache, cacheKey, payload);
     }
 

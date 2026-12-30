@@ -1,5 +1,5 @@
 {
-  "version": "9.3.0",
-  "build": "2026-12-11",
-  "description": "Strict language-locked music recommendations, reliable Backup Export/Import Replace & Merge across IndexedDB/profiles, Spotify-style Hit Charts (Tamil, English, Telugu, Hindi, Global), and responsive auto-fit layout across all viewports."
+  "version": "9.3.1",
+  "build": "2026-12-30",
+  "description": "Security hardening, reliable playback/lock-screen controls, multi-select playlist builder, dislike/skip filtering, Studio DSP clarity improvements, and mobile UI polish."
 }

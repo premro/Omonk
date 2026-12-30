@@ -1,5 +1,7 @@
 'use strict';
 
+const security = require('./security');
+const chartStorage = require('./chartStorage');
 const pianoEngine = require('./pianoEngine');
 const podcastsEngine = require('./podcastsEngine');
 const lyricsEngine = require('./lyricsEngine');
@@ -9,9 +11,6 @@ const vibeEngineServer = require('./vibeEngineServer');
 
 const https = require('https');
 const http = require('http');
-const fs = require('fs');
-const path = require('path');
-const net = require('net');
 
 const UPSTREAM_HOST = 'backend.listenfree.in';
 const searchEngine = require('./searchEngine');
@@ -24,50 +23,28 @@ let podcastsData = {};
 try { podcastsData = require('./verified_podcasts.json'); } catch(e){}
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-const SYNC_RETRY_COOLDOWN_MS = 5 * 60 * 1000;
-const TMP_CHARTS_PATH = '/tmp/chartsData.json';
+const SYNC_RETRY_COOLDOWN_MS = 15 * 60 * 1000;
 let LAST_CHART_SYNC_AT = 0;
 let LAST_CHART_SYNC_ATTEMPT_AT = 0;
 const LAST_CHART_SYNC_MAP = new Map();
 const LAST_CHART_ATTEMPT_MAP = new Map();
 const activeChartSyncPromises = new Map();
+let chartsHydratedFromStorage = false;
+let chartsHydrationPromise = null;
+
+// Per-IP rate limiters & LRU caches
+const streamRateLimiter = new security.RateLimiter({ windowMs: 60 * 1000, max: 140 });
+const syncRateLimiter = new security.RateLimiter({ windowMs: 60 * 1000, max: 8 });
+const writeRateLimiter = new security.RateLimiter({ windowMs: 60 * 1000, max: 30 });
+const suggestCache = new Map();
+const SUGGEST_CACHE_TTL_MS = 5 * 60 * 1000;
 
 function isPrivateOrBlockedIp(ip) {
-    if (!ip) return true;
-    const lower = String(ip).trim().toLowerCase();
-    if (lower === '::1' || lower === '::' || lower === '0.0.0.0') return true;
-    if (lower.startsWith('::ffff:')) {
-        return isPrivateOrBlockedIp(lower.slice(7));
-    }
-    const ipv4Match = lower.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-    if (ipv4Match) {
-        const a = Number(ipv4Match[1]);
-        const b = Number(ipv4Match[2]);
-        if (a === 10 || a === 127 || a === 0) return true;
-        if (a === 169 && b === 254) return true;
-        if (a === 172 && b >= 16 && b <= 31) return true;
-        if (a === 192 && b === 168) return true;
-        if (a === 100 && b >= 64 && b <= 127) return true;
-        return false;
-    }
-    if (lower.startsWith('fe80:') || lower.startsWith('fc') || lower.startsWith('fd')) return true;
-    return false;
+    return security.isPrivateOrBlockedIp(ip);
 }
 
 function isSafeExternalHttpUrl(rawUrl) {
-    try {
-        const parsed = new URL(String(rawUrl || ''));
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-        const host = (parsed.hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
-        if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
-            return false;
-        }
-        if (/^(0x[0-9a-f]+|\d+)$/i.test(host)) return false;
-        if (net.isIP(host) && isPrivateOrBlockedIp(host)) return false;
-        return true;
-    } catch (e) {
-        return false;
-    }
+    return security.isSafeExternalHttpUrl(rawUrl, { allowHttp: true });
 }
 
 function decodeHtmlEntities(str) {
@@ -94,33 +71,63 @@ function decodeHtmlEntities(str) {
         });
 }
 
-(function hydrateChartsFromTmp() {
-    try {
-        if (fs.existsSync(TMP_CHARTS_PATH)) {
-            const raw = fs.readFileSync(TMP_CHARTS_PATH, 'utf8');
-            const parsed = JSON.parse(raw);
+function normalizeChartsTrackQuality(track) {
+    if (!track || typeof track !== 'object') return track;
+    return {
+        ...track,
+        quality: chartStorage.inferTruthfulQualityFromUrl(track.streamUrl || track.url, track.quality),
+        bitrate: chartStorage.inferTruthfulBitrateFromUrl(track.streamUrl || track.url, track.bitrate)
+    };
+}
+
+// Normalize bundled charts on boot so legacy labels never report fake FLAC
+(function normalizeBundledChartsOnBoot() {
+    if (!chartsData || !chartsData.charts) return;
+    for (const lang of Object.keys(chartsData.charts)) {
+        for (const tf of Object.keys(chartsData.charts[lang] || {})) {
+            if (Array.isArray(chartsData.charts[lang][tf])) {
+                chartsData.charts[lang][tf] = chartsData.charts[lang][tf].map(normalizeChartsTrackQuality);
+            }
+        }
+    }
+})();
+
+async function ensureChartsHydrated() {
+    if (chartsHydratedFromStorage) return;
+    if (chartsHydrationPromise) return chartsHydrationPromise;
+    chartsHydrationPromise = (async () => {
+        try {
+            const parsed = await chartStorage.readChartsSnapshot(null);
             if (parsed && parsed.charts && typeof parsed.charts === 'object') {
                 for (const lang of Object.keys(parsed.charts)) {
                     if (!chartsData.charts[lang]) chartsData.charts[lang] = {};
                     for (const tf of Object.keys(parsed.charts[lang] || {})) {
                         const list = parsed.charts[lang][tf];
                         if (Array.isArray(list) && list.length > 0) {
-                            chartsData.charts[lang][tf] = list;
+                            chartsData.charts[lang][tf] = list.map(normalizeChartsTrackQuality);
                         }
                     }
                 }
             }
             if (typeof parsed?._lastSyncAt === 'number' && parsed._lastSyncAt > 0) {
-                LAST_CHART_SYNC_AT = parsed._lastSyncAt;
+                LAST_CHART_SYNC_AT = Math.max(LAST_CHART_SYNC_AT, parsed._lastSyncAt);
             }
             if (parsed?._syncMap && typeof parsed._syncMap === 'object') {
                 for (const [k, ts] of Object.entries(parsed._syncMap)) {
                     if (typeof ts === 'number' && ts > 0) LAST_CHART_SYNC_MAP.set(k, ts);
                 }
             }
-        }
-    } catch (e) {}
-})();
+        } catch (e) {}
+        chartsHydratedFromStorage = true;
+    })();
+    try {
+        await chartsHydrationPromise;
+    } finally {
+        chartsHydrationPromise = null;
+    }
+}
+
+void ensureChartsHydrated();
 
 /**
  * Yumi Hi-Fi Music Engine - Advanced I/O Function
@@ -237,22 +244,19 @@ const CHART_PLAYLIST_MAP = {
     'top-global': '37i9dQZEVXbMDoHDwVN2tF'   // Top 50 Global
 };
 
-function fetchHttps(url, timeoutMs = 7000) {
-    return new Promise((resolve, reject) => {
-        const req = https.get(url, {
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-            }
-        }, (res) => {
-            let data = '';
-            res.on('data', c => data += c);
-            res.on('end', () => resolve({ status: res.statusCode, body: data }));
-        });
-        req.on('error', reject);
-        req.setTimeout(timeoutMs, () => {
-            req.destroy(new Error('Request timed out'));
-        });
+async function fetchHttps(url, timeoutMs = 7000) {
+    const res = await security.safeRequestRaw(url, {
+        method: 'GET',
+        timeoutMs,
+        maxRedirects: 3,
+        maxBytes: 4 * 1024 * 1024,
+        allowHttp: false,
+        allowedHosts: ['open.spotify.com', 'www.jiosaavn.com', 'rss.marketingtools.apple.com'],
+        headers: {
+            'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+        }
     });
+    return { status: res.statusCode, body: res.body.toString('utf8') };
 }
 
 async function getAlbumArtForTrack(uri) {
@@ -415,7 +419,7 @@ async function handleSpotifyTrending(chartKey, res) {
         res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
         res.end(JSON.stringify({
             success: false,
-            error: 'Failed to fetch public Spotify charts: ' + err.message
+            error: security.safeErrorMessage(err, 'Failed to fetch public Spotify charts')
         }));
     }
 }
@@ -432,35 +436,32 @@ function parseTimestampToSeconds(ts) {
     return 0;
 }
 
-function resolveYouTubeTracks(inputUrl) {
-    return new Promise((resolve) => {
-        const isPlaylist = inputUrl.includes('list=');
-        let playlistId = null;
-        if (isPlaylist) {
-            const pm = inputUrl.match(/[?&]list=([a-zA-Z0-9_-]+)/);
-            if (pm) playlistId = pm[1];
-        }
+async function resolveYouTubeTracks(inputUrl) {
+    const norm = importEngine.normalizeYouTubeInputUrl(inputUrl);
+    if (!norm.valid || (!norm.videoId && !norm.playlistId)) {
+        return { success: false, error: 'Invalid YouTube URL' };
+    }
+    const videoId = norm.videoId;
+    const playlistId = norm.playlistId;
 
-        const vm = inputUrl.match(/(?:v=|\/|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-        const videoId = vm ? vm[1] : null;
+    const targetUrl = playlistId && !videoId
+        ? `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`
+        : `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
 
-        if (!videoId && !playlistId) {
-            return resolve({ success: false, error: 'Invalid YouTube URL' });
-        }
-
-        const targetUrl = playlistId && !videoId
-            ? `https://www.youtube.com/playlist?list=${playlistId}`
-            : `https://www.youtube.com/watch?v=${videoId}`;
-
-        const req = https.get(targetUrl, {
+    try {
+        const res = await security.safeRequestRaw(targetUrl, {
+            method: 'GET',
+            timeoutMs: 8000,
+            maxRedirects: 3,
+            maxBytes: 6 * 1024 * 1024,
+            allowHttp: false,
+            allowedHosts: ['www.youtube.com', 'youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be'],
             headers: {
-                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
                 'Accept-Language': 'en-US,en;q=0.9'
             }
-        }, (res) => {
-            let body = '';
-            res.on('data', chunk => body += chunk);
-            res.on('end', () => {
+        });
+        const body = res.body ? res.body.toString('utf8') : '';
                 let title = '';
                 const tm = body.match(/<title>(.*?)(?: - YouTube)?<\/title>/i);
                 if (tm) {
@@ -676,30 +677,26 @@ function resolveYouTubeTracks(inputUrl) {
                     }
                 }
 
-                resolve({
+                return {
                     success: true,
                     platform: 'YouTube',
                     title: title || 'YouTube Video',
                     cover,
                     tracks,
                     count: tracks.length
-                });
-            });
-        });
-
-        req.on('error', (e) => resolve({ success: false, error: e.message }));
-        req.setTimeout(8000, () => {
-            req.destroy();
-            resolve({ success: false, error: 'YouTube request timed out' });
-        });
-    });
+                };
+    } catch (e) {
+        return { success: false, error: security.safeErrorMessage(e, 'YouTube extraction failed') };
+    }
 }
 
 module.exports = async (req, res) => {
-    // CORS headers
+    // CORS & baseline security headers
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Cron-Secret');
+    security.applySecurityHeaders(res);
+    await ensureChartsHydrated();
 
     if (req.method === 'OPTIONS') {
         res.writeHead(200);
@@ -735,15 +732,6 @@ module.exports = async (req, res) => {
             pathname = '/api';
         }
 
-        // -------------------------------------------------------------
-        // Stateless Ping & Healthcheck
-        // -------------------------------------------------------------
-                // -------------------------------------------------------------
-        // Spotify Public Trending Charts (GET /api/trending?chart=viral-in)
-        // -------------------------------------------------------------
-                
-
-        
         // 0. Piano Roll & Transcription Notes (GET/POST /api/piano/notes)
         if (pathname === '/api/piano/notes' || pathname === '/piano/notes' || pathname === '/api/transcribe') {
             const trackId = u.searchParams.get('track_id') || u.searchParams.get('trackId') || u.searchParams.get('id') || '';
@@ -752,22 +740,31 @@ module.exports = async (req, res) => {
             const artist = u.searchParams.get('artist') || '';
 
             if (req.method === 'POST') {
-                let body = '';
-                req.on('data', c => body += c);
-                req.on('end', () => {
-                    try {
-                        const payload = JSON.parse(body || '{}');
-                        pianoEngine.savePianoNotes(payload.trackId || trackId, payload);
-                        res.writeHead(200, {
-                            'Content-Type': 'application/json',
-                            'Access-Control-Allow-Origin': '*'
-                        });
-                        res.end(JSON.stringify({ success: true, cached: true }));
-                    } catch (e) {
-                        res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                        res.end(JSON.stringify({ success: false, error: e.message }));
-                    }
-                });
+                const ip = security.getClientIp(req);
+                if (!writeRateLimiter.allow(`piano:${ip}`)) {
+                    res.writeHead(429, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                    res.end(JSON.stringify({ success: false, error: 'Rate limit exceeded. Try again shortly.' }));
+                    return;
+                }
+                if (process.env.PIANO_ADMIN_SECRET && !security.isAuthorizedWithEnv(req, ['PIANO_ADMIN_SECRET']).authorized) {
+                    res.writeHead(401, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                    res.end(JSON.stringify({ success: false, error: 'Unauthorized transcription write' }));
+                    return;
+                }
+                try {
+                    const payload = await security.readJsonBody(req, 128 * 1024);
+                    const targetId = payload.trackId || trackId;
+                    pianoEngine.savePianoNotes(targetId, payload);
+                    res.writeHead(200, {
+                        'Content-Type': 'application/json',
+                        'Access-Control-Allow-Origin': '*'
+                    });
+                    res.end(JSON.stringify({ success: true, cached: true }));
+                } catch (e) {
+                    const status = e.statusCode || 400;
+                    res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                    res.end(JSON.stringify({ success: false, error: e.statusCode ? e.message : security.safeErrorMessage(e, 'Invalid piano notes payload') }));
+                }
                 return;
             }
 
@@ -796,21 +793,16 @@ module.exports = async (req, res) => {
         }
 
         // 0. Sync Charts Endpoint (Daily, Weekly, Monthly across all languages via Spotify + JioSaavn + Apple Music RSS)
-        const persistChartsSnapshot = () => {
-            try {
-                fs.writeFileSync(
-                    TMP_CHARTS_PATH,
-                    JSON.stringify({
-                        charts: chartsData.charts,
-                        _lastSyncAt: LAST_CHART_SYNC_AT,
-                        _syncMap: Object.fromEntries(LAST_CHART_SYNC_MAP.entries())
-                    }),
-                    'utf8'
-                );
-            } catch (tmpErr) {}
-            try {
-                fs.writeFileSync(path.join(__dirname, 'chartsData.json'), JSON.stringify(chartsData, null, 2), 'utf8');
-            } catch (fsErr) {}
+        const persistChartsSnapshot = async () => {
+            await chartStorage.writeChartsSnapshot({
+                charts: chartsData.charts,
+                artists: chartsData.artists,
+                languages: chartsData.languages,
+                _lastSyncAt: LAST_CHART_SYNC_AT,
+                _syncMap: Object.fromEntries(LAST_CHART_SYNC_MAP.entries())
+            }, {
+                localBundledPath: require('path').join(__dirname, 'chartsData.json')
+            });
         };
 
         const saavnPlaylistCache = new Map();
@@ -841,8 +833,8 @@ module.exports = async (req, res) => {
                         artwork: rawArt || 'assets/foryou_radar.jpg',
                         streamUrl: '',
                         language: lang,
-                        quality: 'FLAC / 320kbps Hi-Fi',
-                        bitrate: 'Lossless Studio 24-bit/48kHz',
+                        quality: '320 kbps AAC (Resolved on Play)',
+                        bitrate: '320 kbps AAC',
                         source: 'JioSaavn Weekly Charts'
                     };
                 }).filter(t => t.title && t.title !== 'Unknown Title');
@@ -872,8 +864,8 @@ module.exports = async (req, res) => {
                     artwork: String(item.artworkUrl100 || '').replace('100x100bb', '500x500bb'),
                     streamUrl: '',
                     language: lang,
-                    quality: 'FLAC / 320kbps Hi-Fi',
-                    bitrate: 'Lossless Studio 24-bit/48kHz',
+                    quality: '320 kbps AAC (Resolved on Play)',
+                    bitrate: '320 kbps AAC',
                     source: `Apple Music ${tf === 'monthly' ? 'Monthly' : 'Weekly'} Charts`
                 })).filter(t => t.title && t.title !== 'Unknown Title');
             } catch (err) {
@@ -944,8 +936,8 @@ module.exports = async (req, res) => {
                                         artwork: (matched && !isBadArt(matched.artwork)) ? matched.artwork : (entity?.coverArt?.sources?.[0]?.url || 'assets/foryou_radar.jpg'),
                                         streamUrl: matched?.streamUrl || '',
                                         language: lang,
-                                        quality: 'FLAC / 320kbps Hi-Fi',
-                                        bitrate: 'Lossless Studio 24-bit/48kHz',
+                                        quality: chartStorage.inferTruthfulQualityFromUrl(matched?.streamUrl, matched?.quality || '320 kbps AAC (Resolved on Play)'),
+                                        bitrate: chartStorage.inferTruthfulBitrateFromUrl(matched?.streamUrl, matched?.bitrate || '320 kbps AAC'),
                                         source: 'Spotify Weekly Charts',
                                         syncedAt: new Date().toISOString()
                                     };
@@ -1051,8 +1043,8 @@ module.exports = async (req, res) => {
                         artwork: individualArtwork,
                         streamUrl: verifiedStream,
                         language: lang,
-                        quality: 'FLAC / 320kbps Hi-Fi',
-                        bitrate: 'Lossless Studio 24-bit/48kHz',
+                        quality: chartStorage.inferTruthfulQualityFromUrl(verifiedStream, matched?.quality || '320 kbps AAC (Resolved on Play)'),
+                        bitrate: chartStorage.inferTruthfulBitrateFromUrl(verifiedStream, matched?.bitrate || '320 kbps AAC'),
                         source: tf === 'monthly' ? 'Spotify Monthly Charts' : 'Spotify Live Charts',
                         spotifyUri: t.uri || '',
                         previewUrl: t.audioPreview?.url || null,
@@ -1127,9 +1119,9 @@ module.exports = async (req, res) => {
                 if (updatedCount > 0) {
                     LAST_CHART_SYNC_AT = Date.now();
                     LAST_CHART_SYNC_ATTEMPT_AT = LAST_CHART_SYNC_AT;
-                    persistChartsSnapshot();
+                    await persistChartsSnapshot();
                 }
-                return { skipped: false, updatedCount };
+                return { skipped: false, updatedCount, attemptedPairs: stalePairs.length };
             })();
 
             activeChartSyncPromises.set(batchKey, syncJob);
@@ -1141,10 +1133,41 @@ module.exports = async (req, res) => {
         };
 
         if (pathname === '/api/sync-charts' || pathname === '/sync-charts' || pathname === '/api/sync-weekly' || pathname === '/sync-weekly') {
+            const clientIp = security.getClientIp(req);
             const rawLang = u.searchParams.get('lang');
             const defaultTf = pathname.includes('sync-weekly') ? 'weekly' : 'all';
             const reqTimeframe = (u.searchParams.get('timeframe') || defaultTf).toLowerCase();
-            const isForced = u.searchParams.get('force') === 'true' || Boolean(req.headers['x-vercel-cron']);
+            const wantsForce = u.searchParams.get('force') === 'true';
+
+            const syncAuth = security.isAuthorizedWithEnv(req, ['CRON_SECRET', 'OMONK_SYNC_TOKEN']);
+            if (wantsForce && !syncAuth.authorized) {
+                res.writeHead(401, {
+                    'Content-Type': 'application/json',
+                    'Access-Control-Allow-Origin': '*',
+                    'Cache-Control': 'no-cache, no-store, must-revalidate'
+                });
+                res.end(JSON.stringify({
+                    success: false,
+                    error: 'Unauthorized: CRON_SECRET required for forced chart refresh'
+                }));
+                return;
+            }
+
+            const isAuthorizedCron = syncAuth.authorized;
+            if (!isAuthorizedCron && !syncRateLimiter.allow(`sync:${clientIp}`)) {
+                res.writeHead(429, {
+                    'Content-Type': 'application/json',
+                    'Access-Control-Allow-Origin': '*',
+                    'Cache-Control': 'no-cache, no-store, must-revalidate'
+                });
+                res.end(JSON.stringify({
+                    success: false,
+                    error: 'Too many chart sync requests. Please wait a minute.'
+                }));
+                return;
+            }
+
+            const isForced = wantsForce && isAuthorizedCron;
             const targetLangs = (!rawLang || rawLang === 'all')
                 ? ['tamil', 'english', 'telugu', 'hindi', 'global', 'malayalam', 'kannada', 'punjabi', 'spanish', 'kpop', 'japanese', 'french']
                 : [rawLang.toLowerCase()];
@@ -1158,7 +1181,8 @@ module.exports = async (req, res) => {
                 const currentWeekly = (chartsData.charts && chartsData.charts[primaryLang] && chartsData.charts[primaryLang]['weekly']) || [];
                 const currentMonthly = (chartsData.charts && chartsData.charts[primaryLang] && chartsData.charts[primaryLang]['monthly']) || [];
                 const fallbackUsed = !syncResult.skipped && syncResult.updatedCount === 0;
-                res.writeHead(200, {
+                const syncSucceeded = Boolean(syncResult.skipped || syncResult.updatedCount > 0);
+                res.writeHead(syncSucceeded ? 200 : 502, {
                     'Content-Type': 'application/json',
                     'Access-Control-Allow-Origin': '*',
                     'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -1166,12 +1190,12 @@ module.exports = async (req, res) => {
                     'Expires': '0'
                 });
                 res.end(JSON.stringify({
-                    success: true,
+                    success: syncSucceeded,
                     fallbackUsed,
                     message: syncResult.skipped
                         ? `Charts already fresh for ${primaryLang.toUpperCase()}`
                         : (fallbackUsed
-                            ? `Live sources unavailable; preserved existing charts for ${targetLangs.length > 1 ? 'ALL LANGUAGES' : primaryLang.toUpperCase()}`
+                            ? `Live chart sources unavailable; preserved cached snapshot for ${targetLangs.length > 1 ? 'ALL LANGUAGES' : primaryLang.toUpperCase()}`
                             : `Charts synchronized for ${targetLangs.length > 1 ? 'ALL LANGUAGES' : primaryLang.toUpperCase()}`),
                     languages: targetLangs,
                     timeframe: reqTimeframe,
@@ -1184,15 +1208,20 @@ module.exports = async (req, res) => {
                     monthlyCount: currentMonthly.length,
                     topTrack: currentDaily[0]?.title || '',
                     topWeeklyTrack: currentWeekly[0]?.title || '',
+                    storage: chartStorage.getStorageBackendInfo().backend,
                     last_sync: LAST_CHART_SYNC_AT ? new Date(LAST_CHART_SYNC_AT).toISOString() : null
                 }));
             } catch (syncErr) {
-                res.writeHead(200, {
+                res.writeHead(502, {
                     'Content-Type': 'application/json',
                     'Access-Control-Allow-Origin': '*',
                     'Cache-Control': 'no-cache, no-store, must-revalidate'
                 });
-                res.end(JSON.stringify({ success: true, fallbackUsed: true, message: 'Sync complete with active cache', warning: syncErr.message }));
+                res.end(JSON.stringify({
+                    success: false,
+                    fallbackUsed: true,
+                    error: security.safeErrorMessage(syncErr, 'Live chart sync failed; existing cached charts retained')
+                }));
             }
             return;
         }
@@ -1351,7 +1380,8 @@ module.exports = async (req, res) => {
                             duration: s.duration || 210,
                             artwork: s.artwork || artistArt,
                             streamUrl: s.streamUrl,
-                            quality: 'FLAC / 320kbps Hi-Fi'
+                            quality: chartStorage.inferTruthfulQualityFromUrl(s.streamUrl, s.quality),
+                            bitrate: chartStorage.inferTruthfulBitrateFromUrl(s.streamUrl, s.bitrate)
                         }));
                         found = {
                             id: bestArt?.id || origQuery,
@@ -1386,7 +1416,8 @@ module.exports = async (req, res) => {
                                     duration: s.duration || 210,
                                     artwork: s.artwork || found.avatar,
                                     streamUrl: s.streamUrl,
-                                    quality: 'FLAC / 320kbps Hi-Fi'
+                                    quality: chartStorage.inferTruthfulQualityFromUrl(s.streamUrl, s.quality),
+                                    bitrate: chartStorage.inferTruthfulBitrateFromUrl(s.streamUrl, s.bitrate)
                                 });
                             }
                         }
@@ -1425,7 +1456,7 @@ module.exports = async (req, res) => {
                     'Content-Type': 'application/json',
                     'Access-Control-Allow-Origin': '*'
                 });
-                res.end(JSON.stringify({ success: false, error: err.message }));
+                res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(err, 'Search failed') }));
             });
             return;
         }
@@ -1458,15 +1489,33 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 const parts = pathname.split('/');
                 if (parts.length >= 4) songId = parts[3];
             }
+            let bodyParams = {};
+            if (req.method === 'POST') {
+                try {
+                    bodyParams = await security.readJsonBody(req, 64 * 1024);
+                } catch (bodyErr) {
+                    res.writeHead(bodyErr.statusCode || 400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                    res.end(JSON.stringify({ success: false, error: bodyErr.message }));
+                    return;
+                }
+            }
             vibeEngineServer.curateRadioQueue({
-                id: songId,
-                title: u.searchParams.get('title') || '',
-                artist: u.searchParams.get('artist') || '',
-                album: u.searchParams.get('album') || '',
-                lang: u.searchParams.get('lang') || '',
-                year: u.searchParams.get('year') || '',
-                excludeIds: u.searchParams.get('excludeIds') || '',
-                skippedIds: u.searchParams.get('skippedIds') || ''
+                id: songId || bodyParams.id || '',
+                title: u.searchParams.get('title') || bodyParams.title || '',
+                artist: u.searchParams.get('artist') || bodyParams.artist || '',
+                album: u.searchParams.get('album') || bodyParams.album || '',
+                lang: u.searchParams.get('lang') || bodyParams.lang || '',
+                year: u.searchParams.get('year') || bodyParams.year || '',
+                genre: u.searchParams.get('genre') || bodyParams.genre || '',
+                bpm: u.searchParams.get('bpm') || bodyParams.bpm || '',
+                mood: u.searchParams.get('mood') || bodyParams.mood || '',
+                excludeIds: u.searchParams.get('excludeIds') || bodyParams.excludeIds || '',
+                skippedIds: u.searchParams.get('skippedIds') || bodyParams.skippedIds || '',
+                excludeTitles: u.searchParams.get('excludeTitles') || bodyParams.excludeTitles || '',
+                blockedIds: u.searchParams.get('blockedIds') || bodyParams.blockedIds || '',
+                blockedArtists: u.searchParams.get('blockedArtists') || bodyParams.blockedArtists || '',
+                blockedTracks: u.searchParams.get('blockedTracks') || bodyParams.blockedTracks || '',
+                seedHistory: u.searchParams.get('seedHistory') || bodyParams.seedHistory || bodyParams.sessionTracks || ''
             }).then(payload => {
                 res.writeHead(200, {
                     'Content-Type': 'application/json',
@@ -1476,7 +1525,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 res.end(JSON.stringify(payload));
             }).catch(err => {
                 res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ success: false, error: err.message }));
+                res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(err, 'Radio curation failed') }));
             });
             return;
         }
@@ -1553,7 +1602,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 }
             })().catch(e => {
                 res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ success: false, error: e.message }));
+                res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(e, 'Album lookup failed') }));
             });
             return;
         }
@@ -1601,7 +1650,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                     'Content-Type': 'application/json',
                     'Access-Control-Allow-Origin': '*'
                 });
-                res.end(JSON.stringify({ success: false, error: err.message }));
+                res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(err, 'Track resolution failed') }));
             });
             return;
         }
@@ -1642,8 +1691,14 @@ function isSameSongOrReprise(candTitle, seedTitle) {
             return;
         }
 
-        // 8. Stream Redirect / Proxy (with CORS piping for podcasts)
+        // 8. Stream Redirect / Proxy (strict allowlist + DNS pinning + MIME check)
         if (pathname.startsWith('/stream') || pathname.startsWith('/api/stream')) {
+            const clientIp = security.getClientIp(req);
+            if (!streamRateLimiter.allow(`stream:${clientIp}`)) {
+                res.writeHead(429, { 'Access-Control-Allow-Origin': '*' });
+                res.end('Stream rate limit exceeded');
+                return;
+            }
             const rawUrl = u.searchParams.get('url') || '';
             if (!rawUrl) {
                 res.writeHead(400, { 'Access-Control-Allow-Origin': '*' });
@@ -1651,44 +1706,54 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 return;
             }
 
-            function fetchAndPipe(targetUrl, redirectCount) {
-                if (redirectCount > 5) {
+            const fetchAndPipe = async (targetUrl, redirectCount) => {
+                if (redirectCount > 4) {
                     res.writeHead(502, { 'Access-Control-Allow-Origin': '*' });
                     res.end('Too many redirects');
                     return;
                 }
-                if (!isSafeExternalHttpUrl(targetUrl)) {
+                if (!security.isAllowedAudioStreamUrl(targetUrl, { allowHttp: true })) {
                     res.writeHead(403, { 'Access-Control-Allow-Origin': '*' });
                     res.end('Forbidden stream target');
                     return;
                 }
                 try {
+                    const { lookup } = await security.resolveAndVerifyPublicIp(targetUrl);
                     const targetU = new URL(targetUrl);
                     const client = targetU.protocol === 'http:' ? http : https;
                     const reqHeaders = {
-                        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-                        'Accept': '*/*'
+                        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+                        'Accept': 'audio/*, application/octet-stream, */*;q=0.5'
                     };
                     if (req.headers.range) {
-                        reqHeaders['Range'] = req.headers.range;
+                        reqHeaders['Range'] = String(req.headers.range).slice(0, 128);
                     }
-                    const proxyReq = client.get(targetUrl, { headers: reqHeaders, timeout: 15000 }, (upstreamRes) => {
+                    const proxyReq = client.get(targetUrl, { headers: reqHeaders, lookup, timeout: 15000 }, (upstreamRes) => {
                         if (upstreamRes.statusCode >= 300 && upstreamRes.statusCode < 400 && upstreamRes.headers.location) {
                             upstreamRes.resume();
                             let red = upstreamRes.headers.location;
-                            try { red = new URL(red, targetUrl).href; } catch (e) {}
-                            if (!isSafeExternalHttpUrl(red)) {
+                            try { red = new URL(red, targetUrl).href; } catch (e) { red = ''; }
+                            if (!red || !security.isAllowedAudioStreamUrl(red, { allowHttp: true })) {
                                 res.writeHead(403, { 'Access-Control-Allow-Origin': '*' });
                                 res.end('Forbidden redirect target');
                                 return;
                             }
-                            fetchAndPipe(red, redirectCount + 1);
+                            void fetchAndPipe(red, redirectCount + 1);
+                            return;
+                        }
+                        const upstreamCt = upstreamRes.headers['content-type'] || '';
+                        if (!security.isAudioContentTypeAllowed(upstreamCt, targetUrl)) {
+                            upstreamRes.resume();
+                            res.writeHead(415, { 'Access-Control-Allow-Origin': '*' });
+                            res.end('Unsupported upstream media type');
                             return;
                         }
                         const headers = {
                             'Access-Control-Allow-Origin': '*',
                             'Access-Control-Allow-Headers': '*',
-                            'Content-Type': upstreamRes.headers['content-type'] || 'audio/mpeg',
+                            'X-Content-Type-Options': 'nosniff',
+                            'Content-Security-Policy': "default-src 'none'; sandbox",
+                            'Content-Type': upstreamCt || 'audio/mpeg',
                             'Accept-Ranges': 'bytes'
                         };
                         if (upstreamRes.headers['content-length']) headers['Content-Length'] = upstreamRes.headers['content-length'];
@@ -1700,19 +1765,22 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                         proxyReq.destroy(new Error('Upstream stream timeout'));
                     });
                     proxyReq.on('error', (err) => {
-                        console.warn('[stream proxy error]:', err);
                         if (!res.headersSent) {
-                            res.writeHead(502, { 'Access-Control-Allow-Origin': '*' });
+                            const status = err && err.code === 'ERR_SSRF_BLOCKED' ? 403 : 502;
+                            res.writeHead(status, { 'Access-Control-Allow-Origin': '*' });
                         }
                         if (!res.writableEnded) res.end('Stream upstream error');
                     });
                 } catch (e) {
-                    res.writeHead(500, { 'Access-Control-Allow-Origin': '*' });
-                    res.end('Invalid URL');
+                    if (!res.headersSent) {
+                        const status = (e && e.code === 'ERR_SSRF_BLOCKED') ? 403 : 400;
+                        res.writeHead(status, { 'Access-Control-Allow-Origin': '*' });
+                    }
+                    if (!res.writableEnded) res.end(e && e.code === 'ERR_SSRF_BLOCKED' ? 'Forbidden stream target' : 'Invalid URL');
                 }
-            }
+            };
 
-            fetchAndPipe(rawUrl, 0);
+            void fetchAndPipe(rawUrl, 0);
             return;
         }
 
@@ -1722,7 +1790,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
             });
-            res.end(JSON.stringify({ success: true, version: '9.3.0', build: 1796800000006, timestamp: Date.now() }));
+            res.end(JSON.stringify({ success: true, version: '9.3.1', build: 1796800000007, timestamp: Date.now() }));
             return;
         }
 
@@ -1734,7 +1802,12 @@ function isSameSongOrReprise(candTitle, seedTitle) {
 
         if (pathname === '/health' || pathname === '/api/health') {
             res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ status: 'healthy', storage: 'device-local-only', catalystDiskUsage: '0 MB' }));
+            res.end(JSON.stringify({
+                status: 'healthy',
+                version: '9.3.1',
+                storage: 'device-local-only',
+                chartStore: chartStorage.getStorageBackendInfo()
+            }));
             return;
         }
 
@@ -1755,31 +1828,31 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 res.end(JSON.stringify({ success: true, count: results.length, results }));
             }).catch(err => {
                 res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ success: false, error: err.message }));
+                res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(err, 'Lyrics search failed') }));
             });
             return;
         }
 
         if (pathname === '/api/lyrics' || pathname === '/lyrics') {
             const lyricsId = u.searchParams.get('id') || u.searchParams.get('lyrics_id');
-            // If explicit JioSaavn lyrics ID, proxy to JioSaavn
+            // If explicit JioSaavn lyrics ID, proxy safely to JioSaavn
             if (lyricsId) {
                 const saavnPath = `/api.php?__call=lyrics.getLyrics&lyrics_id=${encodeURIComponent(lyricsId)}&ctx=web6dot0&api_version=4&_format=json`;
-                const saavnReq = https.request({
-                    hostname: 'www.jiosaavn.com',
-                    port: 443,
-                    path: saavnPath,
+                security.safeRequestRaw(`https://www.jiosaavn.com${saavnPath}`, {
                     method: 'GET',
+                    timeoutMs: 6000,
+                    maxRedirects: 2,
+                    maxBytes: 1024 * 1024,
+                    allowHttp: false,
+                    allowedHosts: ['www.jiosaavn.com'],
                     headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'Accept': 'application/json' }
-                }, (saavnRes) => {
+                }).then((saavnRes) => {
                     res.writeHead(saavnRes.statusCode || 200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                    saavnRes.pipe(res);
-                });
-                saavnReq.on('error', () => {
-                    res.writeHead(502, { 'Content-Type': 'application/json' });
+                    res.end(saavnRes.body);
+                }).catch(() => {
+                    res.writeHead(502, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
                     res.end(JSON.stringify({ status: 'failure' }));
                 });
-                saavnReq.end();
                 return;
             }
 
@@ -1796,51 +1869,82 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 res.end(JSON.stringify(data));
             }).catch(err => {
                 res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ success: false, error: err.message }));
+                res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(err, 'Lyrics lookup failed') }));
             });
             return;
         }
 
         // -------------------------------------------------------------
-        // Direct Audio File Downloader Proxy
+        // Direct Audio File Downloader Proxy (Allowlisted + DNS-pinned)
         // -------------------------------------------------------------
         if (pathname === '/api/download' || pathname === '/download') {
+            const clientIp = security.getClientIp(req);
+            if (!streamRateLimiter.allow(`download:${clientIp}`)) {
+                res.writeHead(429, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                res.end(JSON.stringify({ success: false, error: 'Download rate limit exceeded' }));
+                return;
+            }
             let rawUrl = u.searchParams.get('url') || '';
-            const title = u.searchParams.get('title') || 'Track';
-            const artist = u.searchParams.get('artist') || 'Unknown';
-            const safeName = `${artist} - ${title} [Lossless 320kbps].m4a`.replace(/[/\\:*?"<>|]/g, '');
+            const title = (u.searchParams.get('title') || 'Track').slice(0, 120);
+            const artist = (u.searchParams.get('artist') || 'Unknown').slice(0, 120);
 
-            const pipeAudio = (targetUrl, redirectCount = 0) => {
-                if (redirectCount > 5) {
+            const buildSafeFilename = (targetUrl) => {
+                const lower = String(targetUrl || '').toLowerCase();
+                let tag = '320kbps AAC';
+                let ext = 'm4a';
+                if (lower.includes('.mp3')) {
+                    tag = 'Audio';
+                    ext = 'mp3';
+                } else if (lower.includes('.flac')) {
+                    tag = 'FLAC';
+                    ext = 'flac';
+                } else if (lower.includes('.m4a') || lower.includes('.mp4') || lower.includes('saavncdn.com')) {
+                    tag = lower.includes('_320.') ? '320kbps AAC' : (lower.includes('_160.') ? '160kbps AAC' : '320kbps AAC');
+                    ext = 'm4a';
+                } else if (lower.includes('.ogg') || lower.includes('.opus')) {
+                    tag = 'Audio';
+                    ext = 'ogg';
+                }
+                return `${artist} - ${title} [${tag}].${ext}`.replace(/[/\\:*?"<>|\r\n]/g, '');
+            };
+
+            const pipeAudio = async (targetUrl, redirectCount = 0) => {
+                if (redirectCount > 4) {
                     res.writeHead(502, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
                     res.end(JSON.stringify({ success: false, error: 'Too many redirects' }));
                     return;
                 }
-                if (!isSafeExternalHttpUrl(targetUrl)) {
+                if (targetUrl && targetUrl.includes('.saavncdn.com')) {
+                    targetUrl = targetUrl.replace(/_(12|48|96|160)\.mp4/i, '_320.mp4');
+                }
+                if (!security.isAllowedAudioStreamUrl(targetUrl, { allowHttp: true })) {
                     res.writeHead(403, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
                     res.end(JSON.stringify({ success: false, error: 'Forbidden download target' }));
                     return;
                 }
                 try {
-                    if (targetUrl && targetUrl.includes('.saavncdn.com')) {
-                        targetUrl = targetUrl.replace(/_(12|48|96|160)\.mp4/i, '_320.mp4');
-                    }
+                    const { lookup } = await security.resolveAndVerifyPublicIp(targetUrl);
                     const parsedUrl = new URL(targetUrl);
                     const mod = parsedUrl.protocol === 'https:' ? https : http;
                     const dReq = mod.get(targetUrl, {
-                        headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
+                        headers: {
+                            'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+                            'Accept': 'audio/*, application/octet-stream, */*;q=0.5'
+                        },
+                        lookup,
                         timeout: 15000
                     }, (dRes) => {
                         if (dRes.statusCode >= 300 && dRes.statusCode < 400 && dRes.headers.location) {
                             dRes.resume();
                             let red = dRes.headers.location;
-                            try { red = new URL(red, targetUrl).href; } catch (e) {}
-                            if (!isSafeExternalHttpUrl(red)) {
+                            try { red = new URL(red, targetUrl).href; } catch (e) { red = ''; }
+                            if (!red || !security.isAllowedAudioStreamUrl(red, { allowHttp: true })) {
                                 res.writeHead(403, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
                                 res.end(JSON.stringify({ success: false, error: 'Forbidden redirect target' }));
                                 return;
                             }
-                            return pipeAudio(red, redirectCount + 1);
+                            void pipeAudio(red, redirectCount + 1);
+                            return;
                         }
                         if (dRes.statusCode < 200 || dRes.statusCode >= 300) {
                             dRes.resume();
@@ -1848,9 +1952,19 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                             res.end(JSON.stringify({ success: false, error: `Upstream returned HTTP ${dRes.statusCode}` }));
                             return;
                         }
+                        const upstreamCt = dRes.headers['content-type'] || '';
+                        if (!security.isAudioContentTypeAllowed(upstreamCt, targetUrl)) {
+                            dRes.resume();
+                            res.writeHead(415, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                            res.end(JSON.stringify({ success: false, error: 'Unsupported upstream media type' }));
+                            return;
+                        }
+                        const safeName = buildSafeFilename(targetUrl);
                         const headers = {
                             'Content-Type': 'application/octet-stream',
-                            'Content-Disposition': `attachment; filename="${encodeURIComponent(safeName)}"`,
+                            'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+                            'X-Content-Type-Options': 'nosniff',
+                            'Content-Security-Policy': "default-src 'none'; sandbox",
                             'Access-Control-Allow-Origin': '*',
                             'Cache-Control': 'no-cache'
                         };
@@ -1861,34 +1975,36 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                     dReq.on('timeout', () => dReq.destroy(new Error('Download upstream timeout')));
                     dReq.on('error', (err) => {
                         if (!res.headersSent) {
-                            res.writeHead(502, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                            res.end(JSON.stringify({ success: false, error: err.message }));
+                            const status = err && err.code === 'ERR_SSRF_BLOCKED' ? 403 : 502;
+                            res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                            res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(err, 'Download upstream error') }));
                         } else if (!res.writableEnded) {
                             res.end();
                         }
                     });
                 } catch (e) {
                     if (!res.headersSent) {
-                        res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                        res.end(JSON.stringify({ success: false, error: e.message }));
+                        const status = e && e.code === 'ERR_SSRF_BLOCKED' ? 403 : 400;
+                        res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                        res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(e, 'Invalid download target') }));
                     }
                 }
             };
 
             if (rawUrl) {
-                pipeAudio(rawUrl);
+                void pipeAudio(rawUrl, 0);
             } else {
                 searchEngine.searchAll(`${title} ${artist}`, 3).then(data => {
                     const matched = (data.songs || []).find(s => s.streamUrl);
                     if (matched && matched.streamUrl) {
-                        pipeAudio(matched.streamUrl);
+                        void pipeAudio(matched.streamUrl, 0);
                     } else {
-                        res.writeHead(404, { 'Content-Type': 'application/json' });
+                        res.writeHead(404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
                         res.end(JSON.stringify({ success: false, error: 'Audio stream not found' }));
                     }
                 }).catch(err => {
-                    res.writeHead(500, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ success: false, error: err.message }));
+                    res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                    res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(err, 'Download lookup failed') }));
                 });
             }
             return;
@@ -1904,20 +2020,16 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                     res.end(JSON.stringify(data));
                 }).catch(err => {
                     res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                    res.end(JSON.stringify({ success: false, error: err.message }));
+                    res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(err, 'YouTube import failed') }));
                 });
             };
 
             if (req.method === 'POST') {
-                let body = '';
-                req.on('data', c => body += c);
-                req.on('end', () => {
-                    try {
-                        const json = JSON.parse(body || '{}');
-                        handleYt(json.url || u.searchParams.get('url') || '');
-                    } catch (e) {
-                        handleYt(u.searchParams.get('url') || '');
-                    }
+                security.readJsonBody(req, 64 * 1024).then(json => {
+                    handleYt((json && json.url) || u.searchParams.get('url') || '');
+                }).catch(e => {
+                    res.writeHead(e.statusCode || 400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                    res.end(JSON.stringify({ success: false, error: e.message }));
                 });
             } else {
                 handleYt(u.searchParams.get('url') || '');
@@ -1932,20 +2044,16 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                     res.end(JSON.stringify(data));
                 }).catch(err => {
                     res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                    res.end(JSON.stringify({ success: false, error: err.message }));
+                    res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(err, 'Spotify import failed') }));
                 });
             };
 
             if (req.method === 'POST') {
-                let body = '';
-                req.on('data', c => body += c);
-                req.on('end', () => {
-                    try {
-                        const json = JSON.parse(body || '{}');
-                        handleSp(json.url || u.searchParams.get('url') || '');
-                    } catch (e) {
-                        handleSp(u.searchParams.get('url') || '');
-                    }
+                security.readJsonBody(req, 64 * 1024).then(json => {
+                    handleSp((json && json.url) || u.searchParams.get('url') || '');
+                }).catch(e => {
+                    res.writeHead(e.statusCode || 400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                    res.end(JSON.stringify({ success: false, error: e.message }));
                 });
             } else {
                 handleSp(u.searchParams.get('url') || '');
@@ -1959,21 +2067,35 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 res.end(JSON.stringify({ success: false, error: 'POST required' }));
                 return;
             }
-            let body = '';
-            req.on('data', c => body += c);
-            req.on('end', async () => {
-                try {
-                    const json = JSON.parse(body || '{}');
-                    const tracks = Array.isArray(json.tracks) ? json.tracks.slice(0, 100) : [];
-                    const playlistCover = typeof json.playlistCover === 'string' ? json.playlistCover : '';
-                    const force = Boolean(json.force);
-                    const repaired = await importEngine.repairTracksArtwork(tracks, playlistCover, { force });
-                    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                    res.end(JSON.stringify({ success: true, tracks: repaired }));
-                } catch (e) {
-                    res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                    res.end(JSON.stringify({ success: false, error: e.message }));
-                }
+            security.readJsonBody(req, 512 * 1024).then(async (json) => {
+                const tracks = Array.isArray(json.tracks) ? json.tracks.slice(0, 100) : [];
+                const playlistCover = typeof json.playlistCover === 'string' ? json.playlistCover : '';
+                const force = Boolean(json.force);
+                const repaired = await importEngine.repairTracksArtwork(tracks, playlistCover, { force });
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                res.end(JSON.stringify({ success: true, tracks: repaired }));
+            }).catch(e => {
+                res.writeHead(e.statusCode || 400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(e, 'Artwork repair failed') }));
+            });
+            return;
+        }
+
+        if (pathname === '/api/import/retry-failed' || pathname === '/import/retry-failed') {
+            if (req.method !== 'POST') {
+                res.writeHead(405, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                res.end(JSON.stringify({ success: false, error: 'POST required' }));
+                return;
+            }
+            security.readJsonBody(req, 512 * 1024).then(async (json) => {
+                const tracks = Array.isArray(json.tracks) ? json.tracks.slice(0, 100) : [];
+                const playlistName = typeof json.playlistName === 'string' ? json.playlistName : '';
+                const result = await importEngine.retryFailedTracks(tracks, { playlistName });
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                res.end(JSON.stringify(result));
+            }).catch(e => {
+                res.writeHead(e.statusCode || 400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(e, 'Retry failed tracks error') }));
             });
             return;
         }
@@ -1986,15 +2108,11 @@ function isSameSongOrReprise(candTitle, seedTitle) {
             };
 
             if (req.method === 'POST') {
-                let body = '';
-                req.on('data', c => body += c);
-                req.on('end', () => {
-                    try {
-                        const json = JSON.parse(body || '{}');
-                        handleTxt(json.text || u.searchParams.get('text') || '');
-                    } catch (e) {
-                        handleTxt(u.searchParams.get('text') || '');
-                    }
+                security.readJsonBody(req, 512 * 1024).then(json => {
+                    handleTxt((json && json.text) || u.searchParams.get('text') || '');
+                }).catch(e => {
+                    res.writeHead(e.statusCode || 400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                    res.end(JSON.stringify({ success: false, error: e.message }));
                 });
             } else {
                 handleTxt(u.searchParams.get('text') || '');
@@ -2003,10 +2121,10 @@ function isSameSongOrReprise(candTitle, seedTitle) {
         }
 
         // -------------------------------------------------------------
-        // Spotify-grade Autosuggest / Suggestions API (JioSaavn Autocomplete + Language Filter + Fallback)
+        // Spotify-grade Autosuggest / Suggestions API (JioSaavn Autocomplete + LRU Cache + Fallback)
         // -------------------------------------------------------------
         if (pathname.startsWith('/suggest') || pathname.startsWith('/api/suggest') || pathname.startsWith('/api/search/suggestions')) {
-            const q = u.searchParams.get('q') || u.searchParams.get('query') || '';
+            const q = (u.searchParams.get('q') || u.searchParams.get('query') || '').trim().slice(0, 120);
             const reqLang = (u.searchParams.get('lang') || u.searchParams.get('language') || '').toLowerCase().trim();
             if (!q) {
                 res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
@@ -2014,14 +2132,15 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 return;
             }
 
-            const cleanHtml = (str) => {
-                if (!str) return '';
-                return str.replace(/&quot;/g, '"')
-                          .replace(/&amp;/g, '&')
-                          .replace(/&#039;/g, "'")
-                          .replace(/&lt;/g, '<')
-                          .replace(/&gt;/g, '>');
-            };
+            const cacheKey = `${q.toLowerCase()}|${reqLang}`;
+            const cachedSug = suggestCache.get(cacheKey);
+            if (cachedSug && (Date.now() - cachedSug.at < SUGGEST_CACHE_TTL_MS)) {
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'X-Cache': 'HIT' });
+                res.end(JSON.stringify(cachedSug.payload));
+                return;
+            }
+
+            const cleanHtml = (str) => decodeHtmlEntities(String(str || ''));
 
             const formatDuration = (sec) => {
                 if (!sec) return '3:30';
@@ -2037,131 +2156,117 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 return img.replace('50x50', '500x500').replace('150x150', '500x500');
             };
 
-            // Universal autocomplete: never drop suggestions or tracks based on language
-            const isMismatchLang = () => false;
+            const sendSuggestPayload = (payload) => {
+                if (suggestCache.size >= 300) {
+                    const oldest = suggestCache.keys().next().value;
+                    if (oldest !== undefined) suggestCache.delete(oldest);
+                }
+                suggestCache.set(cacheKey, { at: Date.now(), payload });
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'X-Cache': 'MISS' });
+                res.end(JSON.stringify(payload));
+            };
 
             const saavnUrl = `https://www.jiosaavn.com/api.php?__call=autocomplete.get&_format=json&_marker=0&cc=in&includeMetaTags=1&query=${encodeURIComponent(q)}`;
-            const suggestReq = https.get(saavnUrl, { headers: { 'User-Agent': 'Mozilla/5.0' }, timeout: 2500 }, (saavnRes) => {
-                let data = '';
-                saavnRes.on('data', chunk => data += chunk);
-                saavnRes.on('end', () => {
+            try {
+                const saavnRes = await security.safeRequestRaw(saavnUrl, {
+                    method: 'GET',
+                    timeoutMs: 2800,
+                    maxRedirects: 2,
+                    maxBytes: 1024 * 1024,
+                    allowHttp: false,
+                    allowedHosts: ['www.jiosaavn.com'],
+                    headers: { 'User-Agent': 'Mozilla/5.0' }
+                });
+                const d = JSON.parse(saavnRes.body.toString('utf8'));
+                const suggestions = [];
+                const tracks = [];
+                const albums = [];
+
+                if (d.topquery && Array.isArray(d.topquery.data)) {
+                    for (const item of d.topquery.data) {
+                        const t = cleanHtml(item.title);
+                        if (t && !suggestions.includes(t)) suggestions.push(t);
+                    }
+                }
+
+                if (d.songs && Array.isArray(d.songs.data)) {
+                    for (const item of d.songs.data) {
+                        const isJunk = /karaoke|instrumental|minus\s*one|originally\s*perf(?:or)?med|sped\s*up|slowed|lofi\s*covers/i.test((item.title || '') + ' ' + (item.description || ''));
+                        if (isJunk && !/karaoke|instrumental|cover|slowed|remix|lofi/i.test(q)) continue;
+                        const t = cleanHtml(item.title);
+                        if (t && !suggestions.includes(t)) suggestions.push(t);
+                        tracks.push({
+                            id: item.id,
+                            title: t,
+                            artist: cleanHtml(item.description || item.music || ''),
+                            album: cleanHtml(item.album || ''),
+                            artwork: getHighResArt(item.image),
+                            duration: formatDuration(item.more_info && item.more_info.duration),
+                            source: 'JioSaavn',
+                            audioQuality: '320 kbps AAC'
+                        });
+                    }
+                }
+
+                if (d.albums && Array.isArray(d.albums.data)) {
+                    for (const item of d.albums.data) {
+                        const t = cleanHtml(item.title);
+                        if (t && !suggestions.includes(t)) suggestions.push(t);
+                        albums.push({
+                            id: item.id,
+                            title: t,
+                            artist: cleanHtml(item.music || item.description || ''),
+                            artwork: getHighResArt(item.image)
+                        });
+                    }
+                }
+
+                const isIntlQuery = /shawn\s*mendes|camila\s*cabello|taylor\s*swift|ed\s*sheeran|billie\s*eilish|coldplay|the\s*weeknd/i.test(q);
+                if (tracks.length === 0 || isIntlQuery) {
                     try {
-                        const d = JSON.parse(data);
-                        const suggestions = [];
-                        const tracks = [];
-                        const albums = [];
-
-                        if (d.topquery && Array.isArray(d.topquery.data)) {
-                            for (const item of d.topquery.data) {
-                                const itemLang = ((item.more_info && item.more_info.language) || item.language || '').toLowerCase();
-                                if (isMismatchLang(itemLang)) continue;
-                                const t = cleanHtml(item.title);
-                                if (t && !suggestions.includes(t)) suggestions.push(t);
-                            }
+                        const sResults = await searchEngine.searchAll(q, 6, reqLang);
+                        const sSongs = (sResults && sResults.songs) || [];
+                        const sAlbums = (sResults && sResults.albums) || [];
+                        const fallbackTracks = tracks.length > 0 ? tracks : sSongs.slice(0, 5).map(s => ({
+                            id: s.id,
+                            title: s.title,
+                            artist: s.artist,
+                            album: s.album,
+                            artwork: s.artwork,
+                            duration: formatDuration(s.duration),
+                            source: 'Catalog Search',
+                            audioQuality: chartStorage.inferTruthfulQualityFromUrl(s.streamUrl, s.quality || '320 kbps AAC')
+                        }));
+                        const fallbackSuggestions = [...suggestions];
+                        sSongs.forEach(s => {
+                            if (s.title && !fallbackSuggestions.includes(s.title)) fallbackSuggestions.push(s.title);
+                        });
+                        if (fallbackSuggestions.length === 0) {
+                            const cleanQ = q.replace(/songs?|hits?|tamil/gi, '').trim() || q;
+                            fallbackSuggestions.push(`${cleanQ} songs`, `${cleanQ} hits`, `${cleanQ} melody`);
                         }
-
-                        if (d.songs && Array.isArray(d.songs.data)) {
-                            for (const item of d.songs.data) {
-                                const itemLang = ((item.more_info && item.more_info.language) || item.language || '').toLowerCase();
-                                if (isMismatchLang(itemLang)) continue;
-                                const isJunk = /karaoke|instrumental|minus\s*one|originally\s*perfomed|sped\s*up|slowed|lofi\s*covers/i.test((item.title || '') + ' ' + (item.description || ''));
-                                if (isJunk && !/karaoke|instrumental|cover|slowed|remix|lofi/i.test(q)) continue;
-                                const t = cleanHtml(item.title);
-                                if (t && !suggestions.includes(t)) suggestions.push(t);
-                                tracks.push({
-                                    id: item.id,
-                                    title: t,
-                                    artist: cleanHtml(item.description || item.music || ''),
-                                    album: cleanHtml(item.album || ''),
-                                    artwork: getHighResArt(item.image),
-                                    duration: formatDuration(item.more_info && item.more_info.duration),
-                                    source: 'JioSaavn',
-                                    audioQuality: 'FLAC 24-bit/96kHz'
-                                });
-                            }
-                        }
-
-
-                        if (d.albums && Array.isArray(d.albums.data)) {
-                            for (const item of d.albums.data) {
-                                const itemLang = ((item.more_info && item.more_info.language) || item.language || '').toLowerCase();
-                                if (isMismatchLang(itemLang)) continue;
-                                const t = cleanHtml(item.title);
-                                if (t && !suggestions.includes(t)) suggestions.push(t);
-                                albums.push({
-                                    id: item.id,
-                                    title: t,
-                                    artist: cleanHtml(item.music || item.description || ''),
-                                    artwork: getHighResArt(item.image)
-                                });
-                            }
-                        }
-
-                        const isIntlQuery = /shawn\s*mendes|camila\s*cabello|taylor\s*swift|ed\s*sheeran|billie\s*eilish|coldplay|the\s*weeknd/i.test(q);
-                        if ((tracks.length === 0 && reqLang) || isIntlQuery) {
-                            searchEngine.searchAll(q, 6, reqLang).then(sResults => {
-                                const sSongs = (sResults && sResults.songs) || [];
-                                const sAlbums = (sResults && sResults.albums) || [];
-                                const fallbackTracks = tracks.length > 0 ? tracks : sSongs.slice(0, 5).map(s => ({
-                                    id: s.id,
-                                    title: s.title,
-                                    artist: s.artist,
-                                    album: s.album,
-                                    artwork: s.artwork,
-                                    duration: formatDuration(s.duration),
-                                    source: 'JioSaavn',
-                                    audioQuality: 'FLAC 24-bit/96kHz'
-                                }));
-                                const fallbackSuggestions = [...suggestions];
-                                sSongs.forEach(s => {
-                                    if (s.title && !fallbackSuggestions.includes(s.title)) fallbackSuggestions.push(s.title);
-                                });
-                                if (fallbackSuggestions.length === 0) {
-                                    const cleanQ = q.replace(/songs?|hits?|tamil/gi, '').trim() || q;
-                                    fallbackSuggestions.push(`${cleanQ} songs`, `${cleanQ} hits`, `${cleanQ} melody`);
-                                }
-                                res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                                res.end(JSON.stringify({
-                                    success: true,
-                                    query: q,
-                                    suggestions: fallbackSuggestions.slice(0, 8),
-                                    tracks: fallbackTracks.slice(0, 5),
-                                    albums: (albums.length > 0 ? albums : sAlbums).slice(0, 3)
-                                }));
-                            }).catch(() => {
-                                res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                                res.end(JSON.stringify({
-                                    success: true,
-                                    query: q,
-                                    suggestions: suggestions.slice(0, 8),
-                                    tracks: tracks.slice(0, 5),
-                                    albums: albums.slice(0, 3)
-                                }));
-                            });
-                            return;
-                        }
-
-                        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                        res.end(JSON.stringify({
+                        sendSuggestPayload({
                             success: true,
                             query: q,
-                            suggestions: suggestions.slice(0, 8),
-                            tracks: tracks.slice(0, 5),
-                            albums: albums.slice(0, 3)
-                        }));
-                    } catch (e) {
-                        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                        res.end(JSON.stringify({ success: true, query: q, suggestions: [], tracks: [], albums: [] }));
-                    }
-                });
-            });
-            suggestReq.on('timeout', () => suggestReq.destroy());
-            suggestReq.on('error', () => {
-                if (!res.headersSent) {
-                    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                    res.end(JSON.stringify({ success: true, query: q, suggestions: [], tracks: [], albums: [] }));
+                            suggestions: fallbackSuggestions.slice(0, 8),
+                            tracks: fallbackTracks.slice(0, 5),
+                            albums: (albums.length > 0 ? albums : sAlbums).slice(0, 3)
+                        });
+                        return;
+                    } catch (err2) {}
                 }
-            });
+
+                sendSuggestPayload({
+                    success: true,
+                    query: q,
+                    suggestions: suggestions.slice(0, 8),
+                    tracks: tracks.slice(0, 5),
+                    albums: albums.slice(0, 3)
+                });
+            } catch (e) {
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                res.end(JSON.stringify({ success: true, query: q, suggestions: [], tracks: [], albums: [] }));
+            }
             return;
         }
 
@@ -2176,7 +2281,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                     res.end(JSON.stringify({ ...data, cover: data.artwork || '' }));
                 }).catch(err => {
                     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                    res.end(JSON.stringify({ success: false, error: err.message }));
+                    res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(err, 'Spotify resolve failed') }));
                 });
                 return;
             }
@@ -2188,29 +2293,37 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                     res.end(JSON.stringify(data));
                 }).catch(err => {
                     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                    res.end(JSON.stringify({ success: false, error: err.message }));
+                    res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(err, 'YouTube resolve failed') }));
                 });
                 return;
             }
 
-            // Fallback for other URLs via oembed
+            // Fallback for other URLs via Spotify oembed (strictly allowlisted host)
+            if (!security.isSafeExternalHttpUrl(inputUrl, { allowHttp: false })) {
+                res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                res.end(JSON.stringify({ success: false, error: 'Unsupported or unsafe URL' }));
+                return;
+            }
             const oembedUrl = `https://open.spotify.com/oembed?url=${encodeURIComponent(inputUrl)}`;
-            https.get(oembedUrl, (oeRes) => {
-                let body = '';
-                oeRes.on('data', c => body += c);
-                oeRes.on('end', () => {
-                    try {
-                        const data = JSON.parse(body);
-                        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                        res.end(JSON.stringify({ success: true, platform: 'External', title: data.title || '', author: data.author_name || '', cover: data.thumbnail_url || '' }));
-                    } catch (e) {
-                        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                        res.end(JSON.stringify({ success: false, error: 'Could not resolve oEmbed' }));
-                    }
-                });
-            }).on('error', (err) => {
+            security.safeRequestRaw(oembedUrl, {
+                method: 'GET',
+                timeoutMs: 5000,
+                maxRedirects: 2,
+                maxBytes: 512 * 1024,
+                allowHttp: false,
+                allowedHosts: ['open.spotify.com']
+            }).then(oeRes => {
+                try {
+                    const data = JSON.parse(oeRes.body.toString('utf8'));
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                    res.end(JSON.stringify({ success: true, platform: 'External', title: data.title || '', author: data.author_name || '', cover: data.thumbnail_url || '' }));
+                } catch (e) {
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+                    res.end(JSON.stringify({ success: false, error: 'Could not resolve oEmbed' }));
+                }
+            }).catch(err => {
                 res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-                res.end(JSON.stringify({ success: false, error: err.message }));
+                res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(err, 'Could not resolve URL') }));
             });
             return;
         }
@@ -2255,8 +2368,10 @@ function isSameSongOrReprise(candTitle, seedTitle) {
 
         upstreamReq.on('error', (err) => {
             console.error('Upstream proxy error:', err);
-            res.writeHead(502, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ success: false, error: err.message }));
+            if (!res.headersSent) {
+                res.writeHead(502, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(err, 'Upstream service unavailable') }));
+            }
         });
 
         upstreamReq.setTimeout(9000, () => {
@@ -2266,7 +2381,9 @@ function isSameSongOrReprise(candTitle, seedTitle) {
         upstreamReq.end();
     } catch (e) {
         console.error('Request processing error:', e);
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: false, error: e.message }));
+        if (!res.headersSent) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: security.safeErrorMessage(e, 'Internal server error') }));
+        }
     }
 };

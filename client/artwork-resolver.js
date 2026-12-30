@@ -2,6 +2,7 @@
     'use strict';
 
     const cache = new Map();
+    const MAX_ART_CACHE = 150;
     const fallback = new URL('/icon-512.png', window.location.origin).href;
     let nativeFallbackPromise;
     let nativeFallbackDataUrl = null;
@@ -25,22 +26,23 @@
         }
     }
 
-    function loadImage(url) {
+    function loadImage(url, useCors = true) {
         return new Promise((resolve, reject) => {
             const image = new Image();
-            image.crossOrigin = 'anonymous';
-            image.onload = () => resolve(image);
-            image.onerror = reject;
+            if (useCors) image.crossOrigin = 'anonymous';
+            const timer = setTimeout(() => reject(new Error('Image load timeout')), 6000);
+            image.onload = () => { clearTimeout(timer); resolve(image); };
+            image.onerror = (err) => { clearTimeout(timer); reject(err || new Error('Image load error')); };
             image.src = url;
         });
     }
 
     async function resolveForBrowser(source) {
-        const url = typeof source === 'string' && source.trim() ? source.trim() : fallback;
+        const url = normalizeSquareArtUrl(source);
         if (cache.has(url)) return cache.get(url);
         const task = (async () => {
             try {
-                const image = await loadImage(url);
+                const image = await loadImage(url, true);
                 const canvas = document.createElement('canvas');
                 canvas.width = 512;
                 canvas.height = 512;
@@ -60,9 +62,15 @@
                 );
                 return { src: canvas.toDataURL('image/jpeg', 0.9), sizes: '512x512', type: 'image/jpeg' };
             } catch (error) {
-                return { src: fallback, sizes: '512x512', type: 'image/png' };
+                // Never permanently cache transient failures/fallbacks so retries recover
+                cache.delete(url);
+                return { src: url !== fallback ? url : fallback, sizes: '512x512', type: url.toLowerCase().includes('.png') ? 'image/png' : 'image/jpeg', _fallback: true };
             }
         })();
+        if (cache.size >= MAX_ART_CACHE) {
+            const oldest = cache.keys().next().value;
+            if (oldest !== undefined) cache.delete(oldest);
+        }
         cache.set(url, task);
         return task;
     }
