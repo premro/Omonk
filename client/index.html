@@ -2,17 +2,17 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Omonk • Music Player</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@500;600;700;800&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=9.3.3">
-        <link rel="icon" type="image/x-icon" href="favicon.ico?v=9.3.3">
-    <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=9.3.3">
-    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=9.3.3">
-    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=9.3.3">
-    <link rel="manifest" href="manifest.json?v=9.3.3">
+    <link rel="stylesheet" href="styles.css?v=9.3.4">
+        <link rel="icon" type="image/x-icon" href="favicon.ico?v=9.3.4">
+    <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=9.3.4">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=9.3.4">
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=9.3.4">
+    <link rel="manifest" href="manifest.json?v=9.3.4">
     <meta name="theme-color" content="#0B0A09">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -20,13 +20,13 @@
     <meta name="mobile-web-app-capable" content="yes">
     <script>
         (function() {
-            const CURRENT_BUILD = '9.3.3';
+            const CURRENT_BUILD = '9.3.4';
             const storedBuild = localStorage.getItem('omonk_build_v');
             if (storedBuild !== CURRENT_BUILD) {
                 localStorage.setItem('omonk_build_v', CURRENT_BUILD);
                 if ('caches' in window) {
                     caches.keys().then(keys => Promise.all(
-                        keys.filter(k => k !== 'lossless-studio-v9.3.3').map(k => caches.delete(k))
+                        keys.filter(k => k !== 'lossless-studio-v9.3.4').map(k => caches.delete(k))
                     ));
                 }
             }
@@ -85,6 +85,40 @@
     <script defer src="/_vercel/insights/script.js" onerror="window.__omonkVaLoadFailed=true"></script>
 </head>
 <body>
+<style>
+.omonk-boot-status{min-height:min(58vh,520px);display:grid;align-content:center;justify-items:center;gap:12px;padding:48px 24px;color:var(--text-primary,#f4f0e8);text-align:center}
+.omonk-boot-status__mark{width:58px;height:58px;display:grid;place-items:center;border:1px solid rgba(220,184,129,.35);border-radius:18px;color:#dcb881;font-size:34px;background:rgba(220,184,129,.08)}
+.omonk-boot-status h2{margin:0;font-size:clamp(20px,3vw,28px)}.omonk-boot-status p{margin:0;max-width:420px;color:var(--text-muted,#a9a39a)}
+.omonk-boot-status__loader{width:32px;height:32px;margin-top:8px;border:3px solid rgba(220,184,129,.2);border-top-color:#dcb881;border-radius:50%;animation:omonkBootSpin .8s linear infinite}
+.omonk-boot-status[data-state="error"]{align-content:center;border:1px solid rgba(220,120,100,.28);border-radius:20px;margin:24px;min-height:320px;background:rgba(120,50,40,.08)}
+.omonk-boot-status[data-state="error"] .omonk-boot-status__loader{display:none}
+.omonk-boot-status__detail{max-width:min(680px,100%);overflow-wrap:anywhere;padding:12px 14px;border-radius:12px;color:#f0b8a8;background:rgba(120,50,40,.12);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;text-align:left}
+.omonk-boot-status__retry{border:0;border-radius:999px;padding:11px 18px;color:#171411;background:#dcb881;font-weight:700;cursor:pointer}
+@keyframes omonkBootSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.omonk-boot-status__loader{animation:none}}
+</style>
+<script>
+(function(){
+let bootReady=false,failureShown=false;
+function showFailure(headline,detail){
+ if(bootReady||failureShown)return;
+ const panel=document.getElementById('omonkBootStatus');if(!panel)return;
+ failureShown=true;panel.dataset.state='error';panel.setAttribute('role','alert');panel.replaceChildren();
+ const title=document.createElement('h2');title.textContent=headline||'Omonk could not finish loading';
+ const message=document.createElement('p');message.textContent='The app did not finish starting. Your saved playlists and device data have not been cleared.';
+ const info=document.createElement('div');info.className='omonk-boot-status__detail';info.textContent=String(detail||'No additional diagnostic details were provided.').slice(0,500);
+ const retry=document.createElement('button');retry.type='button';retry.className='omonk-boot-status__retry';retry.textContent='Reload Omonk';retry.addEventListener('click',()=>window.location.reload());
+ panel.append(title,message,info,retry);console.error('[Omonk boot] Startup failure:',detail);
+}
+window.__omonkBootReady=function(){bootReady=true;document.getElementById('omonkBootStatus')?.remove()};
+window.addEventListener('error',event=>{
+ const target=event.target;
+ if(target&&target!==window){const url=target.src||target.href||'';if(url&&/\.(?:js|mjs)(?:\?|$)/i.test(url))showFailure('A required Omonk module did not load',url);return}
+ showFailure('Omonk encountered a startup error',event.message||'An unexpected script error occurred.');
+},true);
+window.addEventListener('unhandledrejection',event=>showFailure('Omonk could not complete startup',event.reason&&(event.reason.message||String(event.reason))));
+window.setTimeout(()=>{if(!bootReady)showFailure('Omonk is taking too long to start','The application boot sequence did not complete within 20 seconds.')},20000);
+})();
+</script>
     <!-- Warm Smoked Obsidian Ambient Orbs (Champagne Gold, Warm Coral, Warm Sand) -->
     <div class="ambient-glow"></div>
     <div class="ambient-orbs" aria-hidden="true">
@@ -298,6 +332,12 @@
             <div class="viewport-body">
                 <!-- Scrollable View Container -->
                 <div class="content-scroll" id="contentScroll">
+                    <section id="omonkBootStatus" class="omonk-boot-status" role="status" aria-live="polite">
+                        <div class="omonk-boot-status__mark" aria-hidden="true">♪</div>
+                        <h2>Opening your music space</h2>
+                        <p>Loading Omonk modules and your library…</p>
+                        <div class="omonk-boot-status__loader" aria-hidden="true"></div>
+                    </section>
                     <!-- Dynamically rendered views -->
                 </div>
 
@@ -788,20 +828,20 @@
     </div>
 
     <!-- Core Application & Subsystem Scripts -->
-    <script src="offline.js?v=9.3.3"></script>
-    <script src="media-session-service.js?v=9.3.3"></script>
-    <script src="artwork-resolver.js?v=9.3.3"></script>
-    <script src="algorithm.js?v=9.3.3"></script>
-    <script src="profile.js?v=9.3.3"></script>
-    <script src="vibeEngine.js?v=9.3.3"></script>
-    <script src="recommender.js?v=9.3.3"></script>
-    <script src="alacEngine.js?v=9.3.3"></script>
-    <script src="player.js?v=9.3.3"></script>
-    <script src="lyrics.js?v=9.3.3"></script>
-    <script src="importer.js?v=9.3.3"></script>
-    <script src="miniplayer.js?v=9.3.3"></script>
-    <script src="pianoRoll.js?v=9.3.3"></script>
-    <script src="app.js?v=9.3.3"></script>
+    <script src="offline.js?v=9.3.4"></script>
+    <script src="media-session-service.js?v=9.3.4"></script>
+    <script src="artwork-resolver.js?v=9.3.4"></script>
+    <script src="algorithm.js?v=9.3.4"></script>
+    <script src="profile.js?v=9.3.4"></script>
+    <script src="vibeEngine.js?v=9.3.4"></script>
+    <script src="recommender.js?v=9.3.4"></script>
+    <script src="alacEngine.js?v=9.3.4"></script>
+    <script src="player.js?v=9.3.4"></script>
+    <script src="lyrics.js?v=9.3.4"></script>
+    <script src="importer.js?v=9.3.4"></script>
+    <script src="miniplayer.js?v=9.3.4"></script>
+    <script src="pianoRoll.js?v=9.3.4"></script>
+    <script src="app.js?v=9.3.4"></script>
     <!-- Service Worker Auto-Update & Offline PWA Engine -->
     <script>
         if ('serviceWorker' in navigator) {
@@ -817,7 +857,7 @@
                     );
                     if (isPlayingNow) {
                         if (typeof window.showUpdateAvailableUI === 'function') {
-                            window.showUpdateAvailableUI('9.3.3');
+                            window.showUpdateAvailableUI('9.3.4');
                         }
                         return;
                     }
@@ -827,7 +867,7 @@
                     }
                 });
 
-                navigator.serviceWorker.register('./sw.js?v=9.3.3').then((reg) => {
+                navigator.serviceWorker.register('./sw.js?v=9.3.4').then((reg) => {
                     console.log('[PWA] Service Worker registered:', reg.scope);
                     reg.update().catch(() => {});
                     if (reg.waiting && navigator.serviceWorker.controller) {
@@ -837,7 +877,7 @@
                         );
                         if (isPlayingWaiting) {
                             if (typeof window.showUpdateAvailableUI === 'function') {
-                                window.showUpdateAvailableUI('9.3.3');
+                                window.showUpdateAvailableUI('9.3.4');
                             }
                         } else {
                             reg.waiting.postMessage({ type: 'SKIP_WAITING' });
@@ -855,7 +895,7 @@
                                     if (isPlayingNow) {
                                         console.log('[PWA] New version ready; deferring reload while audio is playing.');
                                         if (typeof window.showUpdateAvailableUI === 'function') {
-                                            window.showUpdateAvailableUI('9.3.3');
+                                            window.showUpdateAvailableUI('9.3.4');
                                         }
                                     } else {
                                         console.log('[PWA] New version ready! Activating...');

@@ -4412,6 +4412,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         const titleCompact = title.replace(/\s+/g, '');
         const artist = normalizeSearchText(track.artist || track.primaryArtist || '');
         const album = normalizeSearchText(track.album || '');
+        const titleArtist = normalizeSearchText(`${title} ${artist}`);
+        const titleHits = qTokens.filter(token => title.includes(token)).length;
+        const artistHits = qTokens.filter(token => artist.includes(token)).length;
+        const combinedHits = qTokens.filter(token => title.includes(token) || artist.includes(token)).length;
 
         let score = 0;
         if (title === nq) score += 1200;
@@ -4420,6 +4424,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         else if (titleCompact && nqCompact && titleCompact.startsWith(nqCompact)) score += 680;
         else if (qTokens.length > 0 && qTokens.every(tok => title.includes(tok))) score += 450;
         else if (nq && title.includes(nq)) score += 280;
+
+        // Preserve the backend's title + artist relevance when the browser merges
+        // live results with local results and applies its own deterministic sort.
+        // Users commonly search as either "song artist" or "artist song".
+        if (nq && titleArtist === nq) score += 1350;
+        else if (nq && titleArtist.includes(nq)) score += 950;
+        if (qTokens.length > 1 && combinedHits === qTokens.length) {
+            score += 520 + Math.min(160, titleHits * 35 + artistHits * 55);
+        } else if (qTokens.length > 1 && combinedHits > 0) {
+            score += Math.round((combinedHits / qTokens.length) * 100);
+        }
 
         if (artist === nq) score += 320;
         else if (nq && artist.includes(nq)) score += 160;
@@ -6936,16 +6951,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         contentScroll.innerHTML = html;
 
         document.querySelectorAll('[data-cat-query]').forEach(tile => {
-            tile.addEventListener('click', async () => {
+            const loadCategoryTracks = async () => {
                 const q = tile.getAttribute('data-cat-query');
-                const title = tile.getAttribute('data-cat-title');
+                const title = tile.getAttribute('data-cat-title') || 'Music';
                 globalSearchInput.value = title;
                 contentScroll.innerHTML = '<div style="text-align:center; padding: 40px;"><div class="pulse-loader"></div><p style="color:var(--text-muted); margin-top:8px;">Loading ' + escapeHtml(title) + ' tracks...</p></div>';
                 try {
                     const res = await fetch(`${API_PREFIX}/api/search?q=${encodeURIComponent(q)}&limit=20`);
+                    if (!res.ok) throw new Error(`Search request failed with HTTP ${res.status}`);
                     const data = await res.json();
-                    const results = data.results || [];
+                    if (data && data.success === false) throw new Error('The music search service could not complete this request.');
+                    const results = Array.isArray(data?.results) ? data.results : [];
                     setActiveViewSongs(results);
+                    const resultContent = results.length
+                        ? `<div class="track-table">${renderTrackRowsHtml(results)}</div>`
+                        : `<div class="category-empty-state" role="status" style="text-align:center;padding:40px 24px;color:var(--text-muted);">
+                               <h3 style="color:var(--text-primary);">No tracks found</h3>
+                               <p>There are no available tracks for this category right now.</p>
+                               <button type="button" class="btn-chip" data-category-retry>Try Again</button>
+                           </div>`;
                     contentScroll.innerHTML = `
                         <div class="section-header">
                             <div class="section-title-wrap">
@@ -6953,13 +6977,23 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 <span class="section-subtitle">${results.length} Omonk Studio Tracks</span>
                             </div>
                         </div>
-                        <div class="track-table">
-                            ${renderTrackRowsHtml(results)}
+                        ${resultContent}
+                    `;
+                    if (results.length) bindTrackRowEvents(results);
+                    else contentScroll.querySelector('[data-category-retry]')?.addEventListener('click', loadCategoryTracks, { once: true });
+                } catch (error) {
+                    console.error('[Browse] Failed to load category:', title, error);
+                    contentScroll.innerHTML = `
+                        <div class="category-load-error" role="alert" style="text-align:center;padding:48px 24px;">
+                            <h2>Unable to load ${escapeHtml(title)}</h2>
+                            <p style="color:var(--text-muted);">Check your connection and try again. Your library and playlists are unchanged.</p>
+                            <button type="button" class="btn-primary" data-category-retry>Try Again</button>
                         </div>
                     `;
-                    bindTrackRowEvents(results);
-                } catch(e) {}
-            });
+                    contentScroll.querySelector('[data-category-retry]')?.addEventListener('click', loadCategoryTracks, { once: true });
+                }
+            };
+            tile.addEventListener('click', loadCategoryTracks);
         });
     }
 
@@ -8126,6 +8160,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             await renderView('home');
         } catch (err) {
             console.error('[Render Home Error]', err);
+            throw err;
+        }
+
+        if (typeof window.__omonkBootReady === 'function') {
+            window.__omonkBootReady();
         }
 
         try {
@@ -8273,7 +8312,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateSidePanel(AudioPlayer.getCurrentTrack() || AudioPlayer.queue?.[AudioPlayer.currentIndex || 0]);
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.3.3";
+    const CURRENT_APP_VERSION = "9.3.4";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;

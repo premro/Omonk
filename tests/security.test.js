@@ -2,6 +2,8 @@
 
 const assert = require('assert');
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const security = require('../api/security');
 const apiHandler = require('../api/index');
 const webServer = require('../server');
@@ -106,6 +108,15 @@ async function runSecurityTests() {
         assert.strictEqual(security.isAllowedAudioStreamUrl('https://cdn.example-podcast.org/show.mp3'), true);
     });
 
+    await test('Vercel scheduled chart sync explicitly requests forced sync authentication', () => {
+        const configPath = path.join(__dirname, '..', 'vercel.json');
+        const vercelConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+        const cron = (vercelConfig.crons || []).find(job => String(job.path || '').includes('/api/sync-charts'));
+        assert(cron, 'Expected a scheduled chart synchronization job');
+        const url = new URL(cron.path, 'https://omonk.test');
+        assert.strictEqual(url.searchParams.get('force'), 'true', 'Scheduled chart sync must enter the CRON_SECRET protected path');
+    });
+
     await test('isAuthorizedWithEnv validates CRON_SECRET timing-safely', () => {
         const prev = process.env.CRON_SECRET;
         process.env.CRON_SECRET = 'super_secret_test_token_123';
@@ -163,7 +174,7 @@ async function runSecurityTests() {
             const verResp = await fetch(`http://127.0.0.1:${port}/api/version`);
             assert.strictEqual(verResp.status, 200);
             const verJson = await verResp.json();
-            assert.strictEqual(verJson.version, '9.3.3');
+            assert.strictEqual(verJson.version, '9.3.4');
         } finally {
             server.close();
             if (prevCron === undefined) delete process.env.CRON_SECRET;

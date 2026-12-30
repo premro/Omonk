@@ -1,8 +1,12 @@
-# Omonk — 320 kbps AAC & Studio DSP Music Streaming Platform (`v9.3.2`)
+# Omonk — 320 kbps AAC & Studio DSP Music Streaming Platform (`v9.3.4`)
 
 Omonk is a multi-lingual music streaming web app, Progressive Web App (PWA), and Android Capacitor wrapper built for **Vercel** and local Node.js runtimes with zero paid API keys and local-first device storage.
 
 ---
+
+## Vercel Cron Security
+
+The scheduled chart refresh explicitly requests a forced sync and is protected by the `CRON_SECRET` environment variable. Configure a strong secret in the Vercel project environment for deployments that execute the cron job. Vercel sends this as an `Authorization: Bearer <CRON_SECRET>` header. Missing or invalid credentials are rejected. Manual non forced chart refresh remains rate limited.
 
 ## Highlights
 
@@ -69,7 +73,7 @@ npm run test:features
 
 ## Android Capacitor Build
 
-Android native configuration (`android/app/src/main/AndroidManifest.xml` & `android/app/build.gradle`, `versionCode 3`, `versionName "9.3.2"`) includes `INTERNET`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `POST_NOTIFICATIONS`.
+Android native configuration (`android/app/src/main/AndroidManifest.xml` & `android/app/build.gradle`, `versionCode 6`, `versionName "9.3.4"`) includes `INTERNET`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `POST_NOTIFICATIONS`.
 
 ```bash
 npm run sync:android
@@ -109,8 +113,8 @@ Omonk/
 │   ├── profile.js               # Device profile storage & disliked/blocked track lists
 │   ├── importer.js              # Client playlist CRUD, batch add & retry failed tracks
 │   ├── offline.js               # IndexedDB (LosslessAudioDB v2) offline cache
-│   ├── sw.js                    # Service Worker (lossless-studio-v9.3.2)
-│   ├── version.json             # App version metadata (9.3.2)
+│   ├── sw.js                    # Service Worker (lossless-studio-v9.3.4)
+│   ├── version.json             # App version metadata (9.3.4)
 │   └── manifest.json            # PWA manifest
 ├── tests/                       # Modular test suites
 │   ├── run.js                   # Test runner executing all *.test.js modules
@@ -124,5 +128,5 @@ Omonk/
 │   └── security.yml             # NPM audit + security test suite
 ├── server.js                    # Zero-dependency local dev server + /api router
 ├── vercel.json                  # Vercel routing, rewrites & security headers
-└── package.json                 # Version 9.3.2 scripts & Capacitor dependencies
+└── package.json                 # Version 9.3.4 scripts & Capacitor dependencies
 ```
