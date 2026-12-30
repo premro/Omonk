@@ -1220,9 +1220,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         let artists = [];
 
         try {
+            const fetchHomeData = async url => {
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 8000);
+                try {
+                    return await fetch(url, { signal: controller.signal });
+                } finally {
+                    clearTimeout(timeout);
+                }
+            };
             const [hitsRes, artistsRes] = await Promise.all([
-                fetch(`${API_PREFIX}/api/charts?type=daily&lang=${encodeURIComponent(lang)}&resolve=false&_t=${Date.now()}`),
-                fetch(`${API_PREFIX}/api/artists?lang=all`)
+                fetchHomeData(`${API_PREFIX}/api/charts?type=daily&lang=${encodeURIComponent(lang)}&resolve=false&_t=${Date.now()}`),
+                fetchHomeData(`${API_PREFIX}/api/artists?lang=all`)
             ]);
             const hitsData = await hitsRes.json();
             dailyTracks = hitsData.tracks || [];
@@ -1244,8 +1253,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             const artData = await artistsRes.json();
             artists = artData.artists || [];
         } catch (e) {
-            console.error('Home load error:', e);
-            dailyTracks = await getEmbeddedChartTracks('daily', lang);
+            console.error('Home load error; rendering bundled fallback:', e);
+            // The bundled chart lookup can be network backed too. Render local
+            // fallback cards immediately when either optional API has failed.
+            dailyTracks = [];
             if (!dailyTracks || dailyTracks.length === 0) {
                 dailyTracks = [
                     { id: 'seed_h1', title: "Party Dance Theme", artist: "Arrol Corelli", album: "Party Dance", language: "tamil", artwork: "assets/foryou_radar.jpg", image: "assets/foryou_radar.jpg", duration: 180 },
@@ -4610,7 +4621,22 @@ document.addEventListener('DOMContentLoaded', async () => {
                 sub.textContent = parts.join(' • ') + ' • Stream quality varies by source';
             }
 
-            renderCurrentSearchTab();
+            try {
+                renderCurrentSearchTab();
+            } catch (renderError) {
+                // Optional top-result metadata must not hide valid song results.
+                console.error('[Search] Result layout failed; showing track list:', renderError);
+                const container = document.getElementById('searchResultsContainer');
+                const safeSongs = Array.isArray(currentSearchPayload?.songs) ? currentSearchPayload.songs : [];
+                if (container) {
+                    if (safeSongs.length) {
+                        container.innerHTML = `<div class="track-table">${renderTrackRowsHtml(safeSongs)}</div>`;
+                        bindTrackRowEvents(safeSongs);
+                    } else {
+                        container.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">No matching songs found. Try another title or artist.</div>';
+                    }
+                }
+            }
         } catch (err) {
             if (err?.name === 'AbortError' || thisToken !== searchTokenSeq) return;
             console.warn('Phase 2 search error:', err);
