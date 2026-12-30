@@ -1,5 +1,5 @@
 {
-  "version": "9.3.2",
+  "version": "9.3.3",
   "build": "2026-12-30",
-  "description": "Security hardening, reliable playback/lock-screen controls, multi-select playlist builder, dislike/skip filtering, Studio DSP clarity improvements, and mobile UI polish."
+  "description": "Search and Home rendering reliability, PWA cache refresh, security hardening, and playback improvements."
 }
