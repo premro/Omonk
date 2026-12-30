@@ -28,7 +28,7 @@
     if (isNative) {
       return (window.OMONK_API_ORIGIN || localStorage.getItem('omonk_api_origin') || 'https://omonk-gold.vercel.app').trim().replace(/\/$/, '');
     }
-    const isCat = window.location.hostname.includes('catalyst') || window.location.hostname.includes('zohoweb');
+    const isCat = window.location.hostname.includes('catalyst');
     return isCat ? '/server/music_api' : '';
   }
 

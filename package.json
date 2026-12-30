@@ -1,6 +1,6 @@
 {
   "name": "omonk-music",
-  "version": "9.3.7",
+  "version": "9.3.8",
   "description": "Omonk - High-Quality 320 kbps AAC & Studio DSP Music Streaming Platform",
   "main": "server.js",
   "scripts": {
@@ -22,7 +22,7 @@
     "vercel",
     "capacitor"
   ],
-  "author": "premnath.v@zohocorp.com",
+  "author": "premnath v",
   "license": "MIT",
   "dependencies": {
     "@capacitor/android": "^8.0.0",

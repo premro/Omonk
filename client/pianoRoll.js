@@ -447,7 +447,6 @@ class PianoRollManager {
 
         const isCatalyst = typeof window !== "undefined" && (
             window.location.hostname.includes("catalystserverless") ||
-            window.location.hostname.includes("zohocatalyst") ||
             window.location.pathname.startsWith("/app")
         );
         const apiPrefix = (window.API_PREFIX !== undefined && window.API_PREFIX !== "") 
