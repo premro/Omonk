@@ -3624,6 +3624,8 @@ input:checked + .slider:before {
     display: flex;
     flex-direction: column;
     gap: 20px;
+    container-type: inline-size;
+    container-name: content-pane;
 }
 
 .side-panel {
@@ -10291,6 +10293,24 @@ body.light-theme .modal-card {
     max-width: min(94vw, 640px);
 }
 
+/* Reveal the selection toolbar as soon as at least one song is selected. */
+.bulk-playlist-bar.active { display: flex; }
+.bulk-playlist-bar .bulk-count-pill {
+    color: #F4DAA0;
+    font-size: 12px;
+    font-weight: 800;
+    white-space: nowrap;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: rgba(232, 197, 123, 0.12);
+}
+.bulk-playlist-bar .bulk-chip {
+    min-height: 34px;
+    padding: 7px 12px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
 .bulk-playlist-info {
     display: flex;
     align-items: center;
@@ -10455,4 +10475,53 @@ textarea:focus-visible {
     .player-bar {
         bottom: calc(52px + env(safe-area-inset-bottom, 0px)) !important;
     }
+}
+
+
+/* Keep track rows inside the available center pane when the player sidebar is open. */
+@container content-pane (max-width: 880px) {
+    .track-table-header,
+    .track-row {
+        grid-template-columns: 42px 42px minmax(0, 1.6fr) 82px 38px 136px !important;
+        gap: 6px !important;
+    }
+    .track-row { padding: 8px 10px !important; }
+    .track-table-header .th-album,
+    .track-row .track-album { display: none !important; }
+    .track-details, .track-name, .track-artist { min-width: 0; max-width: 100%; }
+    .track-name, .track-artist {
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .track-quality { min-width: 0; overflow: hidden; }
+    .track-quality .codec-pill {
+        max-width: 100%; padding: 2px 5px; font-size: 9px;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .track-duration { font-size: 10px; white-space: nowrap; }
+    .track-rank { width: auto; min-width: 0; gap: 3px; }
+    .track-select-checkbox {
+        width: 13px; height: 13px; margin: 0 2px 0 0; flex: 0 0 auto;
+    }
+    .track-actions { min-width: 0; display: flex; justify-content: flex-end; gap: 2px; }
+    .track-actions .action-icon-btn {
+        width: 25px; min-width: 25px; height: 28px;
+        padding: 0; flex: 0 0 25px;
+    }
+}
+@container content-pane (max-width: 620px) {
+    .track-table-header,
+    .track-row {
+        grid-template-columns: 38px 38px minmax(0, 1fr) 34px 120px !important;
+        gap: 5px !important;
+    }
+    .track-quality, .track-table-header .th-quality { display: none !important; }
+    .track-row { padding: 7px 8px !important; }
+    .track-thumb { width: 36px; height: 36px; }
+    .track-actions .action-icon-btn {
+        width: 23px; min-width: 23px; flex-basis: 23px;
+    }
+}
+@media (max-width: 1100px) {
+    .content-scroll { padding: 18px 18px 28px; gap: 16px; }
+    .bulk-playlist-bar { max-width: min(94vw, 620px); flex-wrap: wrap; border-radius: 18px; }
 }
