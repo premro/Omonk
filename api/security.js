@@ -310,6 +310,7 @@ async function safeRequestRaw(rawUrl, options = {}) {
     const allowHttp = options.allowHttp !== false;
     const validateUrlFn = options.validateUrlFn || ((u) => isSafeExternalHttpUrl(u, {
         allowHttp,
+        allowedHosts: options.allowedHosts,
         allowedSuffixes: options.allowedSuffixes
     }));
 
