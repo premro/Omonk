@@ -1681,8 +1681,14 @@ async function runAllFeatureTests() {
 
     // SECTION 15: DAILY & WEEKLY LIVE SYNC + LIQUID GLASS WORKSPACE
     console.log('\n>>> [SECTION 15: DAILY & WEEKLY LIVE SYNC + LIQUID GLASS WORKSPACE]');
-    const dailySyncRes = await fetch(`http://127.0.0.1:${port}/api/sync-charts?lang=tamil&timeframe=daily&force=true`).then(r => r.json());
-    const weeklySyncRes = await fetch(`http://127.0.0.1:${port}/api/sync-weekly?lang=tamil&force=true`).then(r => r.json());
+    const priorSyncToken = process.env.OMONK_SYNC_TOKEN;
+    const testSyncToken = 'omonk_ci_chart_sync_test_secret';
+    process.env.OMONK_SYNC_TOKEN = testSyncToken;
+    const syncOptions = { headers: { 'x-omonk-secret': testSyncToken } };
+    const dailySyncRes = await fetch(`http://127.0.0.1:${port}/api/sync-charts?lang=tamil&timeframe=daily&force=true`, syncOptions).then(r => r.json());
+    const weeklySyncRes = await fetch(`http://127.0.0.1:${port}/api/sync-weekly?lang=tamil&force=true`, syncOptions).then(r => r.json());
+    if (priorSyncToken === undefined) delete process.env.OMONK_SYNC_TOKEN;
+    else process.env.OMONK_SYNC_TOKEN = priorSyncToken;
     const tamilDailyAfter = await fetch(`http://127.0.0.1:${port}/api/charts?type=daily&lang=tamil`).then(r => r.json());
     const tamilWeeklyAfter = await fetch(`http://127.0.0.1:${port}/api/charts?type=weekly&lang=tamil`).then(r => r.json());
     assertTest(
