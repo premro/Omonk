@@ -3670,29 +3670,41 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch (e) {}
     }
 
+    function collectTypeaheadTrackSuggestions(pool, rawQuery, maxResults = 8) {
+        const q = String(rawQuery || '').trim().toLowerCase();
+        if (!q || !Array.isArray(pool)) return [];
+
+        const seen = new Set();
+        const matches = [];
+        pool.forEach((track, index) => {
+            if (!track) return;
+            const title = String(track.title || '').toLowerCase();
+            const artist = String(track.artist || track.primaryArtist || '').toLowerCase();
+            const album = String(track.album || '').toLowerCase();
+            const stableId = String(track.id || (title + '|' + artist)).trim().toLowerCase();
+            if (!stableId || seen.has(stableId)) return;
+            seen.add(stableId);
+
+            let score = 0;
+            if (title === q) score = 100;
+            else if (title.startsWith(q)) score = 90;
+            else if (title.includes(q)) score = 80;
+            else if (artist.startsWith(q)) score = 70;
+            else if (artist.includes(q)) score = 60;
+            else if (album.includes(q)) score = 40;
+            if (score) matches.push({ track, index, score });
+        });
+
+        const limit = Math.max(1, Math.min(12, Number(maxResults) || 8));
+        return matches.sort((a, b) => b.score - a.score || a.index - b.index)
+            .slice(0, limit).map(item => item.track);
+    }
+
     function generateTypeaheadSuggestions(rawQuery) {
         try {
             const q = (rawQuery || '').toLowerCase().trim();
         const pool = window.AllSongPool || [];
-        const matchedTracks = [];
-        const seenTrackIds = new Set();
-
-        if (q) {
-            for (const t of pool) {
-                if (!t) continue;
-                const title = (t.title || '').toLowerCase();
-                const artist = (t.artist || '').toLowerCase();
-                const album = (t.album || '').toLowerCase();
-
-                if (title.includes(q) || artist.includes(q) || album.includes(q)) {
-                    if (!seenTrackIds.has(t.id)) {
-                        seenTrackIds.add(t.id);
-                        matchedTracks.push(t);
-                        if (matchedTracks.length >= 3) break;
-                    }
-                }
-            }
-        }
+        const matchedTracks = collectTypeaheadTrackSuggestions(pool, q, 8);
 
         // Fast query suggestions matching Spotify Screenshot 1
         const querySuggestions = [];
@@ -8326,7 +8338,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateSidePanel(AudioPlayer.getCurrentTrack() || AudioPlayer.queue?.[AudioPlayer.currentIndex || 0]);
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.3.5";
+    const CURRENT_APP_VERSION = "9.3.6";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;
