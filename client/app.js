@@ -1129,7 +1129,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     // 3. Render Views
+    let activeRenderId = 0;
     async function renderView(viewName, param = null) {
+        const renderId = ++activeRenderId;
         currentView = viewName;
         updateSidebarActiveState(viewName);
         if (contentScroll) {
@@ -1138,37 +1140,57 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         contentScroll.innerHTML = '<div style="text-align: center; padding: 40px;"><div class="pulse-loader"></div><p style="color: var(--text-muted); margin-top: 10px;">Loading lossless content...</p></div>';
 
-        if (viewName === 'browse') {
-            await renderBrowseView();
-        } else if (viewName === 'home') {
-            await renderHomeView();
-        } else if (viewName === 'artists') {
-            await renderArtistsView();
-        } else if (viewName === 'artist-detail') {
-            await renderArtistDetailView(param);
-        } else if (viewName === 'hits' || viewName === 'daily-hits' || viewName === 'weekly-hits' || viewName === 'monthly-hits') {
-            if (viewName === 'daily-hits') currentChartType = 'daily';
-            else if (viewName === 'weekly-hits') currentChartType = 'weekly';
-            else if (viewName === 'monthly-hits') currentChartType = 'monthly';
-            await renderHitsView();
-        } else if (viewName === 'discover') {
-            await renderDiscoverView();
-        } else if (viewName === 'offline') {
-            await renderOfflineView();
-        } else if (viewName === 'library') {
-            await renderLibraryView();
-        } else if (viewName === 'playlist-detail') {
-            await renderPlaylistDetailView(param);
-        } else if (viewName === 'podcasts') {
-            await renderPodcastsView();
-        } else if (viewName === 'podcast-detail') {
-            await renderPodcastDetailView(param);
-        } else if (viewName === 'liked') {
-            await renderLikedView();
-        } else if (viewName === 'recent') {
-            await renderRecentView();
-        } else {
-            await renderHomeView();
+        const renderPage = async () => {
+            if (viewName === 'browse') {
+                await renderBrowseView();
+            } else if (viewName === 'home') {
+                await renderHomeView();
+            } else if (viewName === 'artists') {
+                await renderArtistsView();
+            } else if (viewName === 'artist-detail') {
+                await renderArtistDetailView(param);
+            } else if (viewName === 'hits' || viewName === 'daily-hits' || viewName === 'weekly-hits' || viewName === 'monthly-hits') {
+                if (viewName === 'daily-hits') currentChartType = 'daily';
+                else if (viewName === 'weekly-hits') currentChartType = 'weekly';
+                else if (viewName === 'monthly-hits') currentChartType = 'monthly';
+                await renderHitsView();
+            } else if (viewName === 'discover') {
+                await renderDiscoverView();
+            } else if (viewName === 'offline') {
+                await renderOfflineView();
+            } else if (viewName === 'library') {
+                await renderLibraryView();
+            } else if (viewName === 'playlist-detail') {
+                await renderPlaylistDetailView(param);
+            } else if (viewName === 'podcasts') {
+                await renderPodcastsView();
+            } else if (viewName === 'podcast-detail') {
+                await renderPodcastDetailView(param);
+            } else if (viewName === 'liked') {
+                await renderLikedView();
+            } else if (viewName === 'recent') {
+                await renderRecentView();
+            } else {
+                await renderHomeView();
+            }
+        };
+
+        let timeoutId;
+        try {
+            await Promise.race([
+                renderPage(),
+                new Promise((_, reject) => {
+                    timeoutId = setTimeout(() => reject(new Error('Page load timed out. Check your connection and try again.')), 20000);
+                })
+            ]);
+        } catch (error) {
+            console.error('[Navigation] Failed to load ' + viewName + ':', error);
+            if (renderId === activeRenderId) {
+                contentScroll.innerHTML = '<div style="text-align:center; padding:48px 24px;"><p style="color:var(--text-muted); margin-bottom:16px;">Unable to load this page. Please try again.</p><button type="button" class="btn-primary" data-retry-view>Try again</button></div>';
+                contentScroll.querySelector('[data-retry-view]')?.addEventListener('click', () => renderView(viewName, param), { once: true });
+            }
+        } finally {
+            clearTimeout(timeoutId);
         }
     }
 
