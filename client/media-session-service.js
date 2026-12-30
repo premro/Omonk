@@ -65,11 +65,12 @@
     function dispatch(action, details, source = 'unknown') {
         const now = Date.now();
         if (action === 'previoustrack' || action === 'nexttrack') {
-            const prevAt = lastDispatchAt.get(action) || 0;
-            // Prevent duplicate invocation if both callback and listener fire for the same OS hardware event
-            if (now - prevAt < 250) return;
+            const previous = lastDispatchAt.get(action);
+            // Suppress same-source duplicate callbacks within one event turn and cross-bridge
+            // duplicates for longer, while allowing deliberate consecutive transport presses.
+            if (previous && now - previous.at < (previous.source === source ? 80 : 250)) return;
         }
-        lastDispatchAt.set(action, now);
+        lastDispatchAt.set(action, { at: now, source });
         const handler = handlers.get(action);
         if (typeof handler === 'function') {
             try { handler(details || {}, source); } catch (error) {

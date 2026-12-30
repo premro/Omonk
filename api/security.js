@@ -186,8 +186,12 @@ function isSafeExternalHttpUrl(rawUrl, options = {}) {
         if (net.isIP(host) && isPrivateOrBlockedIp(host)) {
             return false;
         }
+        if (Array.isArray(options.allowedHosts)) {
+            const exactHosts = options.allowedHosts.map(normalizeHostname).filter(Boolean);
+            if (!exactHosts.includes(host)) return false;
+        }
         if (options.allowedSuffixes && Array.isArray(options.allowedSuffixes)) {
-            const matched = options.allowedSuffixes.some(s => hostMatchesSuffix(host, s));
+            const matched = options.allowedSuffixes.some(s => hostMatchesSuffix(host, normalizeHostname(s)));
             if (!matched) return false;
         }
         return true;
@@ -272,9 +276,9 @@ function createPinnedLookup(records) {
 }
 
 function isAudioContentTypeAllowed(contentType) {
-    if (!contentType) return true;
-    const base = String(contentType).split(';')[0].trim().toLowerCase();
-    if (!base) return true;
+    if (typeof contentType !== 'string' || !contentType.trim()) return false;
+    const base = contentType.split(';')[0].trim().toLowerCase();
+    if (!base) return false;
     const blocked = [
         'text/html',
         'application/xhtml+xml',
@@ -306,6 +310,7 @@ async function safeRequestRaw(rawUrl, options = {}) {
     const allowHttp = options.allowHttp !== false;
     const validateUrlFn = options.validateUrlFn || ((u) => isSafeExternalHttpUrl(u, {
         allowHttp,
+        allowedHosts: options.allowedHosts,
         allowedSuffixes: options.allowedSuffixes
     }));
 
@@ -350,7 +355,7 @@ async function safeRequestRaw(rawUrl, options = {}) {
                         res.destroy(new Error('Upstream response exceeded size limit'));
                         return;
                     }
-                    chunks.push(chunk);
+                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
                 });
                 res.on('end', () => {
                     resolve({

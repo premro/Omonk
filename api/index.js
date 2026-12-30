@@ -794,15 +794,11 @@ module.exports = async (req, res) => {
 
         // 0. Sync Charts Endpoint (Daily, Weekly, Monthly across all languages via Spotify + JioSaavn + Apple Music RSS)
         const persistChartsSnapshot = async () => {
-            await chartStorage.writeChartsSnapshot({
-                charts: chartsData.charts,
-                artists: chartsData.artists,
-                languages: chartsData.languages,
-                _lastSyncAt: LAST_CHART_SYNC_AT,
-                _syncMap: Object.fromEntries(LAST_CHART_SYNC_MAP.entries())
-            }, {
-                localBundledPath: require('path').join(__dirname, 'chartsData.json')
-            });
+            return chartStorage.persistChartsSnapshot(
+                chartsData,
+                LAST_CHART_SYNC_AT,
+                LAST_CHART_SYNC_MAP
+            );
         };
 
         const saavnPlaylistCache = new Map();
@@ -948,6 +944,18 @@ module.exports = async (req, res) => {
                     } catch (e) {}
                 }
                 if (weeklyCandidates.length > 0) {
+                    const dailyTopKey = (chartsData.charts?.[lang]?.daily?.[0]?.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                    const weeklyTopKey = (weeklyCandidates[0]?.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                    const uniqueWeeklyCount = weeklyCandidates.filter(t => {
+                        const key = (t?.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                        return key && !dailyTitles.has(key);
+                    }).length;
+                    const cachedWeekly = chartsData.charts?.[lang]?.weekly || [];
+                    if (cachedWeekly.length > 0 && dailyTopKey && weeklyTopKey === dailyTopKey && uniqueWeeklyCount < 6) {
+                        // Avoid replacing a distinct cached feed with an effectively duplicated daily source.
+                        return false;
+                    }
+
                     // Preserve existing verified artworks & prioritize distinct ordering vs daily
                     const seenW = new Set();
                     const enrichedW = [];
@@ -978,6 +986,12 @@ module.exports = async (req, res) => {
             }
 
             const pid = SPOTIFY_TIMEFRAME_PLAYLIST_MAP[lang]?.[tf] || CHART_PLAYLIST_MAP[lang];
+            const dailyPid = SPOTIFY_TIMEFRAME_PLAYLIST_MAP[lang]?.daily;
+            if (tf === 'weekly' && pid && pid === dailyPid && weeklyCandidates.length === 0) {
+                // Keep the last distinct weekly snapshot when no independent weekly source is available.
+                // Re-labeling the daily source as weekly would report a false refresh and erase useful data.
+                return false;
+            }
             if (!pid) return false;
             try {
                 const embedRes = await fetchHttps(`https://open.spotify.com/embed/playlist/${pid}`);
@@ -1718,8 +1732,9 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                     return;
                 }
                 try {
-                    const { lookup } = await security.resolveAndVerifyPublicIp(targetUrl);
                     const targetU = new URL(targetUrl);
+                    const records = await security.resolveAndVerifyPublicIp(targetU.hostname);
+                    const lookup = security.createPinnedLookup(records);
                     const client = targetU.protocol === 'http:' ? http : https;
                     const reqHeaders = {
                         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
@@ -1741,8 +1756,14 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                             void fetchAndPipe(red, redirectCount + 1);
                             return;
                         }
+                        if (upstreamRes.statusCode < 200 || upstreamRes.statusCode >= 300) {
+                            upstreamRes.resume();
+                            res.writeHead(502, { 'Access-Control-Allow-Origin': '*' });
+                            res.end('Audio source returned an unsuccessful response');
+                            return;
+                        }
                         const upstreamCt = upstreamRes.headers['content-type'] || '';
-                        if (!security.isAudioContentTypeAllowed(upstreamCt, targetUrl)) {
+                        if (!security.isAudioContentTypeAllowed(upstreamCt)) {
                             upstreamRes.resume();
                             res.writeHead(415, { 'Access-Control-Allow-Origin': '*' });
                             res.end('Unsupported upstream media type');
@@ -1790,7 +1811,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
             });
-            res.end(JSON.stringify({ success: true, version: '9.3.1', build: 1796800000007, timestamp: Date.now() }));
+            res.end(JSON.stringify({ success: true, version: '9.3.2', build: 1796800000007, timestamp: Date.now() }));
             return;
         }
 
@@ -1804,7 +1825,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
                 status: 'healthy',
-                version: '9.3.1',
+                version: '9.3.2',
                 storage: 'device-local-only',
                 chartStore: chartStorage.getStorageBackendInfo()
             }));
@@ -1923,8 +1944,9 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                     return;
                 }
                 try {
-                    const { lookup } = await security.resolveAndVerifyPublicIp(targetUrl);
                     const parsedUrl = new URL(targetUrl);
+                    const records = await security.resolveAndVerifyPublicIp(parsedUrl.hostname);
+                    const lookup = security.createPinnedLookup(records);
                     const mod = parsedUrl.protocol === 'https:' ? https : http;
                     const dReq = mod.get(targetUrl, {
                         headers: {
@@ -1953,7 +1975,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                             return;
                         }
                         const upstreamCt = dRes.headers['content-type'] || '';
-                        if (!security.isAudioContentTypeAllowed(upstreamCt, targetUrl)) {
+                        if (!security.isAudioContentTypeAllowed(upstreamCt)) {
                             dRes.resume();
                             res.writeHead(415, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
                             res.end(JSON.stringify({ success: false, error: 'Unsupported upstream media type' }));
