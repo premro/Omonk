@@ -65,6 +65,16 @@ async function runSecurityTests() {
         assert.strictEqual(security.isSafeExternalHttpUrl('https://open.spotify.com/path', { allowedHosts: ['open.spotify.com'] }), true);
     });
 
+    await test('safeRequestRaw enforces exact request host allowlists before DNS', async () => {
+        await assert.rejects(
+            security.safeRequestRaw('https://untrusted.example/path', {
+                allowedHosts: ['open.spotify.com'],
+                timeoutMs: 100
+            }),
+            /Blocked unsafe or disallowed external URL/
+        );
+    });
+
     await test('DNS resolution blocks public-looking hostnames that resolve to private IPs', async () => {
         const dns = require('dns');
         const originalLookup = dns.promises.lookup;
