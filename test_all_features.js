@@ -1433,12 +1433,56 @@ async function runAllFeatureTests() {
                 return origHttpsGet.apply(https, args);
             };
 
+            const dns = require('dns');
+            const origDnsLookup = dns.promises.lookup;
+            dns.promises.lookup = async () => [{ address: '93.184.216.34', family: 4 }];
+
             https.request = (...args) => {
                 const first = args[0];
                 const urlStr = typeof first === 'string'
                     ? first
                     : (first instanceof URL ? first.href : `${first?.hostname || ''}${first?.path || ''}`);
                 const cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
+                if (urlStr.startsWith('open.spotify.com/get_access_token')) {
+                    makeMockResponse(200, { 'content-type': 'application/json' }, JSON.stringify({ accessToken: 'tok_mock_135' }), cb);
+                    return makeMockClientReq();
+                }
+                if (urlStr.startsWith('open.spotify.com/embed/playlist/pl135mock') || urlStr.startsWith('open.spotify.com/playlist/pl135mock')) {
+                    makeMockResponse(200, { 'content-type': 'text/html' }, '<html></html>', cb);
+                    return makeMockClientReq();
+                }
+                if (urlStr.startsWith('api.spotify.com/v1/playlists/pl135mock/tracks')) {
+                    makeMockResponse(200, { 'content-type': 'application/json' }, JSON.stringify({
+                        items: spItemsPage2,
+                        next: null,
+                        total: 135
+                    }), cb);
+                    return makeMockClientReq();
+                }
+                if (urlStr.startsWith('api.spotify.com/v1/playlists/pl135mock')) {
+                    makeMockResponse(200, { 'content-type': 'application/json' }, JSON.stringify({
+                        id: 'pl135mock',
+                        name: 'Mega 135 Spotify Hits',
+                        images: [{ url: 'https://image-cdn-fa.spotifycdn.com/playlist/cover135.jpg' }],
+                        tracks: {
+                            items: spItemsPage1,
+                            next: 'https://api.spotify.com/v1/playlists/pl135mock/tracks?offset=100&limit=100',
+                            total: 135
+                        }
+                    }), cb);
+                    return makeMockClientReq();
+                }
+                if (urlStr.startsWith('www.youtube.com/playlist?list=PLHTMLFALLBACK')) {
+                    const htmlData = {
+                        metadata: { playlistMetadataRenderer: { title: 'HTML Fallback Mix' } },
+                        contents: { playlistVideoListRenderer: { contents: [
+                            { playlistVideoRenderer: { videoId: 'vidHtmlOne11', title: { runs: [{ text: 'Love Today - Yenna Azhago' }] }, shortBylineText: { runs: [{ text: 'Siva C.' }] }, lengthSeconds: '245', thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/vidHtmlOne11/hqdefault.jpg' }] } } },
+                            { playlistVideoRenderer: { videoId: 'vidHtmlTwo22', title: { runs: [{ text: 'Yuvan Shankar Raja - Oru Naalil' }] }, shortBylineText: { runs: [{ text: 'Think Music' }] }, lengthSeconds: '310', thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/vidHtmlTwo22/hqdefault.jpg' }] } }
+                        ] } }
+                    };
+                    makeMockResponse(200, { 'content-type': 'text/html' }, `<html><script>var ytInitialData = ${JSON.stringify(htmlData)};</script></html>`, cb);
+                    return makeMockClientReq();
+                }
                 if (urlStr.includes('youtubei/v1/browse')) {
                     let reqBody = '';
                     const req = new EventEmitter();
@@ -1540,6 +1584,7 @@ async function runAllFeatureTests() {
         } finally {
             https.get = origHttpsGet;
             https.request = origHttpsRequest;
+            dns.promises.lookup = origDnsLookup;
         }
 
         // Client playback live artwork & metadata upgrade + // URL normalization
