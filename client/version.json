@@ -1,5 +1,5 @@
 {
-  "version": "9.3.6",
-  "build": "2026-12-30",
-  "description": "Playlist builder visibility, eight song typeahead suggestions, and responsive track rows."
+  "version": "9.3.7",
+  "build": "2026-12-31",
+  "description": "Full audit fixes: non-Vercel boot guard, mobile mini-player & header layout, tablet drawer breakpoint, 8 merged unique search suggestions, playlist rename/reorder/remove, theme polish & version sync."
 }

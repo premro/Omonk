@@ -1811,7 +1811,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
             });
-            res.end(JSON.stringify({ success: true, version: '9.3.6', build: 1796800000007, timestamp: Date.now() }));
+            res.end(JSON.stringify({ success: true, version: '9.3.7', build: 1796800000008, timestamp: Date.now() }));
             return;
         }
 
@@ -1825,7 +1825,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
                 status: 'healthy',
-                version: '9.3.6',
+                version: '9.3.7',
                 storage: 'device-local-only',
                 chartStore: chartStorage.getStorageBackendInfo()
             }));
@@ -2243,22 +2243,47 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                     }
                 }
 
+                // Deduplicate autocomplete tracks by id and title+artist
+                const seenSugKeys = new Set();
+                const uniqueTracks = [];
+                for (const tr of tracks) {
+                    const idKey = tr.id ? `id:${String(tr.id).toLowerCase()}` : '';
+                    const metaKey = `ta:${String(tr.title || '').toLowerCase().trim()}|${String(tr.artist || '').toLowerCase().trim()}`;
+                    if ((idKey && seenSugKeys.has(idKey)) || (tr.title && seenSugKeys.has(metaKey))) continue;
+                    if (idKey) seenSugKeys.add(idKey);
+                    if (tr.title) seenSugKeys.add(metaKey);
+                    uniqueTracks.push(tr);
+                    if (uniqueTracks.length >= 8) break;
+                }
+                tracks.length = 0;
+                tracks.push(...uniqueTracks);
+
                 const isIntlQuery = /shawn\s*mendes|camila\s*cabello|taylor\s*swift|ed\s*sheeran|billie\s*eilish|coldplay|the\s*weeknd/i.test(q);
-                if (tracks.length === 0 || isIntlQuery) {
+                if (tracks.length < 8 || isIntlQuery) {
                     try {
-                        const sResults = await searchEngine.searchAll(q, 6, reqLang);
+                        const sResults = await searchEngine.searchAll(q, 8, reqLang);
                         const sSongs = (sResults && sResults.songs) || [];
                         const sAlbums = (sResults && sResults.albums) || [];
-                        const fallbackTracks = tracks.length > 0 ? tracks : sSongs.slice(0, 5).map(s => ({
-                            id: s.id,
-                            title: s.title,
-                            artist: s.artist,
-                            album: s.album,
-                            artwork: s.artwork,
-                            duration: formatDuration(s.duration),
-                            source: 'Catalog Search',
-                            audioQuality: chartStorage.inferTruthfulQualityFromUrl(s.streamUrl, s.quality || '320 kbps AAC')
-                        }));
+                        const mergedTracks = [...tracks];
+                        for (const s of sSongs) {
+                            if (mergedTracks.length >= 8) break;
+                            const idKey = s.id ? `id:${String(s.id).toLowerCase()}` : '';
+                            const metaKey = `ta:${String(s.title || '').toLowerCase().trim()}|${String(s.artist || '').toLowerCase().trim()}`;
+                            if ((idKey && seenSugKeys.has(idKey)) || (s.title && seenSugKeys.has(metaKey))) continue;
+                            if (idKey) seenSugKeys.add(idKey);
+                            if (s.title) seenSugKeys.add(metaKey);
+                            mergedTracks.push({
+                                id: s.id,
+                                title: s.title,
+                                artist: s.artist,
+                                album: s.album,
+                                artwork: s.artwork,
+                                duration: formatDuration(s.duration),
+                                source: 'Catalog Search',
+                                audioQuality: chartStorage.inferTruthfulQualityFromUrl(s.streamUrl, s.quality || '320 kbps AAC')
+                            });
+                        }
+                        const fallbackTracks = mergedTracks;
                         const fallbackSuggestions = [...suggestions];
                         sSongs.forEach(s => {
                             if (s.title && !fallbackSuggestions.includes(s.title)) fallbackSuggestions.push(s.title);
