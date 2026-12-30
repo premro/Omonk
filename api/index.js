@@ -944,6 +944,18 @@ module.exports = async (req, res) => {
                     } catch (e) {}
                 }
                 if (weeklyCandidates.length > 0) {
+                    const dailyTopKey = (chartsData.charts?.[lang]?.daily?.[0]?.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                    const weeklyTopKey = (weeklyCandidates[0]?.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                    const uniqueWeeklyCount = weeklyCandidates.filter(t => {
+                        const key = (t?.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                        return key && !dailyTitles.has(key);
+                    }).length;
+                    const cachedWeekly = chartsData.charts?.[lang]?.weekly || [];
+                    if (cachedWeekly.length > 0 && dailyTopKey && weeklyTopKey === dailyTopKey && uniqueWeeklyCount < 6) {
+                        // Avoid replacing a distinct cached feed with an effectively duplicated daily source.
+                        return false;
+                    }
+
                     // Preserve existing verified artworks & prioritize distinct ordering vs daily
                     const seenW = new Set();
                     const enrichedW = [];
