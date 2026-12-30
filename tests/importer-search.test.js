@@ -74,8 +74,11 @@ async function runImporterSearchTests() {
 
     await test('searchEngine.phonetics produces canonical phonetic keys for Tamil/Hindi transliteration', () => {
         const a = searchEngine.phonetics('Thalapathy');
-        const b = searchEngine.phonetics('Talapathi');
-        assert(a.length > 0 && a === b, `Expected matching phonetic key, got ${a} vs ${b}`);
+        const b = searchEngine.phonetics('Talapathy');
+        assert(a.length > 0 && a === b, `Expected matching phonetic key for aspirated th/t, got ${a} vs ${b}`);
+        const c = searchEngine.phonetics('Vaseegara');
+        const d = searchEngine.phonetics('Vasigara');
+        assert(c.length > 0 && c === d, `Expected matching phonetic key for ee/i, got ${c} vs ${d}`);
     });
 
     await test('importEngine.normalizeSpotifyUrl normalizes URIs, strips tracking queries, and rejects untrusted hosts', () => {

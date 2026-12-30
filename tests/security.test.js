@@ -85,12 +85,16 @@ async function runSecurityTests() {
         }
     });
 
-    await test('RateLimiter enforces max window quota cleanly', () => {
+    await test('RateLimiter enforces max window quota cleanly via check() and allow()', () => {
         const rl = new security.RateLimiter({ windowMs: 5000, max: 2, maxEntries: 10 });
         const req = { headers: { 'x-forwarded-for': '203.0.113.10' } };
         assert.strictEqual(rl.check(req, 'test').allowed, true);
         assert.strictEqual(rl.check(req, 'test').allowed, true);
         assert.strictEqual(rl.check(req, 'test').allowed, false);
+        assert.strictEqual(rl.allow('sync:203.0.113.11'), true);
+        assert.strictEqual(rl.allow('sync:203.0.113.11'), true);
+        assert.strictEqual(rl.allow('sync:203.0.113.11'), false);
+        assert.strictEqual(security.getClientIp(req), '203.0.113.10');
     });
 
     await test('safeErrorMessage redacts local filesystem paths & applySecurityHeaders sets sandbox CSP', () => {

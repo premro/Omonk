@@ -746,7 +746,7 @@ module.exports = async (req, res) => {
                     res.end(JSON.stringify({ success: false, error: 'Rate limit exceeded. Try again shortly.' }));
                     return;
                 }
-                if (process.env.PIANO_ADMIN_SECRET && !security.isAuthorizedWithEnv(req, 'PIANO_ADMIN_SECRET')) {
+                if (process.env.PIANO_ADMIN_SECRET && !security.isAuthorizedWithEnv(req, ['PIANO_ADMIN_SECRET']).authorized) {
                     res.writeHead(401, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
                     res.end(JSON.stringify({ success: false, error: 'Unauthorized transcription write' }));
                     return;
@@ -1139,7 +1139,8 @@ module.exports = async (req, res) => {
             const reqTimeframe = (u.searchParams.get('timeframe') || defaultTf).toLowerCase();
             const wantsForce = u.searchParams.get('force') === 'true';
 
-            if (wantsForce && !security.isAuthorizedWithEnv(req, 'CRON_SECRET')) {
+            const syncAuth = security.isAuthorizedWithEnv(req, ['CRON_SECRET', 'OMONK_SYNC_TOKEN']);
+            if (wantsForce && !syncAuth.authorized) {
                 res.writeHead(401, {
                     'Content-Type': 'application/json',
                     'Access-Control-Allow-Origin': '*',
@@ -1152,7 +1153,7 @@ module.exports = async (req, res) => {
                 return;
             }
 
-            const isAuthorizedCron = security.isAuthorizedWithEnv(req, 'CRON_SECRET');
+            const isAuthorizedCron = syncAuth.authorized;
             if (!isAuthorizedCron && !syncRateLimiter.allow(`sync:${clientIp}`)) {
                 res.writeHead(429, {
                     'Content-Type': 'application/json',

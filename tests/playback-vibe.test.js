@@ -181,7 +181,7 @@ async function runPlaybackVibeTests() {
         assert.strictEqual(ok, true);
         assert(sandbox.ProfileManager.getBlockedTrackIds().includes('dislike_101'));
         assert(sandbox.ProfileManager.getBlockedTrackTitles().includes('unwanted song'));
-        const taste = sandbox.ProfileManager.getUserTasteProfile();
+        const taste = sandbox.ProfileManager.getUserTaste();
         assert(taste.blockedTracks.includes('dislike_101'));
         assert(taste.blockedTrackTitles.includes('unwanted song'));
     });

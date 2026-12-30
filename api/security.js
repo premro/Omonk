@@ -381,18 +381,30 @@ async function safeRequestRaw(rawUrl, options = {}) {
     throw new Error('Too many redirects');
 }
 
+function getClientIp(req) {
+    const fwd = String(req?.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+    return fwd || req?.socket?.remoteAddress || 'unknown';
+}
+
 function readJsonBody(req, maxBytes = 128 * 1024) {
-    return new Promise((resolve) => {
-        if (req.body && typeof req.body === 'object') {
-            return resolve({ ok: true, data: req.body });
+    return new Promise((resolve, reject) => {
+        if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
+            return resolve(req.body);
         }
         const chunks = [];
         let total = 0;
         let settled = false;
-        const finish = (payload) => {
+        const fail = (statusCode, message) => {
             if (settled) return;
             settled = true;
-            resolve(payload);
+            const err = new Error(message);
+            err.statusCode = statusCode;
+            reject(err);
+        };
+        const succeed = (data) => {
+            if (settled) return;
+            settled = true;
+            resolve(data);
         };
         req.on('data', (chunk) => {
             if (settled) return;
@@ -400,7 +412,7 @@ function readJsonBody(req, maxBytes = 128 * 1024) {
             total += buf.length;
             if (total > maxBytes) {
                 try { req.destroy(); } catch (e) {}
-                finish({ ok: false, status: 413, error: 'Request payload too large' });
+                fail(413, 'Request payload too large');
                 return;
             }
             chunks.push(buf);
@@ -408,18 +420,18 @@ function readJsonBody(req, maxBytes = 128 * 1024) {
         req.on('end', () => {
             if (settled) return;
             const raw = Buffer.concat(chunks).toString('utf8').trim();
-            if (!raw) return finish({ ok: true, data: {} });
+            if (!raw) return succeed({});
             try {
                 const parsed = JSON.parse(raw);
                 if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                    return finish({ ok: false, status: 400, error: 'JSON object body required' });
+                    return fail(400, 'JSON object body required');
                 }
-                return finish({ ok: true, data: parsed });
+                return succeed(parsed);
             } catch (e) {
-                return finish({ ok: false, status: 400, error: 'Invalid JSON body' });
+                return fail(400, 'Invalid JSON body');
             }
         });
-        req.on('error', () => finish({ ok: false, status: 400, error: 'Malformed request stream' }));
+        req.on('error', () => fail(400, 'Malformed request stream'));
     });
 }
 
@@ -447,10 +459,11 @@ function extractBearerOrHeaderSecret(req, headerNames = []) {
 }
 
 function isAuthorizedWithEnv(req, envKeys = ['CRON_SECRET']) {
+    const keys = Array.isArray(envKeys) ? envKeys : [envKeys];
     const provided = extractBearerOrHeaderSecret(req, ['x-cron-secret', 'x-omonk-secret', 'x-admin-secret']);
     if (!provided) return { configured: false, authorized: false };
     let anyConfigured = false;
-    for (const key of envKeys) {
+    for (const key of keys) {
         const expected = String(process.env[key] || '').trim();
         if (expected) {
             anyConfigured = true;
@@ -463,7 +476,8 @@ function isAuthorizedWithEnv(req, envKeys = ['CRON_SECRET']) {
 }
 
 function hasAnyEnvSecret(envKeys = ['CRON_SECRET']) {
-    return envKeys.some(k => Boolean(String(process.env[k] || '').trim()));
+    const keys = Array.isArray(envKeys) ? envKeys : [envKeys];
+    return keys.some(k => Boolean(String(process.env[k] || '').trim()));
 }
 
 class RateLimiter {
@@ -475,14 +489,11 @@ class RateLimiter {
     }
 
     getClientKey(req, suffix = '') {
-        const fwd = String(req?.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
-        const ip = fwd || req?.socket?.remoteAddress || 'unknown';
-        return `${ip}:${suffix}`;
+        return `${getClientIp(req)}:${suffix}`;
     }
 
-    check(req, suffix = '') {
+    _checkBucketKey(key) {
         const now = Date.now();
-        const key = this.getClientKey(req, suffix);
         let entry = this.buckets.get(key);
         if (!entry || (now - entry.windowStart) >= this.windowMs) {
             entry = { windowStart: now, count: 0 };
@@ -501,16 +512,31 @@ class RateLimiter {
             resetAt: entry.windowStart + this.windowMs
         };
     }
+
+    check(req, suffix = '') {
+        const key = typeof req === 'string' ? req : this.getClientKey(req, suffix);
+        return this._checkBucketKey(key);
+    }
+
+    allow(keyOrReq, suffix = '') {
+        return this.check(keyOrReq, suffix).allowed;
+    }
 }
 
-function applySecurityHeaders(headers = {}, { isMediaProxy = false } = {}) {
-    const out = Object.assign({}, headers, {
-        'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'strict-origin-when-cross-origin'
-    });
+function applySecurityHeaders(target = {}, { isMediaProxy = false } = {}) {
+    const isRes = Boolean(target && typeof target.setHeader === 'function');
+    const out = isRes ? {} : Object.assign({}, target);
+    out['X-Content-Type-Options'] = 'nosniff';
+    out['Referrer-Policy'] = 'strict-origin-when-cross-origin';
     if (isMediaProxy) {
         out['Content-Security-Policy'] = "default-src 'none'; sandbox";
         out['X-Frame-Options'] = 'DENY';
+    }
+    if (isRes) {
+        for (const [k, v] of Object.entries(out)) {
+            try { target.setHeader(k, v); } catch (e) {}
+        }
+        return target;
     }
     return out;
 }
@@ -536,6 +562,7 @@ module.exports = {
     createPinnedLookup,
     isAudioContentTypeAllowed,
     safeRequestRaw,
+    getClientIp,
     readJsonBody,
     timingSafeSecretEquals,
     isAuthorizedWithEnv,
