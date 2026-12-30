@@ -154,6 +154,69 @@ async function runImporterSearchTests() {
         assert.strictEqual(sandbox.Importer.getPlaylistById(pl.id).tracks.length, 3);
     });
 
+    await test('Spotify and YouTube multi-track imports each create one playlist with all tracks', async () => {
+        const { sandbox } = createImporterSandbox(async (url) => {
+            if (String(url).includes('/api/import/spotify')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        success: true,
+                        type: 'playlist',
+                        title: 'Spotify Road Trip',
+                        artwork: 'https://art.example/spotify-cover.jpg',
+                        tracks: [
+                            { id: 'sp_1', title: 'Track One', artist: 'Artist One', streamUrl: 'https://audio.example/one.mp4' },
+                            { id: 'sp_2', title: 'Track Two', artist: 'Artist Two', streamUrl: 'https://audio.example/two.mp4' },
+                            { id: 'sp_3', title: 'Track Three', artist: 'Artist Three', streamUrl: 'https://audio.example/three.mp4' }
+                        ]
+                    })
+                };
+            }
+            if (String(url).includes('/api/import/youtube')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        success: true,
+                        title: 'YouTube Study Mix',
+                        artwork: 'https://art.example/youtube-cover.jpg',
+                        tracks: [
+                            { id: 'yt_1', title: 'Video One', artist: 'Artist One', streamUrl: 'https://audio.example/one.mp4' },
+                            { id: 'yt_2', title: 'Video Two', artist: 'Artist Two', streamUrl: 'https://audio.example/two.mp4' }
+                        ]
+                    })
+                };
+            }
+            return { ok: false, status: 404, json: async () => ({}) };
+        });
+
+        const spotifyPlaylist = await sandbox.Importer.importSpotify('https://open.spotify.com/playlist/road-trip');
+        assert.strictEqual(spotifyPlaylist.tracks.length, 3);
+        assert.strictEqual(sandbox.Importer.playlists.length, 1, 'Spotify import must create one playlist, not one playlist per track');
+        assert.strictEqual(sandbox.Importer.playlists[0].name, 'Spotify Road Trip');
+
+        const youtubePlaylist = await sandbox.Importer.importYouTube('https://www.youtube.com/playlist?list=study-mix');
+        assert.strictEqual(youtubePlaylist.tracks.length, 2);
+        assert.strictEqual(sandbox.Importer.playlists.length, 2, 'YouTube import must create one additional playlist');
+        assert.strictEqual(sandbox.Importer.playlists[0].name, 'YouTube Study Mix');
+        assert.deepStrictEqual(Array.from(sandbox.Importer.playlists[0].tracks, track => track.id), ['yt_1', 'yt_2']);
+        assert.deepStrictEqual(Array.from(sandbox.Importer.playlists[1].tracks, track => track.id), ['sp_1', 'sp_2', 'sp_3']);
+    });
+
+    await test('YouTube importer refuses to save a success response with no tracks', async () => {
+        const { sandbox } = createImporterSandbox(async () => ({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, title: 'Empty YouTube Playlist', tracks: [] })
+        }));
+        await assert.rejects(
+            () => sandbox.Importer.importYouTube('https://www.youtube.com/playlist?list=empty'),
+            /No tracks were found/
+        );
+        assert.strictEqual(sandbox.Importer.playlists.length, 0);
+    });
+
     await test('PlaylistImporter reports failed local persistence and queues IndexedDB fallback', () => {
         const { sandbox } = createImporterSandbox();
         sandbox.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
