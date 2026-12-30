@@ -1338,6 +1338,8 @@ async function runAllFeatureTests() {
             return req;
         };
 
+        const dns = require('dns');
+        const origDnsLookup = dns.promises.lookup;
         try {
             // 1. Mock Spotify API (>100 tracks across 2 pages) & YouTube HTML fallback
             const spItemsPage1 = Array.from({ length: 100 }, (_, i) => ({
@@ -1433,8 +1435,6 @@ async function runAllFeatureTests() {
                 return origHttpsGet.apply(https, args);
             };
 
-            const dns = require('dns');
-            const origDnsLookup = dns.promises.lookup;
             dns.promises.lookup = async () => [{ address: '93.184.216.34', family: 4 }];
 
             https.request = (...args) => {
