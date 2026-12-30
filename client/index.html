@@ -85,6 +85,40 @@
     <script defer src="/_vercel/insights/script.js" onerror="window.__omonkVaLoadFailed=true"></script>
 </head>
 <body>
+<style>
+.omonk-boot-status{min-height:min(58vh,520px);display:grid;align-content:center;justify-items:center;gap:12px;padding:48px 24px;color:var(--text-primary,#f4f0e8);text-align:center}
+.omonk-boot-status__mark{width:58px;height:58px;display:grid;place-items:center;border:1px solid rgba(220,184,129,.35);border-radius:18px;color:#dcb881;font-size:34px;background:rgba(220,184,129,.08)}
+.omonk-boot-status h2{margin:0;font-size:clamp(20px,3vw,28px)}.omonk-boot-status p{margin:0;max-width:420px;color:var(--text-muted,#a9a39a)}
+.omonk-boot-status__loader{width:32px;height:32px;margin-top:8px;border:3px solid rgba(220,184,129,.2);border-top-color:#dcb881;border-radius:50%;animation:omonkBootSpin .8s linear infinite}
+.omonk-boot-status[data-state="error"]{align-content:center;border:1px solid rgba(220,120,100,.28);border-radius:20px;margin:24px;min-height:320px;background:rgba(120,50,40,.08)}
+.omonk-boot-status[data-state="error"] .omonk-boot-status__loader{display:none}
+.omonk-boot-status__detail{max-width:min(680px,100%);overflow-wrap:anywhere;padding:12px 14px;border-radius:12px;color:#f0b8a8;background:rgba(120,50,40,.12);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;text-align:left}
+.omonk-boot-status__retry{border:0;border-radius:999px;padding:11px 18px;color:#171411;background:#dcb881;font-weight:700;cursor:pointer}
+@keyframes omonkBootSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.omonk-boot-status__loader{animation:none}}
+</style>
+<script>
+(function(){
+let bootReady=false,failureShown=false;
+function showFailure(headline,detail){
+ if(bootReady||failureShown)return;
+ const panel=document.getElementById('omonkBootStatus');if(!panel)return;
+ failureShown=true;panel.dataset.state='error';panel.setAttribute('role','alert');panel.replaceChildren();
+ const title=document.createElement('h2');title.textContent=headline||'Omonk could not finish loading';
+ const message=document.createElement('p');message.textContent='The app did not finish starting. Your saved playlists and device data have not been cleared.';
+ const info=document.createElement('div');info.className='omonk-boot-status__detail';info.textContent=String(detail||'No additional diagnostic details were provided.').slice(0,500);
+ const retry=document.createElement('button');retry.type='button';retry.className='omonk-boot-status__retry';retry.textContent='Reload Omonk';retry.addEventListener('click',()=>window.location.reload());
+ panel.append(title,message,info,retry);console.error('[Omonk boot] Startup failure:',detail);
+}
+window.__omonkBootReady=function(){bootReady=true;document.getElementById('omonkBootStatus')?.remove()};
+window.addEventListener('error',event=>{
+ const target=event.target;
+ if(target&&target!==window){const url=target.src||target.href||'';if(url&&/\.(?:js|mjs)(?:\?|$)/i.test(url))showFailure('A required Omonk module did not load',url);return}
+ showFailure('Omonk encountered a startup error',event.message||'An unexpected script error occurred.');
+},true);
+window.addEventListener('unhandledrejection',event=>showFailure('Omonk could not complete startup',event.reason&&(event.reason.message||String(event.reason))));
+window.setTimeout(()=>{if(!bootReady)showFailure('Omonk is taking too long to start','The application boot sequence did not complete within 20 seconds.')},20000);
+})();
+</script>
     <!-- Warm Smoked Obsidian Ambient Orbs (Champagne Gold, Warm Coral, Warm Sand) -->
     <div class="ambient-glow"></div>
     <div class="ambient-orbs" aria-hidden="true">
@@ -298,6 +332,12 @@
             <div class="viewport-body">
                 <!-- Scrollable View Container -->
                 <div class="content-scroll" id="contentScroll">
+                    <section id="omonkBootStatus" class="omonk-boot-status" role="status" aria-live="polite">
+                        <div class="omonk-boot-status__mark" aria-hidden="true">♪</div>
+                        <h2>Opening your music space</h2>
+                        <p>Loading Omonk modules and your library…</p>
+                        <div class="omonk-boot-status__loader" aria-hidden="true"></div>
+                    </section>
                     <!-- Dynamically rendered views -->
                 </div>
 
