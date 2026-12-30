@@ -354,7 +354,7 @@ async function safeRequestRaw(rawUrl, options = {}) {
                         res.destroy(new Error('Upstream response exceeded size limit'));
                         return;
                     }
-                    chunks.push(chunk);
+                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
                 });
                 res.on('end', () => {
                     resolve({

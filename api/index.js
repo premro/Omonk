@@ -794,15 +794,11 @@ module.exports = async (req, res) => {
 
         // 0. Sync Charts Endpoint (Daily, Weekly, Monthly across all languages via Spotify + JioSaavn + Apple Music RSS)
         const persistChartsSnapshot = async () => {
-            await chartStorage.writeChartsSnapshot({
-                charts: chartsData.charts,
-                artists: chartsData.artists,
-                languages: chartsData.languages,
-                _lastSyncAt: LAST_CHART_SYNC_AT,
-                _syncMap: Object.fromEntries(LAST_CHART_SYNC_MAP.entries())
-            }, {
-                localBundledPath: require('path').join(__dirname, 'chartsData.json')
-            });
+            return chartStorage.persistChartsSnapshot(
+                chartsData,
+                LAST_CHART_SYNC_AT,
+                LAST_CHART_SYNC_MAP
+            );
         };
 
         const saavnPlaylistCache = new Map();
