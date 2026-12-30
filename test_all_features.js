@@ -400,6 +400,7 @@ async function runAllFeatureTests() {
     // Keep the simulated playhead at the beginning; a real browser resets it on src changes.
     fakeAudio.currentTime = 0;
     sandbox.AudioPlayer.audio.currentTime = 0;
+    await new Promise(r => setTimeout(r, 100));
     await registeredHandlers.previoustrack();
     await new Promise(r => setTimeout(r, 10));
     const afterPrev2 = sandbox.AudioPlayer.getCurrentTrack();
