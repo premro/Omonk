@@ -974,6 +974,12 @@ module.exports = async (req, res) => {
             }
 
             const pid = SPOTIFY_TIMEFRAME_PLAYLIST_MAP[lang]?.[tf] || CHART_PLAYLIST_MAP[lang];
+            const dailyPid = SPOTIFY_TIMEFRAME_PLAYLIST_MAP[lang]?.daily;
+            if (tf === 'weekly' && pid && pid === dailyPid && weeklyCandidates.length === 0) {
+                // Keep the last distinct weekly snapshot when no independent weekly source is available.
+                // Re-labeling the daily source as weekly would report a false refresh and erase useful data.
+                return false;
+            }
             if (!pid) return false;
             try {
                 const embedRes = await fetchHttps(`https://open.spotify.com/embed/playlist/${pid}`);
