@@ -1,5 +1,5 @@
 {
-  "version": "9.3.4",
+  "version": "9.3.5",
   "build": "2026-12-30",
-  "description": "Startup and Browse reliability, improved search relevance, mobile playback handoff, playlist import safeguards, persistence diagnostics, and scheduled sync security."
+  "description": "Fixed shared track row rendering for blocked ID arrays across Home, Charts, Liked Songs, and search filters."
 }

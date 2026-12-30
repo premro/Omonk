@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lossless-studio-v9.3.4';
+const CACHE_NAME = 'lossless-studio-v9.3.5';
 const ASSETS = [
   './',
   './index.html',

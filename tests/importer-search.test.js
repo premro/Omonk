@@ -251,6 +251,35 @@ async function runImporterSearchTests() {
         assert(artistFirst > sandbox.scoreSearchTrackRelevance(unrelated, 'Harris Jayaraj Vaseegara'));
     });
 
+    await test('Track renderer normalizes blocked track ID arrays before using Set.has', () => {
+        const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
+        const helperStart = appJs.indexOf('    function normalizeBlockedTrackIds(value) {');
+        const helperEnd = appJs.indexOf('    // Helper: HTML Generator for Track Rows', helperStart);
+        const rendererStart = appJs.indexOf('    function renderTrackRowsHtml(tracks, isOfflineView = false) {');
+        const rendererEnd = appJs.indexOf('    // Stream URL Resolution & Metadata Normalization', rendererStart);
+        assert(helperStart >= 0 && helperEnd > helperStart, 'Expected blocked ID normalizer');
+        assert(rendererStart > helperEnd && rendererEnd > rendererStart, 'Expected track row renderer');
+        const sandbox = { Set, Array, String };
+        vm.createContext(sandbox);
+        vm.runInContext(
+            appJs.slice(helperStart, helperEnd) + '\nthis.normalizeBlockedTrackIds = normalizeBlockedTrackIds;',
+            sandbox
+        );
+
+        const fromArray = sandbox.normalizeBlockedTrackIds(['track-a', 42, '', null]);
+        assert.strictEqual(fromArray.has('track-a'), true);
+        assert.strictEqual(fromArray.has('42'), true);
+        assert.strictEqual(fromArray.has(''), false);
+        assert.strictEqual(fromArray.has('null'), false);
+
+        const fromSet = sandbox.normalizeBlockedTrackIds(new Set(['track-b']));
+        assert.strictEqual(fromSet.has('track-b'), true);
+
+        const renderer = appJs.slice(rendererStart, rendererEnd);
+        assert(renderer.includes('const blockedIds = normalizeBlockedTrackIds('));
+        assert(renderer.includes('blockedIds.has(tid)'));
+    });
+
     await test('Browse category failures and empty results render retryable states', () => {
         const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
         const start = appJs.indexOf('async function renderBrowseView()');
@@ -263,14 +292,14 @@ async function runImporterSearchTests() {
         assert(browseSource.includes('if (!res.ok) throw new Error'));
     });
 
-    await test('Frontend index.html & app.js preserve v9.3.4, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
+    await test('Frontend index.html & app.js preserve v9.3.5, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
         const html = fs.readFileSync(path.join(__dirname, '..', 'client', 'index.html'), 'utf8');
         const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
 
         assert(html.includes('https://buymeacoffee.com/premro'), 'Buy Me a Coffee URL must match verbatim');
         assert(html.includes('id="playerDislikeBtn"'), 'Dislike button must exist in player bar');
         assert(!/\bonerror\s*=\s*['"]/i.test(appJs), 'client/app.js must not contain inline onerror HTML sinks');
-        assert(appJs.includes('CURRENT_APP_VERSION = "9.3.4"'), 'app.js CURRENT_APP_VERSION must be 9.3.4');
+        assert(appJs.includes('CURRENT_APP_VERSION = "9.3.5"'), 'app.js CURRENT_APP_VERSION must be 9.3.5');
         assert(appJs.includes('function escapeHtml(') && appJs.includes('function sanitizeUrl('));
         assert(appJs.includes('dislikeTrack'));
         assert(appJs.includes("const list = document.createElement('div')") && appJs.includes("title.textContent = String(track?.title || track?.name || 'Unknown track')"), 'search fallback must render returned songs with safe DOM text');
