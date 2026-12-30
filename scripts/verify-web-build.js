@@ -89,6 +89,28 @@ for (const asset of precacheAssets) {
     }
 }
 
+
+if (manifest.version && manifest.version !== pkg.version) {
+    throw new Error(`Manifest version mismatch: package.json=${pkg.version} vs client/manifest.json=${manifest.version}`);
+}
+for (const icon of manifest.icons || []) {
+    const iconQ = new URLSearchParams((icon.src || '').split('?')[1] || '').get('v');
+    if (iconQ && iconQ !== pkg.version) {
+        throw new Error(`Manifest icon version mismatch for ${icon.src}: expected ${pkg.version}`);
+    }
+}
+const apiIndexSrc = fs.readFileSync(path.join(root, 'api/index.js'), 'utf8');
+if (!apiIndexSrc.includes(`version: '${pkg.version}'`)) {
+    throw new Error(`api/index.js version mismatch: expected ${pkg.version}`);
+}
+for (const match of html.matchAll(/(?:href|src)=["']([^"']+\?v=([^"'&]+))["']/g)) {
+    const refUrl = match[1];
+    const refVer = match[2];
+    if (refVer !== pkg.version) {
+        throw new Error(`index.html asset version mismatch for ${refUrl}: expected ${pkg.version}`);
+    }
+}
+
 JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
 JSON.parse(fs.readFileSync(path.join(root, 'capacitor.config.json'), 'utf8'));
 console.log(`Omonk v${pkg.version} web deployment assets, script graph and service worker precache verified.`);

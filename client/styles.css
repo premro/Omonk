@@ -6524,16 +6524,16 @@ body {
 }
 
 .sidebar .nav-item.active {
-    background: linear-gradient(135deg, rgba(0, 210, 255, 0.25) 0%, rgba(168, 85, 247, 0.35) 100%) !important;
-    border: 1px solid rgba(0, 210, 255, 0.6) !important;
-    color: #ffffff !important;
-    font-weight: 600 !important;
-    box-shadow: 0 0 18px rgba(0, 210, 255, 0.3), inset 0 0 10px rgba(168, 85, 247, 0.2) !important;
+    background: linear-gradient(135deg, rgba(232, 197, 123, 0.22) 0%, rgba(240, 123, 99, 0.12) 100%) !important;
+    border: 1px solid rgba(232, 197, 123, 0.45) !important;
+    color: #FAF6EE !important;
+    font-weight: 700 !important;
+    box-shadow: inset 0 1px 0 rgba(255, 248, 232, 0.24), 0 8px 20px rgba(0, 0, 0, 0.28) !important;
 }
 
 .sidebar .nav-item.active .nav-icon {
-    color: #00f0ff !important;
-    filter: drop-shadow(0 0 6px rgba(0, 240, 255, 0.7));
+    color: #F4DAA0 !important;
+    filter: drop-shadow(0 0 6px rgba(232, 197, 123, 0.45));
 }
 
 @media (min-width: 769px) {
@@ -7124,9 +7124,9 @@ body {
    SPOTIFY-PARITY RIGHT SIDE PANEL (NOW PLAYING VIEW & QUEUE)
    ========================================================================== */
 
-@media (min-width: 1024px) {
+@media (min-width: 1200px) {
     .side-panel {
-        width: 360px !important;
+        width: 340px !important;
         background: #121212 !important;
         border-left: 1px solid rgba(255, 255, 255, 0.08) !important;
         display: flex !important;
@@ -10524,4 +10524,391 @@ textarea:focus-visible {
 @media (max-width: 1100px) {
     .content-scroll { padding: 18px 18px 28px; gap: 16px; }
     .bulk-playlist-bar { max-width: min(94vw, 620px); flex-wrap: wrap; border-radius: 18px; }
+}
+
+
+/* ============================================================================
+   v9.3.7: Unified Responsive Polish (Header, Side Panel, Mobile Player, Rows)
+   ============================================================================ */
+
+/* Playlist detail row management (move up/down/remove for owned playlists) */
+.playlist-row-manage {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: 4px;
+    padding-left: 4px;
+    border-left: 1px solid rgba(255, 244, 224, 0.12);
+}
+.playlist-manage-btn {
+    font-size: 12px !important;
+    opacity: 0.78;
+    min-width: 24px !important;
+    width: 24px !important;
+    height: 28px !important;
+}
+.playlist-manage-btn:hover:not(:disabled) {
+    opacity: 1;
+    color: #F4DAA0 !important;
+}
+.playlist-manage-btn:disabled {
+    opacity: 0.25;
+    cursor: default;
+}
+.playlist-remove-btn:hover {
+    color: #fca5a5 !important;
+}
+
+/* Desktop & Laptop: protect search box width so placeholder and queries stay readable */
+@media (min-width: 769px) {
+    .sidebar {
+        overflow-y: auto;
+        scrollbar-width: thin;
+    }
+    .top-header {
+        height: auto !important;
+        min-height: 64px !important;
+        padding: 10px 16px !important;
+        gap: 10px !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+    }
+    .search-box {
+        flex: 1 1 280px !important;
+        min-width: 230px !important;
+        max-width: 480px !important;
+    }
+    .header-actions {
+        display: flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        scrollbar-width: none !important;
+        min-width: 0 !important;
+    }
+    .header-actions::-webkit-scrollbar {
+        display: none;
+    }
+    .header-pill {
+        padding: 5px 9px !important;
+        font-size: 11.5px !important;
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+    }
+    .offline-toggle-container {
+        font-size: 11.5px !important;
+        gap: 5px !important;
+        flex-shrink: 0 !important;
+    }
+    .player-main-row {
+        grid-template-columns: minmax(310px, 385px) minmax(240px, 1fr) auto !important;
+        gap: 12px !important;
+        align-items: center !important;
+    }
+    .player-now-playing {
+        min-width: 0 !important;
+    }
+    .player-track-info {
+        min-width: 0 !important;
+    }
+    .player-track-title,
+    .player-track-artist {
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+    }
+    .player-badge-pill {
+        max-width: 100% !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+    }
+}
+
+/* Laptop / Medium Desktop (<= 1520px): keep header clean in two balanced rows instead of crushing search */
+@media (min-width: 769px) and (max-width: 1520px) {
+    .top-header .search-box {
+        flex: 1 1 320px !important;
+        max-width: 100% !important;
+    }
+    .top-header .header-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+    .player-right .visualizer-canvas {
+        display: none !important;
+    }
+}
+
+/* Tablet & Small Laptop (< 1200px): side panel behaves as a clean slide-over drawer, never overlapping header */
+@media (max-width: 1199px) {
+    .viewport-body {
+        position: relative;
+        overflow: hidden;
+    }
+    .side-panel {
+        position: fixed !important;
+        top: 0 !important;
+        right: 0 !important;
+        bottom: 84px !important;
+        width: min(360px, 92vw) !important;
+        max-width: 92vw !important;
+        z-index: 940 !important;
+        transform: translateX(100%) !important;
+        transition: transform 0.24s ease, opacity 0.24s ease !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        box-shadow: -16px 0 40px rgba(0, 0, 0, 0.55) !important;
+    }
+    .side-panel:not(.collapsed) {
+        transform: translateX(0) !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+    }
+    .side-panel.collapsed {
+        display: none !important;
+    }
+}
+
+/* Tablet footer player bar: keep track info readable & controls unclipped */
+@media (min-width: 769px) and (max-width: 1120px) {
+    .player-main-row {
+        grid-template-columns: minmax(210px, 260px) minmax(220px, 1fr) auto !important;
+        gap: 8px !important;
+    }
+    .player-now-playing #playerShareBtn,
+    .player-now-playing #playerDislikeBtn {
+        display: none !important;
+    }
+    .player-right #openMiniplayerBtn,
+    .player-right .volume-slider {
+        display: none !important;
+    }
+}
+
+/* Mobile (<= 768px): never show fake OS clock bar, never clip header/hero/miniplayer controls */
+@media (max-width: 768px) {
+    .platform-status-bar {
+        display: none !important;
+    }
+    .top-header {
+        box-sizing: border-box !important;
+        width: 100% !important;
+        max-width: 100vw !important;
+        overflow: hidden !important;
+        padding: max(8px, env(safe-area-inset-top, 0px)) 12px 10px !important;
+    }
+    .mobile-brand-bar {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        box-sizing: border-box !important;
+    }
+    .mobile-brand-logo-wrap {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+    }
+    .mobile-brand-actions {
+        flex: 0 0 auto !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+        max-width: 56% !important;
+    }
+    .mobile-sync-btn,
+    .mobile-tools-toggle {
+        padding: 5px 9px !important;
+        font-size: 11px !important;
+        min-height: 32px !important;
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+    }
+    .omonk-hero-banner {
+        overflow: hidden !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+    .hero-audio-spec-pill,
+    .hero-badges-row {
+        max-width: 100% !important;
+        flex-wrap: wrap !important;
+        white-space: normal !important;
+        line-height: 1.3 !important;
+        box-sizing: border-box !important;
+    }
+    .for-you-cards-grid {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+    }
+    .for-you-card {
+        min-width: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+        overflow: hidden !important;
+    }
+
+    /* Mobile floating mini-player: Artwork + Title/Artist + Like + Prev / Play / Next ALWAYS visible */
+    .player-bar {
+        position: fixed !important;
+        left: 10px !important;
+        right: 10px !important;
+        width: auto !important;
+        max-width: calc(100vw - 20px) !important;
+        overflow: hidden !important;
+        box-sizing: border-box !important;
+        border-radius: 18px !important;
+        padding: 7px 10px !important;
+        bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    .player-bar .player-main-row {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+    .player-bar .player-now-playing {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        overflow: hidden !important;
+    }
+    .player-bar .player-art-wrap,
+    .player-bar .player-art {
+        width: 38px !important;
+        height: 38px !important;
+        min-width: 38px !important;
+        flex: 0 0 38px !important;
+        border-radius: 8px !important;
+    }
+    .player-bar .player-track-info {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+    }
+    .player-bar .player-track-title {
+        font-size: 13px !important;
+        line-height: 1.2 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+    .player-bar .player-track-artist {
+        font-size: 11px !important;
+        line-height: 1.2 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+    .player-bar .player-badge-pill,
+    .player-bar #playerDislikeBtn,
+    .player-bar #playerAddToPlaylistBtn,
+    .player-bar #playerShareBtn,
+    .player-bar #playerMobileDownloadBtn,
+    .player-bar #shuffleBtn,
+    .player-bar #repeatBtn,
+    .player-bar .scrubber-container,
+    .player-bar .player-right {
+        display: none !important;
+    }
+    .player-bar #playerLikeBtn {
+        flex: 0 0 30px !important;
+        width: 30px !important;
+        min-width: 30px !important;
+        height: 36px !important;
+        min-height: 36px !important;
+        padding: 0 !important;
+    }
+    .player-bar .player-center {
+        flex: 0 0 auto !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        width: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .player-bar .control-buttons {
+        display: flex !important;
+        align-items: center !important;
+        gap: 2px !important;
+        margin: 0 !important;
+        flex-wrap: nowrap !important;
+    }
+    .player-bar #prevBtn,
+    .player-bar #nextBtn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 32px !important;
+        min-width: 32px !important;
+        height: 36px !important;
+        min-height: 36px !important;
+        flex: 0 0 32px !important;
+        padding: 0 !important;
+    }
+    .player-bar #playPauseBtn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 38px !important;
+        min-width: 38px !important;
+        height: 38px !important;
+        min-height: 38px !important;
+        flex: 0 0 38px !important;
+        padding: 0 !important;
+    }
+
+    /* Clean mobile bottom navigation alignment */
+    .mobile-bottom-nav {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-around !important;
+        width: auto !important;
+    }
+    .mobile-nav-item {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        text-align: center !important;
+    }
+    .mobile-nav-item .nav-icon {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        margin: 0 auto !important;
+    }
+
+    .playlist-row-manage {
+        margin-left: 2px;
+        padding-left: 2px;
+    }
+    .side-panel {
+        bottom: calc(134px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+}
+
+/* Improved touch targets inside narrower container-query track rows */
+@container content-pane (max-width: 620px) {
+    .track-actions .action-icon-btn {
+        width: 28px !important;
+        min-width: 28px !important;
+        height: 32px !important;
+        flex-basis: 28px !important;
+    }
 }

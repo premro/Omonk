@@ -174,6 +174,37 @@ class PlaylistImporter {
         this.savePlaylists();
     }
 
+    renamePlaylist(id, newName, newDescription = undefined) {
+        const pl = this.getPlaylistById(id);
+        if (!pl) return { success: false, reason: 'Playlist not found' };
+        const cleanName = String(newName || '').trim();
+        if (!cleanName) return { success: false, reason: 'Playlist name cannot be empty' };
+        pl.name = cleanName.slice(0, 120);
+        if (newDescription !== undefined) {
+            pl.description = String(newDescription || '').trim().slice(0, 300);
+        }
+        pl.updatedAt = Date.now();
+        this.savePlaylists();
+        return { success: true, playlist: pl };
+    }
+
+    moveTrackInPlaylist(playlistId, fromIndex, toIndex) {
+        const pl = this.getPlaylistById(playlistId);
+        if (!pl || !Array.isArray(pl.tracks)) return { success: false, reason: 'Playlist not found' };
+        const from = Number(fromIndex);
+        const to = Number(toIndex);
+        if (!Number.isInteger(from) || !Number.isInteger(to)) return { success: false, reason: 'Invalid index' };
+        if (from < 0 || from >= pl.tracks.length || to < 0 || to >= pl.tracks.length) {
+            return { success: false, reason: 'Index out of range' };
+        }
+        if (from === to) return { success: true, playlist: pl };
+        const [moved] = pl.tracks.splice(from, 1);
+        pl.tracks.splice(to, 0, moved);
+        pl.updatedAt = Date.now();
+        this.savePlaylists();
+        return { success: true, playlist: pl };
+    }
+
     createPlaylist(name, description = '', artwork = '') {
         const title = (name && name.trim()) ? name.trim() : `My Playlist #${this.playlists.length + 1}`;
         const newPlaylist = {

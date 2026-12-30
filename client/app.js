@@ -662,6 +662,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     const newPlaylistModalDescInput = document.getElementById('newPlaylistModalDescInput');
     const submitCreatePlaylistBtn = document.getElementById('submitCreatePlaylistBtn');
     const playerAddToPlaylistBtn = document.getElementById('playerAddToPlaylistBtn');
+    const _playerArtEl = document.getElementById('playerArt');
+    if (_playerArtEl) {
+        _playerArtEl.addEventListener('error', function onPlayerArtError() {
+            const fb = _playerArtEl.getAttribute('data-fallback-src') || 'icon-512.png';
+            if (_playerArtEl.getAttribute('src') !== fb) _playerArtEl.setAttribute('src', fb);
+        }, { once: false });
+    }
 
     let currentTargetTracksForPlaylist = [];
     let pendingTracksForNewPlaylist = [];
@@ -784,13 +791,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         if (!currentTargetTracksForPlaylist || currentTargetTracksForPlaylist.length === 0) return;
         const newPl = Importer.createPlaylist(name);
+        let addedCount = 0;
         if (typeof Importer.addTracksToPlaylist === 'function') {
-            Importer.addTracksToPlaylist(newPl.id, currentTargetTracksForPlaylist);
+            const res = Importer.addTracksToPlaylist(newPl.id, currentTargetTracksForPlaylist);
+            addedCount = Number(res?.addedCount || 0);
         } else {
-            currentTargetTracksForPlaylist.forEach(trk => Importer.addTrackToPlaylist(newPl.id, trk));
+            currentTargetTracksForPlaylist.forEach(trk => {
+                const r = Importer.addTrackToPlaylist(newPl.id, trk);
+                if (r?.success) addedCount++;
+            });
         }
-        const n = currentTargetTracksForPlaylist.length;
-        showToast(`Created "${newPl.name}" with ${n} song${n === 1 ? '' : 's'}!`, '✨');
+        showToast(`Created "${newPl.name}" with ${addedCount} song${addedCount === 1 ? '' : 's'}!`, '✨');
         quickNewPlaylistInput.value = '';
         if (n > 1) clearTrackSelection();
         currentTargetTracksForPlaylist = [];
@@ -832,12 +843,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         const newPl = Importer.createPlaylist(name, desc);
         if (pendingTracksForNewPlaylist.length > 0) {
+            let addedCount = 0;
             if (typeof Importer.addTracksToPlaylist === 'function') {
-                Importer.addTracksToPlaylist(newPl.id, pendingTracksForNewPlaylist);
+                const res = Importer.addTracksToPlaylist(newPl.id, pendingTracksForNewPlaylist);
+                addedCount = Number(res?.addedCount || 0);
             } else {
-                pendingTracksForNewPlaylist.forEach(trk => Importer.addTrackToPlaylist(newPl.id, trk));
+                pendingTracksForNewPlaylist.forEach(trk => {
+                    const r = Importer.addTrackToPlaylist(newPl.id, trk);
+                    if (r?.success) addedCount++;
+                });
             }
-            showToast(`Created "${newPl.name}" with ${pendingTracksForNewPlaylist.length} songs!`, '📚');
+            showToast(`Created "${newPl.name}" with ${addedCount} song${addedCount === 1 ? '' : 's'}!`, '📚');
             clearTrackSelection();
             pendingTracksForNewPlaylist = [];
         } else {
@@ -1888,7 +1904,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <span class="section-subtitle">Top master tracks by ${artist.name} (${tracks.length} Songs)</span>
                     </div>
                     <div class="section-header-actions" style="display: flex; gap: 8px;">
-                        <button class="btn-chip primary" id="artistSectionPlayAllBtn" style="padding: 7px 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; background: #00d2ff; color: #000; border: none; border-radius: 20px; cursor: pointer;">
+                        <button class="btn-chip primary" id="artistSectionPlayAllBtn" style="padding: 7px 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; border-radius: 20px; cursor: pointer;">
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.54.84l11.08-6.86a1 1 0 0 0 0-1.68L9.54 4.3A1 1 0 0 0 8 5.14z"/></svg>
                             Play All
                         </button>
@@ -2479,6 +2495,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </button>
                 ${tracks.length > 0 && isOwnedPlaylist ? `<button class="btn-chip" id="repairPlaylistArtBtn" title="Refresh individual track artwork without changing order or likes" style="padding: 6px 12px; font-size: 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #fff;">🖼️ Refresh Art</button>` : ''}
                 ${canSplitJukebox ? `<button class="btn-chip" id="splitJukeboxBtn" title="Split Jukebox into individual songs" style="padding: 6px 12px; font-size: 12px; background: rgba(232,197,123,0.14); border: 1px solid rgba(232,197,123,0.35); color: #f6dda4;">✂️ Split into Individual Songs</button>` : ''}
+                ${isOwnedPlaylist ? `<button class="btn-chip" id="renamePlaylistBtn" title="Rename playlist" style="padding: 6px 12px; font-size: 12px;">✏️ Rename</button>` : ''}
                 ${isOwnedPlaylist ? `<button class="btn-chip" id="deletePlaylistBtn" title="Delete playlist" style="padding: 6px 12px; font-size: 12px; background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.32); color: #fca5a5;">🗑️ Delete</button>` : ''}
                 <button class="action-circle-btn" id="morePlaylistBtn" title="Add Playlist to Queue">
                     •••
@@ -2504,7 +2521,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <span class="section-subtitle">Click any track to stream</span>
                     </div>
                     <div class="section-header-actions" style="display: flex; gap: 8px;">
-                        <button class="btn-chip primary" id="playlistSectionPlayAllBtn" style="padding: 7px 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; background: #00d2ff; color: #000; border: none; border-radius: 20px; cursor: pointer;">
+                        <button class="btn-chip primary" id="playlistSectionPlayAllBtn" style="padding: 7px 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; border-radius: 20px; cursor: pointer;">
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.54.84l11.08-6.86a1 1 0 0 0 0-1.68L9.54 4.3A1 1 0 0 0 8 5.14z"/></svg>
                             Play All
                         </button>
@@ -2674,6 +2691,79 @@ document.addEventListener('DOMContentLoaded', async () => {
             morePlBtn.addEventListener('click', () => {
                 tracks.forEach(t => AudioPlayer.addToQueue(t));
                 showToast(`Added ${tracks.length} tracks from "${playlist.name}" to Queue`, '➕');
+            });
+        }
+
+        document.getElementById('renamePlaylistBtn')?.addEventListener('click', () => {
+            if (typeof Importer.renamePlaylist !== 'function') return;
+            const nextName = prompt('Rename playlist:', playlist.name || '');
+            if (nextName === null) return;
+            const clean = nextName.trim();
+            if (!clean) {
+                showToast('Playlist name cannot be empty', '⚠️');
+                return;
+            }
+            const res = Importer.renamePlaylist(playlist.id, clean);
+            if (res && res.success) {
+                showToast(`Renamed to "${clean}"`, '✏️');
+                renderPlaylistDetailView(playlist.id);
+            } else {
+                showToast(res?.reason || 'Could not rename playlist', '⚠️');
+            }
+        });
+
+        if (isOwnedPlaylist && tracks.length > 0) {
+            contentScroll.querySelectorAll('.track-row').forEach((row) => {
+                const idx = parseInt(row.getAttribute('data-index'), 10);
+                const actions = row.querySelector('.track-actions');
+                if (!actions || !Number.isInteger(idx) || idx < 0 || idx >= tracks.length) return;
+                const trk = tracks[idx];
+                const wrap = document.createElement('span');
+                wrap.className = 'playlist-row-manage';
+                const upBtn = document.createElement('button');
+                upBtn.type = 'button';
+                upBtn.className = 'action-icon-btn playlist-manage-btn';
+                upBtn.title = 'Move up';
+                upBtn.setAttribute('aria-label', 'Move track up');
+                upBtn.textContent = '↑';
+                upBtn.disabled = idx === 0;
+                upBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (typeof Importer.moveTrackInPlaylist === 'function') {
+                        Importer.moveTrackInPlaylist(playlist.id, idx, idx - 1);
+                        renderPlaylistDetailView(playlist.id);
+                    }
+                });
+                const downBtn = document.createElement('button');
+                downBtn.type = 'button';
+                downBtn.className = 'action-icon-btn playlist-manage-btn';
+                downBtn.title = 'Move down';
+                downBtn.setAttribute('aria-label', 'Move track down');
+                downBtn.textContent = '↓';
+                downBtn.disabled = idx === tracks.length - 1;
+                downBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (typeof Importer.moveTrackInPlaylist === 'function') {
+                        Importer.moveTrackInPlaylist(playlist.id, idx, idx + 1);
+                        renderPlaylistDetailView(playlist.id);
+                    }
+                });
+                const rmBtn = document.createElement('button');
+                rmBtn.type = 'button';
+                rmBtn.className = 'action-icon-btn playlist-manage-btn playlist-remove-btn';
+                rmBtn.title = 'Remove from playlist';
+                rmBtn.setAttribute('aria-label', 'Remove track from playlist');
+                rmBtn.textContent = '✕';
+                rmBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (typeof Importer.removeTrackFromPlaylist === 'function') {
+                        Importer.removeTrackFromPlaylist(playlist.id, trk.id);
+                        showToast(`Removed "${decodeHtmlEntities(trk.title || 'Track')}"`, '🗑️');
+                        renderPlaylistDetailView(playlist.id);
+                    }
+                });
+                wrap.append(upBtn, downBtn, rmBtn);
+                actions.appendChild(wrap);
             });
         }
 
@@ -3671,33 +3761,92 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function collectTypeaheadTrackSuggestions(pool, rawQuery, maxResults = 8) {
+        const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]+/gu, ' ').replace(/\s+/g, ' ').trim();
+        const fold = (s) => norm(s).replace(/aa/g, 'a').replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/th/g, 't').replace(/dh/g, 'd').replace(/ph/g, 'f').replace(/zh/g, 'l').replace(/([a-z])\1+/g, '$1');
         const q = String(rawQuery || '').trim().toLowerCase();
+        const qNorm = norm(q);
+        const qFold = fold(q);
         if (!q || !Array.isArray(pool)) return [];
 
-        const seen = new Set();
+        const qTokens = qNorm.split(' ').filter(tok => tok.length >= 2);
+        const seenIds = new Set();
+        const seenMeta = new Set();
         const matches = [];
         pool.forEach((track, index) => {
             if (!track) return;
-            const title = String(track.title || '').toLowerCase();
-            const artist = String(track.artist || track.primaryArtist || '').toLowerCase();
-            const album = String(track.album || '').toLowerCase();
-            const stableId = String(track.id || (title + '|' + artist)).trim().toLowerCase();
-            if (!stableId || seen.has(stableId)) return;
-            seen.add(stableId);
+            const title = String(track.title || '').toLowerCase().trim();
+            const artist = String(track.artist || track.primaryArtist || '').toLowerCase().trim();
+            const album = String(track.album || '').toLowerCase().trim();
+            const titleNorm = norm(title);
+            const artistNorm = norm(artist);
+            const albumNorm = norm(album);
+            const rawId = String(track.id || '').trim().toLowerCase();
+            const metaKey = (titleNorm && artistNorm) ? `${titleNorm}|${artistNorm}` : (titleNorm || rawId);
+            if (!rawId && !metaKey) return;
+            if ((rawId && seenIds.has(rawId)) || (metaKey && seenMeta.has(metaKey))) return;
 
             let score = 0;
-            if (title === q) score = 100;
-            else if (title.startsWith(q)) score = 90;
-            else if (title.includes(q)) score = 80;
-            else if (artist.startsWith(q)) score = 70;
-            else if (artist.includes(q)) score = 60;
-            else if (album.includes(q)) score = 40;
-            if (score) matches.push({ track, index, score });
+            if (title === q || (qNorm && titleNorm === qNorm)) score = 100;
+            else if (title.startsWith(q) || (qNorm && titleNorm.startsWith(qNorm))) score = 90;
+            else if (title.includes(q) || (qNorm && titleNorm.includes(qNorm))) score = 80;
+            else if (artist.startsWith(q) || (qNorm && artistNorm.startsWith(qNorm))) score = 70;
+            else if (artist.includes(q) || (qNorm && artistNorm.includes(qNorm))) score = 60;
+            else if (album.includes(q) || (qNorm && albumNorm.includes(qNorm))) score = 40;
+            else if (qFold && qFold.length >= 3) {
+                const hayFold = `${fold(title)} ${fold(artist)} ${fold(album)}`;
+                if (hayFold.includes(qFold)) {
+                    score = 32;
+                } else if (qTokens.length >= 2) {
+                    const hayNorm = `${titleNorm} ${artistNorm} ${albumNorm}`;
+                    const matchedCount = qTokens.filter(tok => hayNorm.includes(tok) || hayFold.includes(fold(tok))).length;
+                    if (matchedCount === qTokens.length) score = 36;
+                    else if (matchedCount >= Math.ceil(qTokens.length * 0.7)) score = 20;
+                }
+            }
+            if (score) {
+                if (rawId) seenIds.add(rawId);
+                if (metaKey) seenMeta.add(metaKey);
+                matches.push({ track, index, score });
+            }
         });
 
         const limit = Math.max(1, Math.min(12, Number(maxResults) || 8));
         return matches.sort((a, b) => b.score - a.score || a.index - b.index)
             .slice(0, limit).map(item => item.track);
+    }
+
+    function mergeTypeaheadTrackSuggestions(liveTracks, localTracks, rawQuery, maxResults = 8) {
+        const limit = Math.max(1, Math.min(12, Number(maxResults) || 8));
+        const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]+/gu, ' ').replace(/\s+/g, ' ').trim();
+        const combined = [];
+        const seenIds = new Set();
+        const seenMeta = new Set();
+        const pushUnique = (t) => {
+            if (!t) return;
+            const idKey = String(t.id || '').trim().toLowerCase();
+            const titleNorm = norm(t.title || '');
+            const artistNorm = norm(t.artist || t.primaryArtist || '');
+            const metaKey = (titleNorm && artistNorm) ? `${titleNorm}|${artistNorm}` : titleNorm;
+            if ((idKey && seenIds.has(idKey)) || (metaKey && seenMeta.has(metaKey))) return;
+            if (idKey) seenIds.add(idKey);
+            if (metaKey) seenMeta.add(metaKey);
+            combined.push(t);
+        };
+        (Array.isArray(liveTracks) ? liveTracks : []).forEach(pushUnique);
+        (Array.isArray(localTracks) ? localTracks : []).forEach(pushUnique);
+        const ranked = collectTypeaheadTrackSuggestions(combined, rawQuery, limit);
+        if (ranked.length >= Math.min(limit, combined.length)) return ranked;
+        const out = [...ranked];
+        const outKeys = new Set(out.map(t => String(t.id || norm(t.title || '')).toLowerCase()));
+        for (const t of combined) {
+            if (out.length >= limit) break;
+            const k = String(t.id || norm(t.title || '')).toLowerCase();
+            if (!outKeys.has(k)) {
+                outKeys.add(k);
+                out.push(t);
+            }
+        }
+        return out.slice(0, limit);
     }
 
     function generateTypeaheadSuggestions(rawQuery) {
@@ -3905,7 +4054,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             } else if (Array.isArray(s.artists)) {
                                 artist = s.artists.map(a => typeof a === 'string' ? a : (a.name || '')).filter(Boolean).join(', ');
                             } else {
-                                artist = s.artist || s.primaryArtist || 'Deva';
+                                artist = s.artist || s.primaryArtist || 'Featured Artist';
                             }
                             return {
                                 id: String(s.id || ('tr_' + Math.random().toString(36).slice(2, 9))),
@@ -4759,11 +4908,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 2. SONGS ONLY TAB
         if (currentSearchCategory === 'songs') {
+            if (!Array.isArray(songs) || songs.length === 0) {
+                currentViewRenderedTracks = [];
+                updateBulkPlaylistBar();
+                container.innerHTML = '<div style="color: var(--text-muted); padding: 40px; text-align: center;">No songs found for this query.</div>';
+                return;
+            }
             container.innerHTML = `
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
                     <span style="font-size: 15px; color: var(--text-secondary); font-weight: 600;">All Matching Songs (${songs.length})</span>
                     <div style="display: flex; gap: 8px;">
-                        <button class="btn-chip primary" id="tabPlayAllSongsBtn" style="padding: 7px 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; background: #00d2ff; color: #000; border: none; border-radius: 20px; cursor: pointer;">
+                        <button class="btn-chip primary" id="tabPlayAllSongsBtn" style="padding: 7px 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; border-radius: 20px; cursor: pointer;">
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.54.84l11.08-6.86a1 1 0 0 0 0-1.68L9.54 4.3A1 1 0 0 0 8 5.14z"/></svg>
                             Play All
                         </button>
@@ -5052,7 +5207,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 <h2 class="album-showcase-title">${topAlbTitle}</h2>
                                 <div class="album-showcase-info">${topAlbArtist} • ${escapeHtml(String(topAlbum.year || ''))} • 320 kbps AAC</div>
                                 <div class="album-showcase-actions" style="margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap;">
-                                    <button class="btn-chip primary" id="playAllAlbumBtn" style="padding: 10px 22px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; background: #00d2ff; color: #000; border: none; border-radius: 20px; cursor: pointer;">
+                                    <button class="btn-chip primary" id="playAllAlbumBtn" style="padding: 10px 22px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; border-radius: 20px; cursor: pointer;">
                                         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.54.84l11.08-6.86a1 1 0 0 0 0-1.68L9.54 4.3A1 1 0 0 0 8 5.14z"/></svg>
                                         Play All Album Songs
                                     </button>
@@ -5074,7 +5229,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
                         <h3 style="font-size: 18px; font-weight: 800; color: #fff; margin: 0;">Songs (${songs.length})</h3>
                         <div style="display: flex; gap: 8px;">
-                            <button class="btn-chip primary" id="playAllSearchSongsBtn" style="padding: 7px 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; background: #00d2ff; color: #000; border: none; border-radius: 20px; cursor: pointer;">
+                            <button class="btn-chip primary" id="playAllSearchSongsBtn" style="padding: 7px 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; border-radius: 20px; cursor: pointer;">
                                 <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.54.84l11.08-6.86a1 1 0 0 0 0-1.68L9.54 4.3A1 1 0 0 0 8 5.14z"/></svg>
                                 Play All
                             </button>
@@ -5232,20 +5387,22 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 const rawTracks = sData?.tracks || [];
                 if (rawTracks.length > 0) {
-                    const liveTracks = rawTracks.slice(0, 4).map(r => ({
-                        id: String(r.id || ('online_' + Math.random().toString(36).substr(2, 9))),
+                    const liveTracks = rawTracks.slice(0, 8).map(r => ({
+                        id: String(r.id || ('online_' + Math.random().toString(36).slice(2, 11))),
                         title: decodeHtmlEntities(r.title || r.name || 'Unknown Track'),
                         artist: decodeHtmlEntities(r.artist || r.singers || r.subtitle || 'Featured Artist'),
                         album: decodeHtmlEntities(r.album || 'Single'),
                         duration: parseDurationToSeconds(r.duration),
                         artwork: r.artwork || r.image || 'icon-512.png',
                         source: r.source || 'JioSaavn',
-                        audioQuality: r.quality || '320 kbps AAC',
+                        quality: r.audioQuality || r.quality || '',
+                        audioQuality: r.audioQuality || r.quality || 'AAC Stream',
                         streamUrl: r.streamUrl || r.url || ''
                     }));
-                    local.tracks = liveTracks;
-                    liveTracks.forEach(t => {
-                        window.TypeaheadTrackMap.set(String(t.id), t);
+                    const mergedSuggestions = mergeTypeaheadTrackSuggestions(liveTracks, local.tracks, query, 8);
+                    local.tracks = mergedSuggestions;
+                    mergedSuggestions.forEach(t => {
+                        if (t && t.id) window.TypeaheadTrackMap.set(String(t.id), t);
                     });
                 }
                 const rawPlaylists = sData?.playlists || [];
@@ -8331,14 +8488,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         AudioPlayer.currentTrack = defaultQueue[0];
     }
     renderSideQueueContent();
-    if (window.innerWidth >= 1024) {
+    const initialTrack = AudioPlayer.getCurrentTrack() || AudioPlayer.queue?.[AudioPlayer.currentIndex || 0];
+    if (initialTrack && AudioPlayer.isPlaying) {
+        updateSidePanel(initialTrack);
+    } else if (initialTrack && document.getElementById('playerTitle')?.textContent === 'No track playing') {
+        const pt = document.getElementById('playerTitle');
+        const pa = document.getElementById('playerArtist');
+        const pi = document.getElementById('playerArt');
+        if (pt) pt.textContent = decodeHtmlEntities(initialTrack.title || 'Ready to play');
+        if (pa) pa.textContent = decodeHtmlEntities(initialTrack.artist || 'Select a track');
+        if (pi && (initialTrack.artwork || initialTrack.image)) pi.src = sanitizeUrl(initialTrack.artwork || initialTrack.image, 'icon-512.png');
+    }
+    if (window.innerWidth >= 1200) {
         sidePanel?.classList.remove('collapsed');
         switchSidePanelTab('nowplaying');
+    } else {
+        sidePanel?.classList.add('collapsed');
     }
-    updateSidePanel(AudioPlayer.getCurrentTrack() || AudioPlayer.queue?.[AudioPlayer.currentIndex || 0]);
+    updateSidePanel(initialTrack);
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.3.6";
+    const CURRENT_APP_VERSION = "9.3.7";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;

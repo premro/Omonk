@@ -321,17 +321,70 @@ async function runImporterSearchTests() {
         assert(browseSource.includes('if (!res.ok) throw new Error'));
     });
 
-    await test('Frontend index.html & app.js preserve v9.3.6, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
+    await test('Frontend index.html & app.js preserve v9.3.7, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
         const html = fs.readFileSync(path.join(__dirname, '..', 'client', 'index.html'), 'utf8');
         const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
 
         assert(html.includes('https://buymeacoffee.com/premro'), 'Buy Me a Coffee URL must match verbatim');
         assert(html.includes('id="playerDislikeBtn"'), 'Dislike button must exist in player bar');
         assert(!/\bonerror\s*=\s*['"]/i.test(appJs), 'client/app.js must not contain inline onerror HTML sinks');
-        assert(appJs.includes('CURRENT_APP_VERSION = "9.3.6"'), 'app.js CURRENT_APP_VERSION must be 9.3.6');
+        assert(appJs.includes('CURRENT_APP_VERSION = "9.3.7"'), 'app.js CURRENT_APP_VERSION must be 9.3.7');
         assert(appJs.includes('function escapeHtml(') && appJs.includes('function sanitizeUrl('));
         assert(appJs.includes('dislikeTrack'));
         assert(appJs.includes("const list = document.createElement('div')") && appJs.includes("title.textContent = String(track?.title || track?.name || 'Unknown track')"), 'search fallback must render returned songs with safe DOM text');
+    });
+
+
+    await test('v9.3.7 regression: typeahead merges live + local up to 8 unique songs and dedupes across IDs', () => {
+        const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
+        const cStart = appJs.indexOf('    function collectTypeaheadTrackSuggestions(pool, rawQuery, maxResults = 8) {');
+        const mStart = appJs.indexOf('    function mergeTypeaheadTrackSuggestions(liveTracks, localTracks, rawQuery, maxResults = 8) {');
+        const gStart = appJs.indexOf('    function generateTypeaheadSuggestions(rawQuery) {');
+        assert(cStart !== -1 && mStart !== -1 && gStart !== -1, 'typeahead helper functions must exist');
+
+        const sandbox = { Set, Map, Array, String, Number, Math, Object, RegExp };
+        vm.createContext(sandbox);
+        vm.runInContext(
+            appJs.slice(cStart, gStart) +
+            '\nthis.collect = collectTypeaheadTrackSuggestions;' +
+            '\nthis.merge = mergeTypeaheadTrackSuggestions;',
+            sandbox
+        );
+
+        const crossIdDupes = [
+            { id: 'saavn_1', title: 'Munbe Vaa', artist: 'A.R. Rahman', album: 'Sillunu Oru Kaadhal' },
+            { id: 'yt_1', title: 'Munbe Vaa', artist: 'A.R. Rahman', album: 'Sillunu Oru Kaadhal' },
+            { id: 'saavn_2', title: 'Munbe Vaa (LoFi)', artist: 'A.R. Rahman', album: 'Mix' }
+        ];
+        const deduped = sandbox.collect(crossIdDupes, 'munbe', 8);
+        assert.strictEqual(deduped.length, 2, 'Cross-ID duplicate title+artist must be removed');
+
+        const live = [1, 2, 3, 4, 5].map(i => ({ id: 'live_' + i, title: `Hukum Track ${i}`, artist: 'Anirudh' }));
+        const local = [4, 5, 6, 7, 8, 9].map(i => ({ id: 'local_' + i, title: `Hukum Track ${i}`, artist: 'Anirudh' }));
+        const merged = sandbox.merge(live, local, 'hukum', 8);
+        assert.strictEqual(merged.length, 8, 'Merged live + local suggestions must keep up to 8 unique songs');
+        assert(!appJs.includes('rawTracks.slice(0, 4)'), 'Live suggest handler must not cap suggestions to 4');
+    });
+
+    await test('v9.3.7 regression: Importer supports renamePlaylist and moveTrackInPlaylist persistence', () => {
+        const importerSrc = fs.readFileSync(path.join(__dirname, '..', 'client', 'importer.js'), 'utf8');
+        assert(importerSrc.includes('renamePlaylist(id, newName'), 'Importer.renamePlaylist must exist');
+        assert(importerSrc.includes('moveTrackInPlaylist(playlistId, fromIndex, toIndex)'), 'Importer.moveTrackInPlaylist must exist');
+    });
+
+    await test('v9.3.7 regression: boot guard ignores optional analytics, manifest synced, responsive rules present', () => {
+        const html = fs.readFileSync(path.join(__dirname, '..', 'client', 'index.html'), 'utf8');
+        const css = fs.readFileSync(path.join(__dirname, '..', 'client', 'styles.css'), 'utf8');
+        const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'client', 'manifest.json'), 'utf8'));
+        const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
+
+        assert(html.includes('data-optional="true" src="/_vercel/insights/script.js"'), 'Vercel analytics must be marked optional');
+        assert(html.includes("url.includes('/_vercel/')"), 'Boot error handler must ignore /_vercel/ script failures');
+        assert(!html.includes('id="playerArt" class="player-art" src="assets/foryou_radar.jpg" alt="Cover" onerror='), 'playerArt must not use inline onerror');
+        assert.strictEqual(manifest.version, '9.3.7', 'manifest.json version must stay synced');
+        assert(css.includes('@media (min-width: 1200px)'), 'Docked side-panel breakpoint must be 1200px so 1024px tablets do not overlap');
+        assert(/\.platform-status-bar\s*\{\s*display:\s*none\s*!important;/.test(css), 'Fake mobile status bar must be hidden in real browsers');
+        assert(appJs.includes('if (window.innerWidth >= 1200)'), 'app.js must auto-open side panel only at >= 1200px');
     });
 
     return { passed, failed };
