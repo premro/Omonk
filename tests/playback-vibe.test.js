@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-function createClientSandbox({ fetchImpl } = {}) {
+function createClientSandbox({ fetchImpl, userAgent = 'OmonkPlaybackTestRunner', platform = 'MacIntel', maxTouchPoints = 0 } = {}) {
     const storageStore = new Map();
     const registeredHandlers = {};
     const clearedHandlers = new Set();
@@ -111,10 +111,10 @@ function createClientSandbox({ fetchImpl } = {}) {
         navigator: {
             mediaSession: msMock,
             audioSession: { type: 'auto' },
-            platform: 'MacIntel',
-            maxTouchPoints: 0,
+            platform,
+            maxTouchPoints,
             onLine: true,
-            userAgent: 'OmonkPlaybackTestRunner'
+            userAgent
         },
         AudioContext: createMockAudioContext,
         webkitAudioContext: createMockAudioContext,
@@ -237,6 +237,26 @@ async function runPlaybackVibeTests() {
         assert(!ids.includes('tam_bad_id'), 'Expected blocked ID to be excluded from radio queue');
         assert(!ids.includes('tam_bad_title'), 'Expected blocked title to be excluded from radio queue');
         assert(!ids.includes('hin_cross'), 'Expected cross-language track to be excluded when seed language is Tamil');
+    });
+
+    await test('iOS Safari registers a Media Session nexttrack action and exposes the player next control', () => {
+        const { sandbox, registeredHandlers } = createClientSandbox({
+            userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+            platform: 'iPhone',
+            maxTouchPoints: 5
+        });
+        assert.strictEqual(sandbox.MediaSessionService.isIOSWeb, true);
+        sandbox.MediaSessionService.setHandlers({
+            play: () => {},
+            pause: () => {},
+            previoustrack: () => {},
+            nexttrack: () => {}
+        }, true, false);
+        assert.strictEqual(typeof registeredHandlers.nexttrack, 'function');
+        const html = fs.readFileSync(path.join(__dirname, '..', 'client', 'index.html'), 'utf8');
+        const styles = fs.readFileSync(path.join(__dirname, '..', 'client', 'styles.css'), 'utf8');
+        assert(html.includes('id="nextBtn"'), 'The main player must contain a next track control');
+        assert(/#prevBtn[\s\S]*?#nextBtn[\s\S]*?display:\s*inline-flex/i.test(styles), 'The mobile player layout must keep the next track control visible');
     });
 
     await test('mobile ended fallback is not discarded by the duplicate ended guard', () => {
