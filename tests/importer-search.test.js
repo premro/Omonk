@@ -154,14 +154,123 @@ async function runImporterSearchTests() {
         assert.strictEqual(sandbox.Importer.getPlaylistById(pl.id).tracks.length, 3);
     });
 
-    await test('Frontend index.html & app.js preserve v9.3.3, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
+    await test('Spotify and YouTube multi-track imports each create one playlist with all tracks', async () => {
+        const { sandbox } = createImporterSandbox(async (url) => {
+            if (String(url).includes('/api/import/spotify')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        success: true,
+                        type: 'playlist',
+                        title: 'Spotify Road Trip',
+                        artwork: 'https://art.example/spotify-cover.jpg',
+                        tracks: [
+                            { id: 'sp_1', title: 'Track One', artist: 'Artist One', streamUrl: 'https://audio.example/one.mp4' },
+                            { id: 'sp_2', title: 'Track Two', artist: 'Artist Two', streamUrl: 'https://audio.example/two.mp4' },
+                            { id: 'sp_3', title: 'Track Three', artist: 'Artist Three', streamUrl: 'https://audio.example/three.mp4' }
+                        ]
+                    })
+                };
+            }
+            if (String(url).includes('/api/import/youtube')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        success: true,
+                        title: 'YouTube Study Mix',
+                        artwork: 'https://art.example/youtube-cover.jpg',
+                        tracks: [
+                            { id: 'yt_1', title: 'Video One', artist: 'Artist One', streamUrl: 'https://audio.example/one.mp4' },
+                            { id: 'yt_2', title: 'Video Two', artist: 'Artist Two', streamUrl: 'https://audio.example/two.mp4' }
+                        ]
+                    })
+                };
+            }
+            return { ok: false, status: 404, json: async () => ({}) };
+        });
+
+        const spotifyPlaylist = await sandbox.Importer.importSpotify('https://open.spotify.com/playlist/road-trip');
+        assert.strictEqual(spotifyPlaylist.tracks.length, 3);
+        assert.strictEqual(sandbox.Importer.playlists.length, 1, 'Spotify import must create one playlist, not one playlist per track');
+        assert.strictEqual(sandbox.Importer.playlists[0].name, 'Spotify Road Trip');
+
+        const youtubePlaylist = await sandbox.Importer.importYouTube('https://www.youtube.com/playlist?list=study-mix');
+        assert.strictEqual(youtubePlaylist.tracks.length, 2);
+        assert.strictEqual(sandbox.Importer.playlists.length, 2, 'YouTube import must create one additional playlist');
+        assert.strictEqual(sandbox.Importer.playlists[0].name, 'YouTube Study Mix');
+        assert.deepStrictEqual(Array.from(sandbox.Importer.playlists[0].tracks, track => track.id), ['yt_1', 'yt_2']);
+        assert.deepStrictEqual(Array.from(sandbox.Importer.playlists[1].tracks, track => track.id), ['sp_1', 'sp_2', 'sp_3']);
+    });
+
+    await test('YouTube importer refuses to save a success response with no tracks', async () => {
+        const { sandbox } = createImporterSandbox(async () => ({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, title: 'Empty YouTube Playlist', tracks: [] })
+        }));
+        await assert.rejects(
+            () => sandbox.Importer.importYouTube('https://www.youtube.com/playlist?list=empty'),
+            /No tracks were found/
+        );
+        assert.strictEqual(sandbox.Importer.playlists.length, 0);
+    });
+
+    await test('PlaylistImporter reports failed local persistence and queues IndexedDB fallback', () => {
+        const { sandbox } = createImporterSandbox();
+        sandbox.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+        sandbox.window.OfflineEngine = {
+            savePlaylistsToDB: async () => true
+        };
+        sandbox.Importer.playlists = [{
+            id: 'pl_persist_test',
+            name: 'Persistence test',
+            tracks: [{ id: 'track_persist_test', title: 'Test', artist: 'Test Artist', streamUrl: 'https://cdn.example/audio.mp3' }]
+        }];
+        const result = sandbox.Importer.savePlaylists();
+        assert.strictEqual(result.localSaved, false);
+        assert.strictEqual(result.indexedDbQueued, true);
+    });
+
+    await test('Search ranking keeps combined title and artist matches above unrelated variants', () => {
+        const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
+        const normalizerStart = appJs.indexOf('    function normalizeSearchText(str = \'\') {');
+        const scorerStart = appJs.indexOf('    function scoreSearchTrackRelevance(track, query, sourceIndex = 0) {');
+        const scorerEnd = appJs.indexOf('    async function executeLiveSearch', scorerStart);
+        assert(normalizerStart >= 0 && scorerStart > normalizerStart && scorerEnd > scorerStart);
+        const scoringSource = appJs.slice(normalizerStart, scorerEnd);
+        const sandbox = { decodeHtmlEntities: value => String(value || '') };
+        vm.createContext(sandbox);
+        vm.runInContext(scoringSource + '\nthis.scoreSearchTrackRelevance = scoreSearchTrackRelevance;', sandbox);
+        const expected = { title: 'Vaseegara', artist: 'Harris Jayaraj' };
+        const unrelated = { title: 'Vaseegara Remix', artist: 'DJ Unknown' };
+        const titleFirst = sandbox.scoreSearchTrackRelevance(expected, 'Vaseegara Harris Jayaraj');
+        const artistFirst = sandbox.scoreSearchTrackRelevance(expected, 'Harris Jayaraj Vaseegara');
+        assert(titleFirst > sandbox.scoreSearchTrackRelevance(unrelated, 'Vaseegara Harris Jayaraj'));
+        assert(artistFirst > sandbox.scoreSearchTrackRelevance(unrelated, 'Harris Jayaraj Vaseegara'));
+    });
+
+    await test('Browse category failures and empty results render retryable states', () => {
+        const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
+        const start = appJs.indexOf('async function renderBrowseView()');
+        const end = appJs.indexOf('// --- Device Profile Manager', start);
+        assert(start >= 0 && end > start, 'Expected Browse view implementation');
+        const browseSource = appJs.slice(start, end);
+        assert(browseSource.includes('[Browse] Failed to load category:'));
+        assert(browseSource.includes('data-category-retry'));
+        assert(browseSource.includes('No tracks found'));
+        assert(browseSource.includes('if (!res.ok) throw new Error'));
+    });
+
+    await test('Frontend index.html & app.js preserve v9.3.4, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
         const html = fs.readFileSync(path.join(__dirname, '..', 'client', 'index.html'), 'utf8');
         const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
 
         assert(html.includes('https://buymeacoffee.com/premro'), 'Buy Me a Coffee URL must match verbatim');
         assert(html.includes('id="playerDislikeBtn"'), 'Dislike button must exist in player bar');
         assert(!/\bonerror\s*=\s*['"]/i.test(appJs), 'client/app.js must not contain inline onerror HTML sinks');
-        assert(appJs.includes('CURRENT_APP_VERSION = "9.3.3"'), 'app.js CURRENT_APP_VERSION must be 9.3.3');
+        assert(appJs.includes('CURRENT_APP_VERSION = "9.3.4"'), 'app.js CURRENT_APP_VERSION must be 9.3.4');
         assert(appJs.includes('function escapeHtml(') && appJs.includes('function sanitizeUrl('));
         assert(appJs.includes('dislikeTrack'));
         assert(appJs.includes("const list = document.createElement('div')") && appJs.includes("title.textContent = String(track?.title || track?.name || 'Unknown track')"), 'search fallback must render returned songs with safe DOM text');

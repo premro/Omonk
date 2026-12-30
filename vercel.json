@@ -60,7 +60,7 @@
   ],
   "crons": [
     {
-      "path": "/api/sync-charts?lang=all&timeframe=all",
+      "path": "/api/sync-charts?lang=all&timeframe=all&force=true",
       "schedule": "0 0 * * *"
     }
   ]
