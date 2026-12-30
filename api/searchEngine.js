@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs');
+const chartStorage = require('./chartStorage');
 
 let _catalogTracks = null;
 function getCatalogTracks() {
@@ -26,6 +27,7 @@ function getCatalogTracks() {
                             if (t && t.id && !seen.has(t.id) && !seenNorm.has(normKey)) {
                                 seen.add(t.id);
                                 seenNorm.add(normKey);
+                                const streamUrl = t.streamUrl || '';
                                 _catalogTracks.push({
                                     id: String(t.id),
                                     title: t.title,
@@ -37,8 +39,8 @@ function getCatalogTracks() {
                                     language: t.language || lang,
                                     image: t.artwork || t.image || '',
                                     artwork: t.artwork || t.image || '',
-                                    streamUrl: t.streamUrl || '',
-                                    quality: t.quality || 'FLAC / 320kbps Lossless Hi-Fi',
+                                    streamUrl,
+                                    quality: chartStorage.inferTruthfulQualityFromUrl(streamUrl, t.quality && !/flac/i.test(t.quality) ? t.quality : '320 kbps AAC Hi-Fi'),
                                     hasLyrics: true
                                 });
                             }
@@ -51,14 +53,16 @@ function getCatalogTracks() {
     return _catalogTracks;
 }
 
-// Universal Lossless Search & Relevance Ranking Engine
+// Universal Search & Relevance Ranking Engine
 'use strict';
 
 const https = require('https');
 
 const UPSTREAM_HOST = 'backend.listenfree.in';
 const SEARCH_CACHE = new Map();
+const IN_FLIGHT_SEARCHES = new Map();
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const KEEP_ALIVE_AGENT = new https.Agent({ keepAlive: true, maxSockets: 24, keepAliveMsecs: 15000 });
 
 function cleanDisplayText(str) {
     if (typeof str !== 'string') return '';
@@ -118,6 +122,7 @@ function fetchHttps(path, timeoutMs = 3500) {
             hostname: UPSTREAM_HOST,
             port: 443,
             path: path,
+            agent: KEEP_ALIVE_AGENT,
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko)',
                 'Referer': 'https://listenfree.in/',
@@ -146,47 +151,83 @@ function fetchHttps(path, timeoutMs = 3500) {
     });
 }
 
+// Lightweight Indic-to-Roman phonetic transliteration for Tamil, Devanagari (Hindi), Telugu, Kannada, Malayalam
+const INDIC_TRANSLIT_MAP = {
+    // Tamil
+    'அ':'a','ஆ':'aa','இ':'i','ஈ':'ee','உ':'u','ஊ':'oo','எ':'e','ஏ':'ae','ஐ':'ai','ஒ':'o','ஓ':'oo','ஔ':'au',
+    'க':'k','ங':'ng','ச':'ch','ஞ':'nj','ட':'t','ண':'n','த':'th','ந':'n','ப':'p','ம':'m','ய':'y','ர':'r','ல':'l','வ':'v','ழ':'zh','ள':'l','ற':'r','ன':'n','ஜ':'j','ஷ':'sh','ஸ':'s','ஹ':'h',
+    'ா':'a','ி':'i','ீ':'i','ு':'u','ூ':'u','ெ':'e','ே':'e','ை':'ai','ொ':'o','ோ':'o','ௌ':'au','்':'',
+    // Devanagari (Hindi)
+    'अ':'a','आ':'aa','इ':'i','ई':'ee','उ':'u','ऊ':'oo','ए':'e','ऐ':'ai','ओ':'o','औ':'au',
+    'क':'k','ख':'kh','ग':'g','घ':'gh','च':'ch','छ':'chh','ज':'j','झ':'jh','ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n',
+    'त':'t','थ':'th','द':'d','ध':'dh','न':'n','प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v',
+    'श':'sh','ष':'sh','स':'s','ह':'h','ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','े':'e','ै':'ai','ो':'o','ौ':'au','्':'','ं':'n','ँ':'n',
+    // Telugu
+    'అ':'a','ఆ':'aa','ఇ':'i','ఈ':'ee','ఉ':'u','ఊ':'oo','ఎ':'e','ఏ':'e','ఐ':'ai','ఒ':'o','ఓ':'o','ఔ':'au',
+    'క':'k','ఖ':'kh','గ':'g','ఘ':'gh','చ':'ch','జ':'j','ట':'t','డ':'d','ణ':'n','త':'th','ద':'d','న':'n','ప':'p','బ':'b','భ':'bh','మ':'m','య':'y','ర':'r','ల':'l','వ':'v','శ':'sh','ష':'sh','స':'s','హ':'h','ళ':'l',
+    'ా':'a','ి':'i','ీ':'i','ు':'u','ూ':'u','ె':'e','ే':'e','ై':'ai','ొ':'o','ో':'o','ౌ':'au','్':'','ం':'m',
+    // Malayalam
+    'അ':'a','ആ':'aa','ഇ':'i','ഈ':'ee','ഉ':'u','ഊ':'oo','എ':'e','ഏ':'e','ഐ':'ai','ഒ':'o','ഓ':'o',
+    'ക':'k','ഖ':'kh','ഗ':'g','ച':'ch','ജ':'j','ട':'t','ഡ':'d','ണ':'n','ത':'th','ദ':'d','ന':'n','പ':'p','ബ':'b','മ':'m','യ':'y','ര':'r','ല':'l','വ':'v','ശ':'sh','ഷ':'sh','സ':'s','ഹ':'h','ള':'l','ഴ':'zh','റ':'r',
+    'ാ':'a','ി':'i','ീ':'i','ു':'u','ൂ':'u','െ':'e','േ':'e','ൈ':'ai','ൊ':'o','ോ':'o','്':'',
+    // Kannada
+    'ಅ':'a','ಆ':'aa','ಇ':'i','ಈ':'ee','ಉ':'u','ಊ':'oo','ಎ':'e','ಏ':'e','ಐ':'ai','ಒ':'o','ಓ':'o',
+    'ಕ':'k','ಗ':'g','ಚ':'ch','ಜ':'j','ಟ':'t','ಡ':'d','ಣ':'n','ತ':'th','ದ':'d','ನ':'n','ಪ':'p','ಬ':'b','ಮ':'m','ಯ':'y','ರ':'r','ಲ':'l','ವ':'v','ಶ':'sh','ಷ':'sh','ಸ':'s','ಹ':'h','ಳ':'l',
+    'ಾ':'a','ಿ':'i','ೀ':'i','ು':'u','ೂ':'u','ೆ':'e','ೇ':'e','ೈ':'ai','ೊ':'o','ೋ':'o','್':''
+};
+
+function transliterateIndicToLatin(str) {
+    if (!str || !/[\u0900-\u0DFF]/.test(str)) return String(str || '');
+    let out = '';
+    for (const ch of String(str)) {
+        out += INDIC_TRANSLIT_MAP[ch] !== undefined ? INDIC_TRANSLIT_MAP[ch] : ch;
+    }
+    return out;
+}
+
 function normalize(str) {
     if (!str || typeof str !== 'string') return '';
     return cleanDisplayText(str)
         .normalize('NFKD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
-        .replace(/[^\w\s]/gi, '')
+        .replace(/[^a-z0-9\u0900-\u0DFF\s]/gi, ' ')
         .replace(/\s+/g, ' ')
         .trim();
 }
 
 function phonetics(str) {
-    if (!str || typeof str !== "string") return "";
-    return str
+    if (!str || typeof str !== 'string') return '';
+    const transliterated = transliterateIndicToLatin(cleanDisplayText(str))
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '');
+    return transliterated
         .toLowerCase()
-        .replace(/[^\w\s]/gi, " ")
+        .replace(/[^a-z0-9\s]/gi, ' ')
         .split(/\s+/)
         .filter(Boolean)
         .map(w => {
-            if (w.startsWith("y") && /^[aeiou]/.test(w.slice(1))) w = w.slice(1);
-            if (w.startsWith("h") && /^[aeiou]/.test(w.slice(1))) w = w.slice(1);
-            w = w.replace(/sh/g, "s")
-                 .replace(/zh/g, "l")
-                 .replace(/th/g, "t")
-                 .replace(/dh/g, "d")
-                 .replace(/bh/g, "b")
-                 .replace(/gh/g, "g")
-                 .replace(/kh/g, "k")
-                 .replace(/ph/g, "f")
-                 .replace(/ch/g, "c");
-            w = w.replace(/aa/g, "a")
-                 .replace(/ee/g, "i")
-                 .replace(/oo/g, "u")
-                 .replace(/ai/g, "e")
-                 .replace(/ei/g, "i")
-                 .replace(/ou/g, "u");
-            w = w.replace(/w/g, "v")
-                 .replace(/z/g, "s")
-                 .replace(/j/g, "s");
-            w = w.replace(/o$/, "u").replace(/(?:ae|ey|ee|ai)$/, "e").replace(/aa$/, "a").replace(/oo$/, "u");
-            let collapsed = "";
+            if (w.startsWith('y') && /^[aeiou]/.test(w.slice(1))) w = w.slice(1);
+            if (w.startsWith('h') && /^[aeiou]/.test(w.slice(1))) w = w.slice(1);
+            w = w.replace(/sh/g, 's')
+                 .replace(/zh/g, 'l')
+                 .replace(/th/g, 't')
+                 .replace(/dh/g, 'd')
+                 .replace(/bh/g, 'b')
+                 .replace(/gh/g, 'g')
+                 .replace(/kh/g, 'k')
+                 .replace(/ph/g, 'f')
+                 .replace(/ch/g, 'c');
+            w = w.replace(/aa/g, 'a')
+                 .replace(/ee/g, 'i')
+                 .replace(/oo/g, 'u')
+                 .replace(/ai/g, 'e')
+                 .replace(/ei/g, 'i')
+                 .replace(/ou/g, 'u');
+            w = w.replace(/w/g, 'v')
+                 .replace(/z/g, 's');
+            w = w.replace(/(?:ae|ey|ee|ai)$/, 'e').replace(/aa$/, 'a').replace(/oo$/, 'u');
+            let collapsed = '';
             for (let i = 0; i < w.length; i++) {
                 if (i === 0 || w[i] !== w[i - 1]) {
                     collapsed += w[i];
@@ -194,12 +235,34 @@ function phonetics(str) {
             }
             return collapsed;
         })
-        .join(" ")
+        .join(' ')
         .trim();
 }
 
+function boundedEditDistance(a, b, maxDist = 2) {
+    if (!a || !b) return maxDist + 1;
+    if (a === b) return 0;
+    const la = a.length;
+    const lb = b.length;
+    if (Math.abs(la - lb) > maxDist) return maxDist + 1;
+    let prev = Array.from({ length: lb + 1 }, (_, j) => j);
+    for (let i = 1; i <= la; i++) {
+        const curr = [i];
+        let rowMin = curr[0];
+        for (let j = 1; j <= lb; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+            curr.push(val);
+            if (val < rowMin) rowMin = val;
+        }
+        if (rowMin > maxDist) return maxDist + 1;
+        prev = curr;
+    }
+    return prev[lb];
+}
+
 function parseQuery(raw) {
-    let clean = (raw || '').replace(/["'`“”‘’()[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+    let clean = String(raw || '').replace(/["'`“”‘’()[\]]/g, ' ').replace(/\s+/g, ' ').trim();
     let detectedLang = null;
     let explicitLanguage = false;
     let detectedEra = null;
@@ -221,40 +284,50 @@ function parseQuery(raw) {
         }
     }
 
-    for (const l of LANGUAGES) {
-        const regex = new RegExp(`\\b${l}\\b`, 'i');
-        if (regex.test(clean)) {
-            detectedLang = l;
-            explicitLanguage = true;
-            clean = clean.replace(regex, '').trim();
-            break;
+    // Only treat language tokens as search filters when used as modifiers (e.g. "tamil hits", "hindi songs", "english pop"),
+    // NOT inside proper-noun titles like "English Vinglish", "Lost in Japan", "Hindi Medium", "Tamil Selvan".
+    const TITLE_PROTECTED_LANG_PHRASES = /\b(english\s+vinglish|hindi\s+medium|lost\s+in\s+japan|big\s+in\s+japan|french\s+kiss|spanish\s+guitar|tamil\s+selvan|kannada\s+kagada)\b/i;
+    if (!TITLE_PROTECTED_LANG_PHRASES.test(clean)) {
+        for (const l of LANGUAGES) {
+            const modRegex = new RegExp(`(?:^|\\s)${l}(?:\\s+(?:songs?|hits?|melodies|tracks?|music|albums?|top|best|latest|old|90s|80s|2000s)\\b|\\s*$)`, 'i');
+            const leadRegex = new RegExp(`^${l}\\s+(?:songs?|hits?|melodies|tracks?|music|albums?|top|best|latest|old|90s|80s|2000s)\\b`, 'i');
+            if (leadRegex.test(clean) || modRegex.test(clean)) {
+                const candidateClean = clean.replace(new RegExp(`\\b${l}\\b`, 'i'), '').replace(/\s+/g, ' ').trim();
+                if (candidateClean.length >= 2 || /\b(songs?|hits?|melodies|top|best)\b/i.test(clean)) {
+                    detectedLang = l;
+                    explicitLanguage = true;
+                    if (candidateClean.length >= 2) clean = candidateClean;
+                }
+                break;
+            }
         }
     }
 
     for (const eraKey of Object.keys(ERAS)) {
         const regex = new RegExp(`\\b${eraKey}\\b`, 'i');
         if (regex.test(clean)) {
+            const candidateClean = clean.replace(regex, '').replace(/\s+/g, ' ').trim();
             detectedEra = eraKey;
-            clean = clean.replace(regex, '').trim();
+            if (candidateClean.length >= 2) clean = candidateClean;
             break;
         }
     }
 
     if (/\b(album|soundtrack|ost)\b/i.test(clean)) {
         entityHint = 'album';
-        clean = clean.replace(/\b(album|soundtrack|ost)\b/gi, '').trim();
+        clean = clean.replace(/\b(album|soundtrack|ost)\b/gi, '').trim() || clean;
     } else if (/\b(artist|singer|composer|music director)\b/i.test(clean)) {
         entityHint = 'artist';
-        clean = clean.replace(/\b(artist|singer|composer|music director)\b/gi, '').trim();
+        clean = clean.replace(/\b(artist|singer|composer|music director)\b/gi, '').trim() || clean;
     } else if (/\b(song|track)\b/i.test(clean)) {
         entityHint = 'song';
-        clean = clean.replace(/\b(song|track)\b/gi, '').trim();
+        clean = clean.replace(/\b(song|track)\b/gi, '').trim() || clean;
     }
 
-    if (/\b(remix|lofi|slowed|reverb)\b/i.test(clean)) {
+    if (/\b(remix|lofi|lo-fi|slowed|reverb|dj|mashup|sped\s*up|8d|unplugged|reprise|acoustic|piano\s*version|flute\s*version|bgm|ringtone)\b/i.test(clean)) {
         isRemix = true;
     }
-    if (/\b(karaoke|instrumental|minus one)\b/i.test(clean)) {
+    if (/\b(karaoke|instrumental|minus\s*one)\b/i.test(clean)) {
         isKaraoke = true;
     }
     if (/\b(cover|tribute|recreated)\b/i.test(clean)) {
@@ -265,7 +338,7 @@ function parseQuery(raw) {
     }
 
     // Extract parentheses hints like (madcon) or (Love Today)
-    const parenMatch = (raw || '').match(/\(([^)]+)\)/);
+    const parenMatch = String(raw || '').match(/\(([^)]+)\)/);
     if (parenMatch) {
         const insideParen = parenMatch[1].trim();
         const insideLower = insideParen.toLowerCase();
@@ -276,16 +349,16 @@ function parseQuery(raw) {
         }
     }
 
-    const byMatch = clean.match(/^(.*?)\s+by\s+(.*)$/i);
-    if (byMatch) {
-        albumHint = byMatch[1].trim();
-        artistHint = byMatch[2].trim();
+    // Parse "Title by Artist" cleanly without treating Title as albumHint
+    const byMatch = clean.match(/^(.*?)\s+by\s+(.+)$/i);
+    if (byMatch && byMatch[1].trim() && byMatch[2].trim()) {
         clean = byMatch[1].trim();
+        artistHint = byMatch[2].trim();
     } else {
-        const fromMatch = clean.match(/^(.*?)\s+(from|in)\s+(.*)$/i);
-        if (fromMatch) {
+        const fromMatch = clean.match(/^(.*?)\s+(?:from|in)\s+(.+)$/i);
+        if (fromMatch && !TITLE_PROTECTED_LANG_PHRASES.test(clean) && fromMatch[1].trim().length >= 2) {
             clean = fromMatch[1].trim();
-            albumHint = fromMatch[3].trim();
+            albumHint = fromMatch[2].trim();
         }
     }
 
@@ -467,6 +540,8 @@ function normalizeSong(raw) {
             saver: raw.downloadUrl?.[2]?.url || downloadUrl
         },
         streamUrl: downloadUrl,
+        quality: chartStorage.inferTruthfulQualityFromUrl(downloadUrl),
+        bitrate: chartStorage.inferTruthfulBitrateFromUrl(downloadUrl),
         otherVersions: []
     };
 }
@@ -530,28 +605,57 @@ function normalizeArtist(raw) {
 function calcItemScore(item, parsed) {
     let score = 0;
     const qNorm = normalize(parsed.cleanText);
-    const titleNorm = normalize(item.title);
+    const rawTitleNorm = normalize(item.title);
+    const strippedItemTitle = String(item.title || '')
+        .replace(/\(\s*from\s+["']?[^)"']+["']?\s*\)/gi, '')
+        .replace(/\[\s*from\s+["']?[^\]"']+["']?\s*\]/gi, '')
+        .replace(/\s*-\s*from\s+["']?[^"']+["']?$/gi, '')
+        .trim();
+    const titleNorm = normalize(strippedItemTitle) || rawTitleNorm;
     const itemArtist = normalize((item.artist || '') + ' ' + (item.primaryArtist || '') + ' ' + (Array.isArray(item.artists) ? item.artists.map(a => typeof a === 'string' ? a : (a.name || '')).join(' ') : ''));
     const itemAlbum = normalize(item.album || '');
     const itemLang = (item.language || '').toLowerCase();
     const itemYear = parseInt(item.year, 10) || 0;
 
-    if (qNorm && (titleNorm === qNorm || titleNorm === (qNorm + 'an') || (qNorm.endsWith('an') && titleNorm === qNorm.slice(0, -2)))) {
-        score += 175;
-    } else if (qNorm && (titleNorm.startsWith(qNorm + ' ') || titleNorm === qNorm)) {
-        score += 140;
+    let titleMatchedStrong = false;
+    if (qNorm && (rawTitleNorm === qNorm || titleNorm === qNorm || titleNorm === (qNorm + 'an') || (qNorm.endsWith('an') && titleNorm === qNorm.slice(0, -2)))) {
+        score += 200;
+        titleMatchedStrong = true;
+    } else if (qNorm && (titleNorm.startsWith(qNorm + ' ') || rawTitleNorm.startsWith(qNorm + ' '))) {
+        score += 145;
+        titleMatchedStrong = true;
     } else if (qNorm && titleNorm.startsWith(qNorm)) {
-        score += 110;
+        score += 115;
     } else if (qNorm && titleNorm.includes(qNorm)) {
-        score += 55;
+        score += 60;
     }
 
-    // Phonetic similarity scoring (transliteration invariant)
+    // Combined Artist + Title match (e.g. "Anirudh Hukkum" or "The Weeknd Blinding Lights")
+    const combinedNorm = `${titleNorm} ${itemArtist}`.trim();
+    const combinedWords = combinedNorm.split(/\s+/).filter(Boolean);
+    const qWordsAll = qNorm.split(/\s+/).filter(w => w.length > 1);
+    let combinedHitCount = 0;
+    for (const w of qWordsAll) {
+        if (combinedWords.some(cw => cw === w || (w.length >= 3 && cw.startsWith(w)))) {
+            combinedHitCount++;
+        }
+    }
+    const artistAlsoHitInQuery = itemArtist && qWordsAll.some(w => w.length >= 3 && itemArtist.split(/\s+/).some(aw => aw === w || aw.startsWith(w)));
+    if (qWordsAll.length >= 2 && combinedHitCount === qWordsAll.length && artistAlsoHitInQuery && titleNorm) {
+        const titlePartHit = qWordsAll.some(w => titleNorm.split(/\s+/).some(tw => tw === w || (w.length >= 3 && tw.startsWith(w))));
+        if (titlePartHit) {
+            score += 125;
+            titleMatchedStrong = true;
+        }
+    }
+
+    // Phonetic similarity scoring (transliteration & Indic-script invariant)
     const qPhon = phonetics(parsed.cleanText);
-    const titlePhon = phonetics(item.title);
+    const titlePhon = phonetics(strippedItemTitle || item.title);
     if (titlePhon && qPhon) {
         if (titlePhon === qPhon) {
-            score += 105;
+            score += 115;
+            titleMatchedStrong = true;
         } else if (titlePhon.startsWith(qPhon) || qPhon.startsWith(titlePhon)) {
             score += 80;
         } else if (titlePhon.includes(qPhon) || qPhon.includes(titlePhon)) {
@@ -564,18 +668,38 @@ function calcItemScore(item, parsed) {
                 if (tPhonWords.includes(pw) || tPhonWords.some(tw => tw.startsWith(pw) || pw.startsWith(tw))) phonMatchCount++;
             }
             if (qPhonWords.length > 0 && phonMatchCount === qPhonWords.length) {
-                score += 55;
+                score += 60;
             } else if (phonMatchCount > 0) {
                 score += (phonMatchCount / qPhonWords.length) * 45;
             }
         }
     }
+
+    // Typo tolerance via bounded Damerau-Levenshtein distance
+    if (!titleMatchedStrong && qPhon && titlePhon && qPhon.length >= 4 && titlePhon.length >= 4) {
+        const qNoSpace = qPhon.replace(/\s+/g, '');
+        const tNoSpace = titlePhon.replace(/\s+/g, '');
+        const maxDist = qNoSpace.length >= 8 ? 2 : 1;
+        const dist = boundedEditDistance(qNoSpace, tNoSpace, maxDist);
+        if (dist <= maxDist) {
+            score += dist === 1 ? 85 : 55;
+        } else {
+            // Word-level typo recovery
+            const qWs = qPhon.split(/\s+/).filter(w => w.length >= 4);
+            const tWs = titlePhon.split(/\s+/).filter(w => w.length >= 4);
+            let typoHits = 0;
+            for (const qw of qWs) {
+                if (tWs.some(tw => boundedEditDistance(qw, tw, 1) <= 1)) typoHits++;
+            }
+            if (qWs.length > 0 && typoHits === qWs.length) score += 65;
+        }
+    }
+
     // Strongly penalize singles with "(From ...)" posing as the main movie album
     if (item.type === 'album' && /\(from\s+["']/i.test(item.title)) {
         score -= 50;
-    } else {
+    } else if (!titleMatchedStrong) {
         const qWords = qNorm.split(' ').filter(w => w.length > 1);
-        const qPhonWords = (qPhon || '').split(' ').filter(w => w.length > 1);
         const tPhonWords = (titlePhon || '').split(' ').filter(w => w.length > 1);
         let matchCount = 0;
         for (const w of qWords) {
@@ -588,34 +712,37 @@ function calcItemScore(item, parsed) {
             score += 55;
         } else if (matchCount > 0) {
             score += (matchCount / qWords.length) * 35;
-            if (qWords.length >= 3 && matchCount <= Math.floor(qWords.length / 2)) {
+            if (qWords.length >= 3 && !artistAlsoHitInQuery && matchCount <= Math.floor(qWords.length / 2)) {
                 score -= 40;
             }
         }
     }
 
     if (itemArtist && (itemArtist === qNorm || qNorm.includes(itemArtist))) {
-        score += 50;
+        score += 65;
     }
 
     const qArtistTokens = qNorm.split(/[\s,&+]+/).filter(w => w.length > 2 && !['the', 'song', 'songs', 'track', 'tracks'].includes(w));
     if (qArtistTokens.length > 0) {
         let artistMatches = 0;
         const itemArtPhon = phonetics(itemArtist);
+        const itemArtWords = itemArtist.split(/\s+/).filter(Boolean);
         for (const token of qArtistTokens) {
             const tokenPhon = phonetics(token);
-            if (itemArtist.includes(token) || (tokenPhon && itemArtPhon.includes(tokenPhon))) artistMatches++;
+            if (itemArtWords.some(aw => aw === token || aw.startsWith(token)) || (tokenPhon && itemArtPhon.split(/\s+/).some(pw => pw === tokenPhon || pw.startsWith(tokenPhon)))) {
+                artistMatches++;
+            }
         }
         if (artistMatches >= 2) {
-            score += Math.min(120, artistMatches * 35);
+            score += Math.min(130, artistMatches * 40);
         } else if (artistMatches >= 1) {
-            score += 45;
+            score += 50;
         }
     }
 
     if (itemAlbum) {
         if (itemAlbum === qNorm || qNorm.includes(itemAlbum)) {
-            score += 30;
+            score += 35;
         } else {
             const qWords = qNorm.split(' ').filter(Boolean);
             for (const w of qWords) {
@@ -662,30 +789,40 @@ function calcItemScore(item, parsed) {
         const aHintPhon = phonetics(parsed.artistHint);
         const itemArtPhon = phonetics(itemArtist);
         if (itemArtist.includes(aHintNorm) || (aHintPhon && itemArtPhon.includes(aHintPhon))) {
-            score += 60;
+            score += 85;
         } else {
-            score -= 150;
+            score -= 160;
         }
     }
 
     const pop = item.popularity || item.playCount || 0;
     if (pop > 0) {
-        const popBoost = Math.min(50.0, Math.log10(pop + 1) * 7.5);
+        const popBoost = Math.min(55.0, Math.log10(pop + 1) * 8.0);
         score += popBoost;
     }
 
+    // Boost official OST / multi-track albums gently inside score rather than hard-overriding relevance
+    if (item.type === 'album' && item.trackCount > 1) {
+        score += 25;
+    }
+
     const fullItemStr = `${item.title || ''} ${item.artist || ''} ${item.album || ''}`.toLowerCase();
-    const isSongKaraoke = /karaoke|instrumental|minus\s*one|originally\s*perfomed|originally\s*performed|in the style of|prosource|ameritz|serene\s*songs|party\s*tyme|made\s*pop|backing\s*version|tribute\s*version/i.test(fullItemStr);
-    const isSongRemix = /remix|lofi|reprise|unplugged|slowed|sped\s*up/i.test(item.title);
-    const isSongCover = /cover|tribute|recreated/i.test(fullItemStr) || /aish|zzang/i.test(itemArtist);
-    const isDevotional = /devotional|bhakti|bakthi|geethangal|ezhupputhal|anjeneyar|stotram|suprabhatam|sahasranamam|ayyappan|vinayagar|murugan|keerthana|gospel|christian songs|bhajan/i.test(fullItemStr);
-    const queryAskedDevo = /devotional|bhakti|geethangal|god|lord|prayer|christian|jesus|ayyappa|vinayaga|muruga|stotram/i.test(parsed.cleanText);
+    const isSongKaraoke = /\b(karaoke|instrumental|minus\s*one|originally\s*perf(?:o|or)med|in\s+the\s+style\s+of|prosource|ameritz|serene\s*songs|party\s*tyme|made\s*pop|backing\s*version|tribute\s*version|bgm|ringtone)\b/i.test(fullItemStr);
+    const isSongDerivative = /\b(remix|lo-?fi|reprise|unplugged|acoustic|slowed|reverb|sped\s*up|dj|mashup|8d|piano\s*version|flute\s*version)\b/i.test(`${item.title || ''} ${item.album || ''}`);
+    const isSongCover = /\b(cover|tribute|recreated)\b/i.test(fullItemStr) || /\b(aish|zzang)\b/i.test(itemArtist);
+    const isDevotional = /\b(devotional|bhakti|bakthi|geethangal|ezhupputhal|anjeneyar|stotram|suprabhatam|sahasranamam|ayyappan|vinayagar|murugan|keerthana|gospel|christian songs|bhajan)\b/i.test(fullItemStr);
+    const queryAskedDevo = /\b(devotional|bhakti|geethangal|god|lord|prayer|christian|jesus|ayyappa|vinayaga|muruga|stotram)\b/i.test(parsed.cleanText);
 
     if (isSongKaraoke && !parsed.filters.isKaraoke) score -= 500;
-    if (isSongRemix && !parsed.filters.isRemix) score -= 40;
-    if (isSongCover && !parsed.filters.isCover) score -= 200;
+    if (isSongDerivative && !parsed.filters.isRemix) score -= 140;
+    if (isSongCover && !parsed.filters.isCover) score -= 220;
     if (isDevotional && !queryAskedDevo) score -= 250;
-    if (item.type === 'album' && /8D|remix|lofi/i.test(item.title) && !/8D|remix|lofi/i.test(parsed.cleanText)) score -= 200;
+    if (item.type === 'album' && /\b(8d|remix|lo-?fi|slowed|reverb|dj)\b/i.test(item.title) && !parsed.filters.isRemix) score -= 220;
+
+    // Slight boost for original soundtrack / official releases when no derivative filter requested
+    if (!isSongKaraoke && !isSongDerivative && !isSongCover && (/\b(original\s*(?:motion\s*picture\s*)?soundtrack|from\s+")\b/i.test(item.album || '') || /\(from\s+/i.test(item.title || ''))) {
+        score += 18;
+    }
 
     if (parsed.entityHint === item.type) score += 35;
     if (parsed.artistHint && itemArtist.includes(normalize(parsed.artistHint))) score += 30;
@@ -722,65 +859,63 @@ function normalizePlaylist(p) {
 
 async function searchAll(rawQuery, limit = 30, targetLang = '') {
     const langKey = (targetLang === undefined || targetLang === null) ? '' : String(targetLang).toLowerCase();
-    const normKey = `${normalize(rawQuery)}__${langKey}`;
+    const normKey = `${normalize(rawQuery)}__${langKey}__${limit}`;
     const now = Date.now();
     const cached = SEARCH_CACHE.get(normKey);
 
     if (cached && (now - cached.timestamp < CACHE_TTL_MS)) {
+        SEARCH_CACHE.delete(normKey);
+        SEARCH_CACHE.set(normKey, cached);
         return { ...cached.data, cached: true, cacheHit: true };
     }
 
-    const parsed = parseQuery(rawQuery);
-    // Universal search: never inject UI language into parsed.language or restrict results by language
-    const effectiveLang = (parsed.language === 'english' || parsed.isInternational) ? '' : langKey;
-    const variants = generateVariants(parsed.cleanText);
-    parsed.variants = variants;
-
-    const isGanaQuery = /gana|kuthu|marana|tappang/i.test(rawQuery);
-
-    const fetchPromises = [
-        fetchHttps(`/api/search?query=${encodeURIComponent(parsed.cleanText)}`),
-        fetchHttps(`/api/search/songs?query=${encodeURIComponent(parsed.cleanText)}&limit=${limit}`),
-        fetchHttps(`/api/search/albums?query=${encodeURIComponent(parsed.cleanText)}&limit=10`),
-        fetchHttps(`/api/search/playlists?query=${encodeURIComponent(parsed.cleanText)}&limit=15`)
-    ];
-
-    if (langKey) {
-        fetchPromises.push(fetchHttps(`/api/search/songs?query=${encodeURIComponent(parsed.cleanText + (effectiveLang ? ' ' + effectiveLang : ''))}&limit=${limit}`));
-        fetchPromises.push(fetchHttps(`/api/search/playlists?query=${encodeURIComponent(parsed.cleanText + (effectiveLang ? ' ' + effectiveLang : ''))}&limit=15`));
+    if (IN_FLIGHT_SEARCHES.has(normKey)) {
+        return IN_FLIGHT_SEARCHES.get(normKey);
     }
 
-    if (parsed.variants && parsed.variants.length > 1) {
-        for (let i = 1; i < Math.min(parsed.variants.length, 6); i++) {
-            const v = parsed.variants[i];
-            if (v && v !== parsed.cleanText) {
-                fetchPromises.push(fetchHttps(`/api/search/songs?query=${encodeURIComponent(v + (langKey ? ' ' + langKey : ''))}&limit=10`));
+    const runPromise = (async () => {
+        const parsed = parseQuery(rawQuery);
+        // Universal search: never inject UI language into parsed.language or restrict results by language
+        const effectiveLang = (parsed.language === 'english' || parsed.isInternational) ? '' : langKey;
+        const translitQuery = /[\u0900-\u0DFF]/.test(parsed.cleanText)
+            ? transliterateIndicToLatin(parsed.cleanText).replace(/\s+/g, ' ').trim()
+            : '';
+        const variants = generateVariants(translitQuery || parsed.cleanText);
+        if (translitQuery && !variants.includes(parsed.cleanText)) {
+            variants.unshift(parsed.cleanText);
+        }
+        parsed.variants = variants;
+
+        const isGanaQuery = /\b(gana|kuthu|marana|tappang)\b/i.test(rawQuery);
+
+        const fetchPathSet = new Set([
+            `/api/search?query=${encodeURIComponent(parsed.cleanText)}`,
+            `/api/search/songs?query=${encodeURIComponent(parsed.cleanText)}&limit=${limit}`,
+            `/api/search/albums?query=${encodeURIComponent(parsed.cleanText)}&limit=10`,
+            `/api/search/playlists?query=${encodeURIComponent(parsed.cleanText)}&limit=15`
+        ]);
+
+        if (translitQuery && translitQuery !== parsed.cleanText) {
+            fetchPathSet.add(`/api/search/songs?query=${encodeURIComponent(translitQuery)}&limit=${limit}`);
+        }
+        if (effectiveLang && !parsed.cleanText.toLowerCase().includes(effectiveLang)) {
+            fetchPathSet.add(`/api/search/songs?query=${encodeURIComponent(`${parsed.cleanText} ${effectiveLang}`)}&limit=${limit}`);
+        }
+        for (let i = 1; i < variants.length && fetchPathSet.size < 8; i++) {
+            const v = variants[i];
+            if (v && v !== parsed.cleanText && v.length >= 2) {
+                fetchPathSet.add(`/api/search/songs?query=${encodeURIComponent(v)}&limit=${Math.min(limit, 15)}`);
             }
         }
-    }
+        if (parsed.raw !== parsed.cleanText && fetchPathSet.size < 9) {
+            fetchPathSet.add(`/api/search/songs?query=${encodeURIComponent(parsed.raw)}&limit=${limit}`);
+        }
+        if (isGanaQuery) {
+            fetchPathSet.add('/api/search/songs?query=gana%20bala&limit=15');
+            fetchPathSet.add('/api/search/songs?query=deva%20kuthu%20tamil&limit=15');
+        }
 
-    if (langKey) {
-        fetchPromises.push(fetchHttps(`/api/search/albums?query=${encodeURIComponent(parsed.cleanText + (effectiveLang ? ' ' + effectiveLang : ''))}&limit=10`));
-    }
-
-    if (parsed.raw !== parsed.cleanText) {
-        fetchPromises.push(fetchHttps(`/api/search/songs?query=${encodeURIComponent(parsed.raw)}&limit=${limit}`));
-    }
-    for (let i = 1; i < Math.min(variants.length, 6); i++) {
-        fetchPromises.push(fetchHttps(`/api/search?query=${encodeURIComponent(variants[i])}`));
-        fetchPromises.push(fetchHttps(`/api/search/songs?query=${encodeURIComponent(variants[i])}&limit=${limit}`));
-    }
-
-    if (isGanaQuery) {
-        fetchPromises.push(
-            fetchHttps(`/api/search/songs?query=gana%20bala&limit=15`),
-            fetchHttps(`/api/search/songs?query=deva%20kuthu%20tamil&limit=15`),
-            fetchHttps(`/api/search/songs?query=danga%20maari&limit=5`),
-            fetchHttps(`/api/search/songs?query=marana%20mass&limit=5`),
-            fetchHttps(`/api/search/songs?query=aathangara%20orathil&limit=5`)
-        );
-    }
-    const responses = await Promise.all(fetchPromises);
+        const responses = await Promise.all(Array.from(fetchPathSet).map(p => fetchHttps(p)));
 
     const rawSongs = [];
     const rawAlbums = [];
@@ -882,12 +1017,12 @@ async function searchAll(rawQuery, limit = 30, targetLang = '') {
         return item;
     });
 
-    // Group multiple versions of the same song
+    // Group multiple versions of the same song safely (never collapse on empty key)
     const groupedSongGroups = new Map();
     for (const song of scoredSongs) {
-        const cleanTitle = normalize(song.title.replace(/\s*\(From\s+[^)]+\)/gi, '').replace(/\s*-\s*From\s+[^"']+/gi, ''));
+        const cleanTitle = normalize(song.title.replace(/\s*\(From\s+[^)]+\)/gi, '').replace(/\s*-\s*From\s+[^"']+/gi, '')) || String(song.id);
         const leadArtist = normalize((song.artists?.[0] || song.primaryArtist || song.artist || '').split(/[,&]/)[0]);
-        const key = `${cleanTitle}::${leadArtist}`;
+        const key = `${cleanTitle}::${leadArtist || song.id}`;
         if (!groupedSongGroups.has(key)) {
             groupedSongGroups.set(key, []);
         }
@@ -975,11 +1110,11 @@ async function searchAll(rawQuery, limit = 30, targetLang = '') {
     if (!parsed.filters.isKaraoke) {
         dedupedSongs = dedupedSongs.filter(s => {
             const str = `${s.title || ""} ${s.artist || ""} ${s.album || ""}`.toLowerCase();
-            return !/karaoke|instrumental|minus\s*one|party\s*tyme|prosource|ameritz|serene\s*songs|made\s*pop|backing\s*version|tribute\s*version/i.test(str);
+            return !/\b(karaoke|instrumental|minus\s*one|party\s*tyme|prosource|ameritz|serene\s*songs|made\s*pop|backing\s*version|tribute\s*version|originally\s*perf(?:o|or)med|in\s+the\s+style\s+of)\b/i.test(str);
         });
     }
     dedupedSongs.sort(sorter);
-    scoredAlbums.sort((a, b) => ((b.trackCount > 1 ? 1 : 0) - (a.trackCount > 1 ? 1 : 0)) || (b.score - a.score) || (b.popularity - a.popularity));
+    scoredAlbums.sort(sorter);
     scoredArtists.sort(sorter);
 
     // Universal search: preserve songs and albums across all languages without language filtering
@@ -1138,6 +1273,14 @@ async function searchAll(rawQuery, limit = 30, targetLang = '') {
     }
 
     return resultPayload;
+    })();
+
+    IN_FLIGHT_SEARCHES.set(normKey, runPromise);
+    try {
+        return await runPromise;
+    } finally {
+        IN_FLIGHT_SEARCHES.delete(normKey);
+    }
 }
 
 module.exports = {
@@ -1150,5 +1293,7 @@ module.exports = {
     normalizeArtist,
     phonetics,
     cleanDisplayText,
-    normalize
+    normalize,
+    transliterateIndicToLatin,
+    boundedEditDistance
 };

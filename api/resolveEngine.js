@@ -1,6 +1,7 @@
 'use strict';
 
 const searchEngine = require('./searchEngine');
+const chartStorage = require('./chartStorage');
 
 const JUNK_ARTIST_LABELS = [
     'youtube', 'various artists', 'spotify artist', 'lossless artist', 'unknown artist', 'unknown',
@@ -35,9 +36,9 @@ function normalizeCanonicalTitle(title) {
         .replace(/\(from\s+["']?.*?["']?\)/gi, '')
         .replace(/\[from\s+["']?.*?["']?\]/gi, '')
         .replace(/-\s*from\s+["']?.*?["']?(?:\s*\([^)]*\))?$/gi, '')
-        .replace(/[\(\[].*?[\)\]]/g, '')
-        .replace(/\b(remastered|re-mastered|remaster|original motion picture soundtrack|ost|full\s*video|full\s*audio|full\s*song|lyrical\s*video|lyrical\s*song|lyric\s*video|lyrical|lyrics?|video\s*song|audio\s*song|official\s*video|official\s*audio|official|video|audio|hd|4k|8k|version|reprise|male|female|duet|remix|unplugged|acoustic|slowed|reverb|extended|radio edit|feat\.?|ft\.?|featuring)\b/gi, '')
-        .replace(/[^a-z0-9\u0B80-\u0BFF\u0900-\u097F\u0C00-\u0C7F\u0D00-\u0D7F]/g, '')
+        .replace(/[\(\[]\s*(?:feat\.?|ft\.?|featuring|remaster(?:ed)?|re-?mastered|official\s*(?:video|audio)?|full\s*(?:video|audio|song)|lyrical?|lyrics?|video|audio|hd|4k|8k|original\s*(?:mix|soundtrack)|radio\s*edit).*?[\)\]]/gi, '')
+        .replace(/\b(remastered|re-mastered|remaster|original motion picture soundtrack|ost|full\s*video|full\s*audio|full\s*song|lyrical\s*video|lyrical\s*song|lyric\s*video|lyrical|lyrics?|video\s*song|audio\s*song|official\s*video|official\s*audio|official|hd|4k|8k|radio edit|feat\.?|ft\.?|featuring)\b/gi, '')
+        .replace(/[^a-z0-9\u0B80-\u0BFF\u0900-\u097F\u0C00-\u0C7F\u0D00-\u0D7F\u0C80-\u0CFF]/g, '')
         .trim();
 }
 
@@ -163,13 +164,13 @@ function tokenizeArtistForCompare(str) {
         .replace(/\s+/g, ' ')
         .trim();
 
-    const rawTokens = normalized.split(/[\s,&/]+/).filter(w => w.length >= 3);
+    const rawTokens = normalized.split(/[\s,&/]+/).filter(w => w.length >= 3 || /^(ar|gv|sp|kj|ks|kv|kk|rj)$/i.test(w));
     const expanded = new Set(rawTokens);
 
     // Handle fused composer names like "ar rahman" <-> "rahman", "a.r.rahman" -> "arrahman" / "rahman"
-    const spaced = normalized.replace(/\barrahman\b/g, 'ar rahman');
+    const spaced = normalized.replace(/\barrahman\b/g, 'ar rahman').replace(/\bgvprakash\b/g, 'gv prakash');
     for (const t of spaced.split(/[\s,&/]+/)) {
-        if (t.length >= 3) expanded.add(t);
+        if (t.length >= 3 || /^(ar|gv|sp|kj|ks|kv|kk|rj)$/i.test(t)) expanded.add(t);
     }
     return Array.from(expanded);
 }
@@ -380,19 +381,41 @@ function scoreCandidate(s, ctx) {
         score -= 140;
     }
 
-    // Heavy Penalty for unwanted versions (Remix, Karaoke, Cover, Lofi, Teaser, Dialogue)
+    // Heavy Penalty for unwanted derivative versions (Remix, DJ, Mashup, Karaoke, Cover, Lofi, Unplugged, Reprise, Teaser)
     const sLower = `${s.title} ${s.artist || ''} ${s.album || ''}`.toLowerCase();
     const qLower = `${rawTitle} ${rawArtist} ${rawAlbum}`.toLowerCase();
-    const isRequested = (term) => qLower.includes(term);
+    const isRequested = (pattern) => pattern.test(qLower);
 
-    const penaltyTerms = [
-        'remix', 'karaoke', 'instrumental', 'minus one', 'cover', 'tribute',
-        'lofi', 'lo-fi', 'slowed', 'reverb', '8d', 'dialogue', 'teaser',
-        'trailer', 'female version', 'male version', 'short', 'status'
+    const penaltyRules = [
+        /\bremix\b/i,
+        /\bkaraoke\b/i,
+        /\binstrumental\b/i,
+        /\bminus\s*one\b/i,
+        /\bcover\b/i,
+        /\btribute\b/i,
+        /\blo-?fi\b/i,
+        /\bslowed\b/i,
+        /\breverb\b/i,
+        /\b8d\b/i,
+        /\bdj\b/i,
+        /\bmashup\b/i,
+        /\bunplugged\b/i,
+        /\breprise\b/i,
+        /\bacoustic\b/i,
+        /\bpiano\s*version\b/i,
+        /\bflute\s*version\b/i,
+        /\b(?:bgm|ringtone)\b/i,
+        /\bdialogue\b/i,
+        /\bteaser\b/i,
+        /\btrailer\b/i,
+        /\bfemale\s*version\b/i,
+        /\bmale\s*version\b/i,
+        /\bshort\b/i,
+        /\bstatus\b/i
     ];
-    for (const pt of penaltyTerms) {
-        if (sLower.includes(pt) && !isRequested(pt)) {
-            score -= 450;
+    for (const rule of penaltyRules) {
+        if (rule.test(sLower) && !isRequested(rule)) {
+            score -= 480;
         }
     }
 
@@ -427,8 +450,8 @@ async function resolveTrackMatch(params = {}) {
                 artwork: 'assets/beggin_madcon.jpg',
                 image: 'assets/beggin_madcon.jpg',
                 streamUrl: 'assets/beggin_madcon.mp3',
-                quality: 'FLAC / 320kbps Hi-Fi',
-                bitrate: 'Lossless Studio 24-bit/48kHz',
+                quality: '320 kbps MP3 Hi-Fi',
+                bitrate: '320 kbps MP3 • Studio DSP',
                 source: 'Official Top Charts',
                 hasLyrics: true
             }
@@ -468,7 +491,7 @@ async function resolveTrackMatch(params = {}) {
     }
     addQuery(cleanTitleQuery);
 
-    const queries = Array.from(querySet).slice(0, 6);
+    const queries = Array.from(querySet).slice(0, 4);
     const searchPromises = queries.map(q => searchEngine.searchAll(q, 15, detectedLang));
     const results = await Promise.all(searchPromises);
 
@@ -548,14 +571,15 @@ async function resolveTrackMatch(params = {}) {
     let passesGate = ev.titleMatchLevel >= 1 && ev.score >= 220;
 
     if (hasArtistConstraint && hasAlbumConstraint) {
-        // Must verify at least artist OR album (unless exact title >= 12 chars AND duration matches closely)
-        const strongTitleAndDur = ev.titleMatchLevel >= 4 && normalizeCanonicalTitle(cleanTitle).length >= 12 && durationClose;
+        // Must verify at least artist OR album (unless exact long title >= 14 chars AND duration matches closely)
+        const strongTitleAndDur = ev.titleMatchLevel >= 5 && normalizeCanonicalTitle(cleanTitle).length >= 14 && durationClose;
         if (!ev.artistMatched && !ev.albumMatched && !strongTitleAndDur) {
             passesGate = false;
         }
-    } else if (hasArtistConstraint && ev.titleMatchLevel < 4) {
-        // Weak/partial title without artist confirmation is unsafe
-        if (!ev.artistMatched && !ev.albumMatched) {
+    } else if (hasArtistConstraint) {
+        // When artist is explicitly specified, require artist or album verification unless title is >= 14 chars AND duration is exact
+        const strongTitleAndDur = ev.titleMatchLevel >= 5 && normalizeCanonicalTitle(cleanTitle).length >= 14 && durationClose;
+        if (!ev.artistMatched && !ev.albumMatched && !strongTitleAndDur) {
             passesGate = false;
         }
     } else if (!hasArtistConstraint && !hasAlbumConstraint && ev.titleMatchLevel < 3) {
@@ -592,7 +616,8 @@ async function resolveTrackMatch(params = {}) {
             artwork: matched.artwork || matched.image,
             image: matched.image || matched.artwork,
             streamUrl: matched.streamUrl,
-            quality: matched.quality || 'FLAC / 320kbps Lossless Hi-Fi'
+            quality: chartStorage.inferTruthfulQualityFromUrl(matched.streamUrl),
+            bitrate: chartStorage.inferTruthfulBitrateFromUrl(matched.streamUrl)
         }
     };
 }

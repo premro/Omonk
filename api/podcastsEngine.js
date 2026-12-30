@@ -1,7 +1,6 @@
-const https = require('https');
-const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const security = require('./security');
 
 let featuredPodcasts = [];
 try {
@@ -15,65 +14,26 @@ try {
 const PODCAST_CACHE = {};
 for (const p of featuredPodcasts) {
     if (p.id) PODCAST_CACHE[p.id] = p;
-}
-
-function isSafeExternalHttpUrl(rawUrl) {
-    try {
-        const parsed = new URL(String(rawUrl || ''));
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-        const host = (parsed.hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
-        if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
-            return false;
+    if (p.feedUrl) security.registerTrustedMediaHost(p.feedUrl);
+    if (Array.isArray(p.episodes)) {
+        for (const ep of p.episodes) {
+            if (ep && ep.streamUrl) security.registerTrustedMediaHost(ep.streamUrl);
         }
-        const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-        if (ipv4) {
-            const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
-            if (a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) {
-                return false;
-            }
-        }
-        if (host === '::1' || host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')) return false;
-        return true;
-    } catch (e) {
-        return false;
     }
 }
 
-function fetchWithRedirects(url, maxRedirects = 5, timeoutMs = 8000) {
-    return new Promise((resolve, reject) => {
-        if (!url || maxRedirects <= 0 || !isSafeExternalHttpUrl(url)) {
-            return reject(new Error('Invalid or unsafe URL or too many redirects'));
+async function fetchWithRedirects(url, maxRedirects = 5, timeoutMs = 8000, allowedSuffixes = null) {
+    const res = await security.safeRequestRaw(url, {
+        maxRedirects,
+        timeoutMs,
+        maxBytes: 4 * 1024 * 1024,
+        allowHttp: true,
+        allowedSuffixes,
+        headers: {
+            'Accept': 'text/html,application/xhtml+xml,application/xml,application/rss+xml,*/*'
         }
-        const client = url.startsWith('https') ? https : http;
-        const req = client.get(url, {
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-                'Accept': 'text/html,application/xhtml+xml,application/xml,application/rss+xml,*/*'
-            }
-        }, (res) => {
-            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-                res.resume();
-                let redirectUrl = res.headers.location;
-                try {
-                    redirectUrl = new URL(redirectUrl, url).href;
-                } catch (e) {
-                    return reject(new Error('Invalid redirect URL'));
-                }
-                if (!isSafeExternalHttpUrl(redirectUrl)) {
-                    return reject(new Error('Unsafe redirect URL'));
-                }
-                return resolve(fetchWithRedirects(redirectUrl, maxRedirects - 1, timeoutMs));
-            }
-            let data = '';
-            res.on('data', chunk => data += chunk);
-            res.on('end', () => resolve(data));
-        });
-        req.on('error', reject);
-        req.setTimeout(timeoutMs, () => {
-            req.destroy();
-            reject(new Error('Request timed out'));
-        });
     });
+    return res.body;
 }
 
 function decodeXmlEntities(str) {
@@ -169,7 +129,8 @@ function parseRss(xml, fallbackShow) {
             else duration = parseInt(durMatch[1], 10) || 1800;
         }
 
-        if (streamUrl) {
+        if (streamUrl && security.isSafeExternalHttpUrl(streamUrl)) {
+            security.registerTrustedMediaHost(streamUrl);
             episodes.push({
                 id: `pod_ep_${idx}_${Math.abs(hashCode(title)) % 1000000}`,
                 title,
@@ -199,7 +160,7 @@ async function searchPodcasts(query, limit = 16) {
     const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(cleanQ)}&entity=podcast&limit=${limit}`;
 
     try {
-        const body = await fetchWithRedirects(itunesUrl, 3, 5000);
+        const body = await fetchWithRedirects(itunesUrl, 3, 5000, ['itunes.apple.com']);
         const data = JSON.parse(body);
         const results = [];
 
@@ -250,7 +211,7 @@ async function getPodcastDetail(podId, feedUrl) {
     if (!show && podId && podId.startsWith('pod_')) {
         const colId = podId.replace('pod_', '');
         try {
-            const body = await fetchWithRedirects(`https://itunes.apple.com/lookup?id=${encodeURIComponent(colId)}`, 3, 5000);
+            const body = await fetchWithRedirects(`https://itunes.apple.com/lookup?id=${encodeURIComponent(colId)}`, 3, 5000, ['itunes.apple.com']);
             const data = JSON.parse(body);
             if (data.results && data.results.length > 0) {
                 const item = data.results[0];

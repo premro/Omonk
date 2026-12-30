@@ -8,14 +8,22 @@ const DB_VERSION = 2;
 let db = null;
 
 function getApiPrefix() {
-    if (typeof window !== 'undefined' && window.API_PREFIX) {
-        return window.API_PREFIX;
+    if (typeof window === 'undefined') return '';
+    if (window.API_PREFIX) return window.API_PREFIX;
+    const isNative = Boolean(
+        (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+        window.location.protocol === 'capacitor:' ||
+        window.location.protocol === 'file:' ||
+        (window.location.protocol === 'https:' && window.location.hostname === 'localhost' && !window.location.port)
+    );
+    if (isNative) {
+        return (window.OMONK_API_ORIGIN || localStorage.getItem('omonk_api_origin') || 'https://omonk-gold.vercel.app').trim().replace(/\/$/, '');
     }
-    if (typeof window !== 'undefined' && (
+    if (
         window.location.hostname.includes('catalystserverless') ||
         window.location.hostname.includes('zohocatalyst') ||
         window.location.pathname.startsWith('/app')
-    )) {
+    ) {
         return '/server/music_api';
     }
     return '';
@@ -72,22 +80,34 @@ async function initOfflineDB() {
     });
 }
 
+function inferTruthfulOfflineQuality(blobType = '', fallbackQuality = '') {
+    const ct = String(blobType || '').toLowerCase();
+    if (ct.includes('wav')) return '24-bit PCM WAV (Transcoded)';
+    if (ct.includes('flac')) return 'FLAC Audio';
+    if (ct.includes('mpeg') || ct.includes('mp3')) return 'MP3 Audio';
+    const fq = String(fallbackQuality || '');
+    if (fq && !/flac|lossless|24-bit/i.test(fq)) return fq;
+    return '320 kbps AAC (Offline)';
+}
+
 async function saveTrackOffline(track, audioBlob, lyricsData = null) {
     if (!db) await initOfflineDB();
     return new Promise((resolve, reject) => {
         const tx = db.transaction('tracks', 'readwrite');
         const store = tx.objectStore('tracks');
-        const isWav = audioBlob.type && audioBlob.type.includes('wav');
+        const ct = String(audioBlob?.type || '').toLowerCase();
+        const isWav = ct.includes('wav');
+        const inferredQuality = inferTruthfulOfflineQuality(ct, track.quality);
         const offlineRecord = {
             id: String(track.id),
             title: track.title,
-            artist: (track.artist && track.artist !== 'undefined') ? track.artist : (track.primaryArtist || 'Lossless Artist'),
+            artist: (track.artist && track.artist !== 'undefined') ? track.artist : (track.primaryArtist || 'Unknown Artist'),
             album: track.album || '',
             duration: track.duration || 210,
             image: track.image || track.artwork || '',
             artwork: track.artwork || track.image || '',
-            quality: isWav ? 'Studio Master 24-bit Lossless' : 'FLAC / 320kbps Lossless',
-            bitrate: isWav ? '24-bit 48kHz PCM Lossless' : '320kbps / 24-bit 48kHz (Offline)',
+            quality: inferredQuality,
+            bitrate: isWav ? '24-bit 48kHz PCM WAV' : (ct.includes('mpeg') ? 'MP3 Audio (Offline)' : '320 kbps AAC (Offline)'),
             audioBlob: audioBlob,
             blobType: audioBlob.type || (isWav ? 'audio/wav' : 'audio/mp4'),
             fileSize: audioBlob.size,
@@ -144,9 +164,9 @@ async function isTrackOffline(trackId) {
  * Produces authentic 144 dB dynamic range uncompressed studio master audio (~35MB - 55MB).
  */
 function encodeAudioBufferToWav24(audioBuffer) {
-    const numChannels = audioBuffer.numberOfChannels;
-    const sampleRate = audioBuffer.sampleRate;
-    const length = audioBuffer.length;
+    const numChannels = Math.max(1, audioBuffer.numberOfChannels || 1);
+    const sampleRate = audioBuffer.sampleRate || 48000;
+    const length = audioBuffer.length || 0;
     const bytesPerSample = 3; // 24-bit PCM
     const blockAlign = numChannels * bytesPerSample;
     const dataByteLength = length * blockAlign;
@@ -176,29 +196,23 @@ function encodeAudioBufferToWav24(audioBuffer) {
     writeString(36, 'data');
     view.setUint32(40, dataByteLength, true);
 
-    // Write 24-bit samples interleaved
+    const channels = [];
+    for (let ch = 0; ch < numChannels; ch++) {
+        channels.push(audioBuffer.getChannelData(ch));
+    }
+
+    // Write 24-bit signed PCM samples interleaved with NaN/overflow clamping
     let offset = 44;
-    const left = audioBuffer.getChannelData(0);
-    const right = numChannels > 1 ? audioBuffer.getChannelData(1) : left;
-
     for (let i = 0; i < length; i++) {
-        // Left channel (24-bit signed int)
-        let sL = Math.max(-1, Math.min(1, left[i]));
-        let intL = sL < 0 ? sL * 0x800000 : sL * 0x7FFFFF;
-        intL = Math.floor(intL);
-        view.setUint8(offset, intL & 0xFF);
-        view.setUint8(offset + 1, (intL >> 8) & 0xFF);
-        view.setUint8(offset + 2, (intL >> 16) & 0xFF);
-        offset += 3;
-
-        // Right channel (24-bit signed int)
-        if (numChannels > 1) {
-            let sR = Math.max(-1, Math.min(1, right[i]));
-            let intR = sR < 0 ? sR * 0x800000 : sR * 0x7FFFFF;
-            intR = Math.floor(intR);
-            view.setUint8(offset, intR & 0xFF);
-            view.setUint8(offset + 1, (intR >> 8) & 0xFF);
-            view.setUint8(offset + 2, (intR >> 16) & 0xFF);
+        for (let ch = 0; ch < numChannels; ch++) {
+            const rawSample = channels[ch][i];
+            const clamped = Number.isFinite(rawSample) ? Math.max(-1, Math.min(1, rawSample)) : 0;
+            let scaled = clamped < 0 ? Math.round(clamped * 0x800000) : Math.round(clamped * 0x7FFFFF);
+            if (scaled < -0x800000) scaled = -0x800000;
+            if (scaled > 0x7FFFFF) scaled = 0x7FFFFF;
+            view.setUint8(offset, scaled & 0xFF);
+            view.setUint8(offset + 1, (scaled >> 8) & 0xFF);
+            view.setUint8(offset + 2, (scaled >> 16) & 0xFF);
             offset += 3;
         }
     }
@@ -253,7 +267,7 @@ async function downloadTrackToFile(track, preferredFormat = null) {
                         await actx.close().catch(() => {});
                     }
                     
-                    const filename = `${safeArtist} - ${cleanTitle} [Studio Lossless 24-bit].wav`;
+                    const filename = `${safeArtist ? safeArtist + ' - ' : ''}${cleanTitle} [24-bit PCM WAV].wav`;
                     const blobUrl = URL.createObjectURL(wavBlob);
                     const a = document.createElement('a');
                     a.href = blobUrl;
@@ -271,20 +285,32 @@ async function downloadTrackToFile(track, preferredFormat = null) {
                     } catch (e) {}
 
                     const sizeMB = (wavBlob.size / (1024 * 1024)).toFixed(1);
-                    return { success: true, sizeMB, filename, format: 'Studio Lossless 24-bit Master' };
+                    return { success: true, sizeMB, filename, format: '24-bit PCM WAV (Transcoded)' };
                 }
             } catch (studioErr) {
-                console.warn('Studio Master 24-bit encode note, falling back to 320k stream:', studioErr);
+                console.warn('24-bit WAV transcode fallback to native source stream:', studioErr);
             }
         }
 
-        // 2. High-Fidelity 320kbps Lossless (.m4a • ~6MB - 10MB)
-        const filename = `${safeArtist} - ${cleanTitle} [Lossless 320kbps].m4a`;
+        // 2. Native Source Stream (320 kbps AAC / MP3 depending on upstream Content-Type)
+        let ext = 'm4a';
+        let formatLabel = '320 kbps AAC';
+        if (streamUrl) {
+            if (/\.mp3(\?|$)/i.test(streamUrl)) { ext = 'mp3'; formatLabel = 'MP3 Audio'; }
+            else if (/\.flac(\?|$)/i.test(streamUrl)) { ext = 'flac'; formatLabel = 'FLAC Audio'; }
+            else if (/\.wav(\?|$)/i.test(streamUrl)) { ext = 'wav'; formatLabel = 'PCM WAV'; }
+        }
+        let filename = `${safeArtist ? safeArtist + ' - ' : ''}${cleanTitle} [${formatLabel}].${ext}`;
         if (streamUrl) {
             try {
                 const fetchUrl = streamUrl.startsWith('http') ? `${prefix}/api/stream?url=${encodeURIComponent(streamUrl)}` : `${prefix}${streamUrl}`;
                 const bRes = await fetch(fetchUrl);
                 if (bRes.ok) {
+                    const ctype = (bRes.headers.get('content-type') || '').toLowerCase();
+                    if (ctype.includes('mpeg') || ctype.includes('mp3')) { ext = 'mp3'; formatLabel = 'MP3 Audio'; }
+                    else if (ctype.includes('flac')) { ext = 'flac'; formatLabel = 'FLAC Audio'; }
+                    else if (ctype.includes('wav')) { ext = 'wav'; formatLabel = 'PCM WAV'; }
+                    filename = `${safeArtist ? safeArtist + ' - ' : ''}${cleanTitle} [${formatLabel}].${ext}`;
                     const blob = await bRes.blob();
                     const blobUrl = URL.createObjectURL(blob);
                     const a = document.createElement('a');
@@ -302,7 +328,7 @@ async function downloadTrackToFile(track, preferredFormat = null) {
                     } catch (e) {}
 
                     const sizeMB = (blob.size / (1024 * 1024)).toFixed(1);
-                    return { success: true, sizeMB, filename, format: 'FLAC / 320kbps Lossless' };
+                    return { success: true, sizeMB, filename, format: formatLabel };
                 }
             } catch (bErr) {
                 console.warn('Blob fetch failed, falling back to server download proxy:', bErr);
@@ -330,7 +356,7 @@ async function downloadTrackToOfflineDB(track, onProgress = null) {
         const prefix = getApiPrefix();
         let streamUrl = track.streamUrl;
         if (!streamUrl || streamUrl.includes('p.scdn.co')) {
-            if (onProgress) onProgress(10, 'Resolving lossless stream...');
+            if (onProgress) onProgress(10, 'Resolving audio stream...');
             let resolveUrl = `${prefix}/api/resolve?title=${encodeURIComponent(track.title)}&artist=${encodeURIComponent(track.artist || '')}&album=${encodeURIComponent(track.album || '')}`;
             if (track.language || track.lang) resolveUrl += `&lang=${encodeURIComponent(track.language || track.lang)}`;
             if (track.era) resolveUrl += `&era=${encodeURIComponent(track.era)}`;
@@ -356,7 +382,7 @@ async function downloadTrackToOfflineDB(track, onProgress = null) {
             track.streamUrl = streamUrl;
         }
 
-        if (onProgress) onProgress(35, 'Fetching lossless audio stream...');
+        if (onProgress) onProgress(35, 'Fetching high-bitrate audio stream...');
         const proxyStreamUrl = streamUrl.startsWith('http') ? `${prefix}/api/stream?url=${encodeURIComponent(streamUrl)}` : `${prefix}${streamUrl}`;
         const audioResp = await fetch(proxyStreamUrl);
         if (!audioResp.ok) throw new Error('Audio stream fetch failed');
@@ -429,7 +455,7 @@ async function saveLikedTrackToDB(track) {
                 image: track.image || track.artwork || '',
                 spotifyId: track.spotifyId || '',
                 youtubeId: track.youtubeId || '',
-                quality: track.quality || 'FLAC / 320kbps Lossless Hi-Fi',
+                quality: inferTruthfulOfflineQuality('', track.quality),
                 likedAt: track.likedAt || Date.now()
             };
             const req = store.put(clean);
@@ -482,7 +508,7 @@ async function saveLikedTracksToDB(tracks) {
                         image: track.image || track.artwork || '',
                         spotifyId: track.spotifyId || '',
                         youtubeId: track.youtubeId || '',
-                        quality: track.quality || 'FLAC / 320kbps Lossless Hi-Fi',
+                        quality: inferTruthfulOfflineQuality('', track.quality),
                         likedAt: track.likedAt || Date.now()
                     });
                 }
@@ -538,7 +564,7 @@ async function savePlaylistsToDB(playlists) {
                         resolvedId: t.resolvedId || '',
                         spotifyId: t.spotifyId || '',
                         youtubeId: t.youtubeId || '',
-                        quality: t.quality || 'FLAC / 320kbps Hi-Fi'
+                        quality: inferTruthfulOfflineQuality('', t.quality)
                     }));
                     store.put({
                         ...pl,

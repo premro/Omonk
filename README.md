@@ -1,127 +1,128 @@
-# 🎵 Omonk — Lossless Studio High-Fidelity Music Platform
+# Omonk — 320 kbps AAC & Studio DSP Music Streaming Platform (`v9.3.1`)
 
-Omonk is a modern, high-fidelity lossless music streaming web application and PWA. It is built to run natively on **Vercel** and **GitHub** with **zero reliance on Zoho Catalyst**.
-
----
-
-## 🌟 Highlights
-
-- **Pure Cloud & Client Architecture**: Zero dependency on Zoho Catalyst. Deploys seamlessly to Vercel with serverless API routes (`/api/*`).
-- **High-Fidelity Audio Mastering**: Web Audio API engine (`client/player.js`) supporting 24-bit/48kHz FLAC output, Apple ALAC emulation, bass boost, vocal clarity, and 3D spatial soundstage.
-- **Multi-Lingual Hits**: Live charts and streaming across 11 languages (Tamil, Telugu, Hindi, Malayalam, Kannada, Punjabi, English, Spanish, K-Pop, Japanese, French).
-- **Interactive Player Suite**:
-  - Live synchronized lyrics viewer (`client/lyrics.js`).
-  - Interactive piano roll transcription engine (`client/pianoRoll.js`).
-  - Smart playlist importer for Spotify, YouTube, and text lists (`client/importer.js`).
-  - Curated podcast streams & episode browser (`client/podcastsEngine.js`).
-- **Offline PWA Engine**: Service Worker caching (`client/sw.js`) and IndexedDB storage for offline playback.
+Omonk is a multi-lingual music streaming web app, Progressive Web App (PWA), and Android Capacitor wrapper built for **Vercel** and local Node.js runtimes with zero paid API keys and local-first device storage.
 
 ---
 
-## 🚀 Quick Start (Local Development)
+## Highlights
 
-Run the built-in development server with zero npm dependencies:
+- **Honest Audio Pipeline**: Streams upstream **320 kbps AAC** (and 160 / 96 kbps Data Saver tiers) through a custom Web Audio **32-bit float Studio DSP** pipeline featuring a **-16 LUFS Sound Check** loudness normalizer, **-1.0 dBTP True-Peak Limiter**, 10-band EQ, anti-vibration subsonic filter, vocal clarity filter, and Mid-Side Spatial Soundstage (`client/player.js`).
+- **Multi-Lingual Live Charts & Discovery**: Syncs and blends charts across **11 languages** (Tamil, Telugu, Hindi, Malayalam, Kannada, Punjabi, English, Spanish, K-Pop, Japanese, French) via `/api/charts` and `/api/sync-charts` with optional Vercel KV / Upstash Redis & Vercel Blob persistence (`api/chartStorage.js`).
+- **Personalized Vibe Radio & Dislike Filtering**: TF-IDF + acoustic vibe matching (`client/vibeEngine.js`, `client/recommender.js`) with language locking, artist/album cooldowns, and one-click **Not Interested / Dislike** track suppression (`ProfileManager.blockTrack`) persisted per local device profile.
+- **Multi-Select Song Picker & Playlist Builder**: Select multiple tracks across charts, search results, artist pages, and library views to create a new playlist or batch-add tracks to existing playlists (`Importer.addTracksToPlaylist`), alongside one-click retry for unmatched imported tracks (`Importer.retryFailedTracks`).
+- **Reliable Lock-Screen & Background Playback**: Unified `MediaSessionService` (`client/media-session-service.js`) bridging browser MediaSession and Capacitor `@capgo/capacitor-media-session` with transition tokens, hardware skip deduplication, Android foreground playback permissions (`WAKE_LOCK`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`), and battery-friendly visibility-paused UI polling.
+- **Security Hardened**:
+  - DNS-pinned private/loopback/link-local SSRF blocker (`api/security.js`) across Spotify, YouTube, lyrics, artwork, and stream proxies.
+  - Strict audio/media host allowlist + sandboxed CSP headers on `/api/stream`.
+  - Timing-safe `CRON_SECRET` authorization gating for privileged cache writes (`?force=true`), plus per-IP sliding-window rate limiting and error redaction.
+  - XSS-hardened DOM rendering (`escapeHtml`, `sanitizeUrl`, capture-phase image fallbacks) across `client/app.js`.
+- **Interactive Tools**: Synchronized lyrics (`client/lyrics.js`), interactive piano roll (`client/pianoRoll.js`), Spotify/YouTube/CSV playlist importer (`client/importer.js`), podcasts browser (`api/podcastsEngine.js`), and IndexedDB (`LosslessAudioDB`) offline downloads (`client/offline.js`).
+
+---
+
+## Support the Project
+
+If you enjoy Omonk and want to support ongoing development:
+
+- **Buy Me a Coffee**: [https://buymeacoffee.com/premro](https://buymeacoffee.com/premro)
+
+---
+
+## Quick Start (Local Development)
+
+Requires Node.js >= 18 (`vercel.json` / `.github/workflows/ci.yml` target Node 20):
 
 ```bash
-# Start local server (serves web app + runs API proxy on port 3000)
+# Start local server (serves ./client + /api/* router on http://localhost:3000)
 npm start
 ```
 
-Visit: [http://localhost:3000](http://localhost:3000)
+### Verification & Test Commands
 
-To validate JavaScript syntax:
 ```bash
+# Syntax check core server, API, and client files
+npm run lint:syntax
+
+# Build & integrity verification (used by Vercel)
+npm run build
+
+# Modular test suites (security, playback/MediaSession/vibe/SW, importer/search/UI) + piano tests
 npm test
+
+# Full end-to-end feature suite (spawns local HTTP server + simulated playback/import checks)
+npm run test:features
 ```
 
 ---
 
-## 📦 How to Add to GitHub Repository
+## Environment Variables (Vercel / Production)
 
-1. Open your terminal and navigate to the project directory:
-   ```bash
-   cd /Users/prem/Documents/Omonk
-   ```
-
-2. Review git status and stage all files:
-   ```bash
-   git status
-   git add .
-   git commit -m "feat: setup standalone Vercel & GitHub architecture with zero Catalyst dependency"
-   ```
-
-3. Create a new repository on [GitHub](https://github.com/new) (e.g., named `omonk` or `omonk-music`).
-
-4. Link the remote and push to GitHub:
-   ```bash
-   git remote add origin https://github.com/<YOUR_GITHUB_USERNAME>/omonk.git
-   git branch -M main
-   git push -u origin main
-   ```
+| Variable | Required | Purpose |
+| :--- | :--- | :--- |
+| `CRON_SECRET` | Recommended | Bearer / `x-cron-secret` token authorizing `/api/sync-charts?force=true` |
+| `OMONK_SYNC_TOKEN` | Optional | Alternate sync authorization token checked alongside `CRON_SECRET` |
+| `KV_REST_API_URL` & `KV_REST_API_TOKEN` | Optional | Persistent Vercel KV / Upstash Redis chart snapshot store |
+| `BLOB_READ_WRITE_TOKEN` | Optional | Fallback Vercel Blob persistence for synced chart snapshots |
+| `PORT` | Optional | Local dev server port in `server.js` (defaults to `3000`) |
 
 ---
 
-## ⚡ How to Publish on Vercel
+## Android Capacitor Build
 
-### Method 1: Via Vercel Web Dashboard (Recommended)
+Android native configuration (`android/app/src/main/AndroidManifest.xml` & `android/app/build.gradle`, `versionCode 3`, `versionName "9.3.1"`) includes `INTERNET`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `POST_NOTIFICATIONS`.
 
-1. Go to [vercel.com](https://vercel.com/) and click **"Add New"** → **"Project"**.
-2. Select your newly pushed GitHub repository (`omonk`).
-3. In the project configuration:
-   - **Framework Preset**: Other
-   - **Root Directory**: `./` (leave default)
-   - **Build Command**: Leave default (or `npm run build`)
-   - **Output Directory**: Leave empty
-4. Click **Deploy**.
-5. Your music platform will be live at `https://<project-name>.vercel.app` in under 30 seconds!
-
-### Method 2: Via Vercel CLI
-
-From the project root:
 ```bash
-npx vercel
+npm run sync:android
+# Or full debug APK build:
+npm run build:android
 ```
-Follow the prompt instructions, and when ready for production:
-```bash
-npx vercel --prod
-```
+
+See [`ANDROID_BUILD.md`](ANDROID_BUILD.md) for APK signing and Capacitor setup details.
 
 ---
 
-## 🛠️ Project Structure
+## Project Structure
 
-```
+```text
 Omonk/
-├── api/                       # Vercel Serverless Functions
-│   ├── index.js               # Core API router & proxy (/api/*)
-│   ├── searchEngine.js        # Search & stream resolver
-│   ├── lyricsEngine.js        # Real-time lyrics parser
-│   ├── pianoEngine.js         # Harmonic note transcription engine
-│   ├── podcastsEngine.js      # Verified podcast channels
-│   ├── importEngine.js        # Spotify/YouTube playlist importer
-│   ├── chartsData.json        # Pre-cached regional charts
-│   └── weekly_cache.json      # Weekly hits database
-├── client/                    # Web Application & PWA Frontend
-│   ├── index.html             # Main player interface
-│   ├── app.js                 # App controller & catalog manager
-│   ├── player.js              # Web Audio lossless playback engine
-│   ├── styles.css             # Glassmorphism dark theme styles
-│   ├── sw.js                  # PWA service worker
-│   ├── lyrics.js              # Lyrics visualizer
-│   ├── importer.js            # Playlist importer
-│   ├── miniplayer.js          # Picture-in-picture miniplayer
-│   └── assets/                # Audio cues, banners & artwork
-├── .github/workflows/         # GitHub Actions CI validation
-│   └── deploy.yml             # Automated syntax verification
-├── index.html                 # Root redirect entry for static hosts
-├── server.js                  # Zero-dependency local dev server
-├── vercel.json                # Vercel routing, rewrites & security headers
-├── package.json               # Scripts & metadata
-└── .gitignore                 # Clean repository filter
+├── api/                         # Vercel Serverless API routes & engines
+│   ├── index.js                 # Core /api/* router with security headers & rate limiting
+│   ├── security.js              # Pinned SSRF guard, media host allowlist, CRON auth, rate limiter
+│   ├── chartStorage.js          # Chart persistence (KV / Blob / /tmp) + stream quality inference
+│   ├── searchEngine.js          # Phonetic & fuzzy search + relevance ranking
+│   ├── resolveEngine.js         # Upstream stream resolver
+│   ├── importEngine.js          # Spotify, YouTube & text playlist importer
+│   ├── lyricsEngine.js          # Synced/plain lyrics fetcher
+│   ├── pianoEngine.js           # Harmonic piano roll transcription
+│   ├── podcastsEngine.js        # Verified podcast streams & episodes
+│   ├── vibeEngineServer.js      # Server-side track radio recommendations
+│   ├── chartsData.json          # Bundled regional charts snapshot
+│   └── weekly_cache.json        # Weekly hits cache
+├── client/                      # Web App & PWA served at / (and synced to Android)
+│   ├── index.html               # App shell, player controls, Dislike & Buy Me a Coffee CTA
+│   ├── app.js                   # View controller, multi-select playlist builder, XSS-safe DOM
+│   ├── styles.css               # Theme, multi-select bar, responsive layout & focus styles
+│   ├── player.js                # AudioPlayerEngine (320 kbps AAC + Studio DSP & limiter)
+│   ├── media-session-service.js # Browser + Capacitor lock-screen bridge
+│   ├── vibeEngine.js            # Language-locked Vibe Radio & similarity engine
+│   ├── recommender.js           # Personalized ranking & taste learning
+│   ├── profile.js               # Device profile storage & disliked/blocked track lists
+│   ├── importer.js              # Client playlist CRUD, batch add & retry failed tracks
+│   ├── offline.js               # IndexedDB (LosslessAudioDB v2) offline cache
+│   ├── sw.js                    # Service Worker (lossless-studio-v9.3.1)
+│   ├── version.json             # App version metadata (9.3.1)
+│   └── manifest.json            # PWA manifest
+├── tests/                       # Modular test suites
+│   ├── run.js                   # Test runner executing all *.test.js modules
+│   ├── security.test.js         # SSRF, media allowlist, auth, rate limit, traversal tests
+│   ├── playback-vibe.test.js    # Dislike blocking, Vibe language lock, MediaSession & SW tests
+│   └── importer-search.test.js  # Importer, search phonetics, quality truth & UI integrity tests
+├── scripts/
+│   └── verify-web-build.js      # Vercel & CI build verification
+├── .github/workflows/
+│   ├── ci.yml                   # Syntax, build & test workflow
+│   └── security.yml             # NPM audit + security test suite
+├── server.js                    # Zero-dependency local dev server + /api router
+├── vercel.json                  # Vercel routing, rewrites & security headers
+└── package.json                 # Version 9.3.1 scripts & Capacitor dependencies
 ```
-
----
-
-## 📄 License
-
-MIT License. Designed & developed by Prem.

@@ -17,8 +17,18 @@
   const relatedTracksCache = new Map();
 
   function getVibeApiPrefix() {
-    if (typeof window !== 'undefined' && window.API_PREFIX) return window.API_PREFIX;
-    const isCat = typeof window !== 'undefined' && (window.location.hostname.includes('catalyst') || window.location.hostname.includes('zohoweb'));
+    if (typeof window === 'undefined') return '';
+    if (window.API_PREFIX) return window.API_PREFIX;
+    const isNative = Boolean(
+      (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+      window.location.protocol === 'capacitor:' ||
+      window.location.protocol === 'file:' ||
+      (window.location.protocol === 'https:' && window.location.hostname === 'localhost' && !window.location.port)
+    );
+    if (isNative) {
+      return (window.OMONK_API_ORIGIN || localStorage.getItem('omonk_api_origin') || 'https://omonk-gold.vercel.app').trim().replace(/\/$/, '');
+    }
+    const isCat = window.location.hostname.includes('catalyst') || window.location.hostname.includes('zohoweb');
     return isCat ? '/server/music_api' : '';
   }
 
@@ -29,7 +39,7 @@
       .replace(/\(from\s+["']?.*?["']?\)/gi, '')
       .replace(/[\(\[].*?[\)\]]/g, '')
       .replace(/\b(remastered|re-mastered|original motion picture soundtrack|full video|lyrical|lyrics|audio|video song|version|reprise|male|female|duet)\b/gi, '')
-      .replace(/[^a-z0-9\u0B80-\u0BFF\u0900-\u097F\u0C00-\u0C7F\u0D00-\u0D7F]/g, '')
+      .replace(/[^a-z0-9\u0B80-\u0BFF\u0900-\u097F\u0C00-\u0C7F\u0D00-\u0D7F\u0A00-\u0A7F\u0C80-\u0CFF]/g, '')
       .trim();
   }
 
@@ -90,7 +100,7 @@
     return (picked || artStr.split(/[,&]/)[0]).replace(/[.\-_]/g, ' ').trim().toLowerCase();
   }
 
-  const SAD_VIBE_RE = /\b(sad|pathos|heartbreak|valikudhu|valiye|pirinthathu|pirivu|thanimai|azhugai|kanave|uyirin|kanmani|cheemayi|thenpaandi|thenpandi|thendral vandhu|amma endru|aarariraro|kanne kalaimane|poove sempoove|pogadhe|oru kal|yaen ennai|channa mereya|agar tum saath ho|tujhe bhula diya|kabira|bekhayali|judai|luka chuppi|ae dil hai|kal ho na|someone like you|hello|when we were young|easy on me|all i ask|fix you|the scientist|the night we met|all too well|lovely|arcade|drivers license|glimpse of us|die with a smile|let her go|skinny love|stay with me|tears|cry|pain|grief|alone|lonely|broken|hurt|goodbye|soga|sogam)\b/i;
+  const SAD_VIBE_RE = /\b(sad|pathos|heartbreak|valikudhu|valiye|pirinthathu|pirivu|thanimai|azhugai|kanave|uyirin|kanmani|cheemayi|thenpaandi|thenpandi|thendral vandhu|amma endru|aarariraro|kanne kalaimane|poove sempoove|pogadhe|oru kal|yaen ennai|channa mereya|agar tum saath ho|tujhe bhula diya|kabira|bekhayali|judai|luka chuppi|ae dil hai|kal ho na|someone like you|hello\s+(?:adele|from\s+the\s+other\s+side)|when we were young|easy on me|all i ask|fix you|the scientist|the night we met|all too well|lovely|arcade|drivers license|glimpse of us|die with a smile|let her go|skinny love|stay with me|tears|cry|pain|grief|alone|lonely|broken|hurt|goodbye|soga|sogam)\b/i;
   const DANCE_VIBE_RE = /\b(kuthu|dance|party|club|edm|remix|bass|beat|dappan|item|dj|disco|thara local|jala jala|arabic kuthu|halamithi habibo|jimikki|dhol|nacho|fast|gym|power|alappara|bottle|machi|tasmac|sarakku|vethalaiya|vethala|potendi|billa|mankatha|baila|bailaa|thiruvizha|dappankuthu|aaluma|doluma|marana mass|vaathi coming|naa ready|jalabulanjangu|jalabulajangu|sodakku|otha sollaala|chinna machan|appadi podu|apdi podu|podu|o podu|nakka mukka|jithu jilladi|danga maari|donu donu|why this kolaveri|saroja|saman|nikolo|chennai 600028|jalsa|pannungada|manmadha raasa|taxi taxi|urvasi|mukkala|pettai|chikku bukku|rowdy baby|selfie pulla|vaadi pulla|no money|top tucker|kaavaalaa|kaavaala|chill bro|verithanam|pathala|guleba|kutti story|dandanakka|gana|gaana|whistle podu|manasilaayo|golden sparrow|matta|sawadeeka|kanimaa|chikitu|monica|jinguchaa|ranjithame|dippam dappam|adhaaru|karuthavanlaam|galeejaam|tasakku|kasu panam|local boys|kalasala|kurchi madathapetti|peelings|oo antava|naatu naatu|makkamishi|og sambavam|jolly o gymkhana|private party|kalyana vayasu|takkaru|senjitaley|pakkam vanthu|palanadhu|theri baby|adangaatha asuran|hunter vantaar|katchi sera|aasa kooda|illuminati|peppy|upbeat|funk|bhangra|lungi dance|badtameez|kar gayi chull|kala chashma|vaada bin laada|blinding lights|starboy|save your tears|after hours|levitating|don'?t start now|physical|espresso|uptown funk|can'?t stop the feeling|titanium|wake me up|dynamite|butter|synthwave|synthpop|electronic|house|techno|pop dance)\b/i;
   const MASS_VIBE_RE = /\b(mass|anthem|brass|hero|intro|whistle|thala|badass|hukum|tiger|jailer|master|leo|beast|vikram|roar|bgm|theme|veera|veezha veera|hunter|raavana|god mode|powerhouse|bloody sweet|kaththi|mersal|theri|kabali|neruppu da|aalaporan|petta|teaser|believer|thunder|natural|enemy|bones|humble|sicko mode|goosebumps|rap|drill|hip hop|rock)\b/i;
   const CHILL_VIBE_RE = /\b(chill|lofi|lo-fi|relax|peace|calm|coffee|midnight|breeze|ambient|aesthetic|slowed|reverb|unplugged|lullaby|midnight city|ocean eyes|vienna|golden hour|dandelions|snowfall|sweater weather|night changes|sunflower|circles|acoustic|indie)\b/i;
@@ -622,7 +632,11 @@
         merged.push(t);
       }
     }
-    relatedTracksCache.set(cacheKey, merged);
+    if (relatedTracksCache.size >= 60 && !relatedTracksCache.has(cacheKey)) {
+      const oldestKey = relatedTracksCache.keys().next().value;
+      if (oldestKey !== undefined) relatedTracksCache.delete(oldestKey);
+    }
+    relatedTracksCache.set(cacheKey, merged.slice(0, 60));
   }
 
   function getAllRelatedTracks() {
@@ -1086,7 +1100,8 @@
         const candArt = (cand.artist || '').toLowerCase();
         if (taste.blockedArtists.some(ba => candArt.includes(ba.toLowerCase()))) return false;
       }
-      if (taste && Array.isArray(taste.blockedTracks) && taste.blockedTracks.includes(cand.id)) return false;
+      if (taste && Array.isArray(taste.blockedTracks) && taste.blockedTracks.map(String).includes(String(cand.id))) return false;
+      if (taste && Array.isArray(taste.blockedTrackTitles) && taste.blockedTrackTitles.includes(titleKey)) return false;
 
       const candArtKey = cleanArtistPrimaryKey(cand.artist || '');
       // Avoid consecutive repeat of the same artist when we have other choices
@@ -1121,16 +1136,33 @@
 
     // Step 1: Upstream Vibe Radio candidates
     try {
+      const skippedIdList = Array.isArray(taste?.skippedTracks)
+        ? taste.skippedTracks.slice(-20).map(s => (typeof s === 'string' ? s : (s?.id || ''))).filter(Boolean)
+        : [];
+      const blockedIdList = Array.isArray(taste?.blockedTracks) ? taste.blockedTracks.map(String).filter(Boolean) : [];
+      const blockedArtistList = Array.isArray(taste?.blockedArtists) ? taste.blockedArtists.map(String).filter(Boolean) : [];
+      const blockedTitleList = Array.isArray(taste?.blockedTrackTitles) ? taste.blockedTrackTitles.map(String).filter(Boolean) : [];
+      const seedHistoryList = (Array.isArray(history) ? history : [])
+        .filter(h => h && !isPodcastTrack(h) && String(h.id || '') !== String(currentTrack.id || ''))
+        .slice(-5)
+        .map(h => ({ id: h.id || '', title: h.title || '', artist: h.artist || h.primaryArtist || '', lang: h.language || h.lang || '' }));
       const qParams = new URLSearchParams({
         id: currentTrack.id || '',
         title: currentTrack.title || '',
         artist: currentTrack.artist || '',
         album: currentTrack.album || '',
         year: seedYear ? String(seedYear) : '',
+        genre: currentTrack.genre || '',
+        bpm: currentTrack.bpm || '',
+        mood: currentTrack.mood || currentTrack._vibeCategory || '',
         lang: currentTrack.language || seedLang || '',
         excludeIds: Array.from(historyIds).slice(-35).join(','),
         excludeTitles: Array.from(historyCanon).slice(-35).join(','),
-        skippedIds: Array.isArray(taste?.skippedTracks) ? taste.skippedTracks.slice(-20).join(',') : ''
+        skippedIds: skippedIdList.join(','),
+        blockedIds: blockedIdList.slice(-50).join(','),
+        blockedArtists: blockedArtistList.slice(-30).join(','),
+        blockedTracks: blockedTitleList.slice(-50).join(','),
+        seedHistory: seedHistoryList.length > 0 ? JSON.stringify(seedHistoryList) : ''
       });
       const res = await fetch(`${prefix}/api/radio?${qParams.toString()}`, signal ? { signal } : undefined);
       if (signal?.aborted) return null;
@@ -1318,7 +1350,8 @@
         const candArt = (t.artist || '').toLowerCase();
         if (taste.blockedArtists.some(ba => candArt.includes(ba.toLowerCase()))) return;
       }
-      if (taste && Array.isArray(taste.blockedTracks) && tid && taste.blockedTracks.includes(t.id)) return;
+      if (taste && Array.isArray(taste.blockedTracks) && tid && taste.blockedTracks.map(String).includes(tid)) return;
+      if (taste && Array.isArray(taste.blockedTrackTitles) && titleKey && taste.blockedTrackTitles.includes(titleKey)) return;
 
       // Strong language relevance check (prevents unrelated tracks like Hindi charts infiltrating Tamil radio or vice versa)
       const tLang = detectLanguage(t);
@@ -1336,16 +1369,33 @@
     };
 
     try {
+      const skippedIdList = Array.isArray(taste?.skippedTracks)
+        ? taste.skippedTracks.slice(-20).map(s => (typeof s === 'string' ? s : (s?.id || ''))).filter(Boolean)
+        : [];
+      const blockedIdList = Array.isArray(taste?.blockedTracks) ? taste.blockedTracks.map(String).filter(Boolean) : [];
+      const blockedArtistList = Array.isArray(taste?.blockedArtists) ? taste.blockedArtists.map(String).filter(Boolean) : [];
+      const blockedTitleList = Array.isArray(taste?.blockedTrackTitles) ? taste.blockedTrackTitles.map(String).filter(Boolean) : [];
+      const seedHistoryList = (Array.isArray(history) ? history : [])
+        .filter(h => h && !isPodcastTrack(h) && String(h.id || '') !== String(seedTrack.id || ''))
+        .slice(-5)
+        .map(h => ({ id: h.id || '', title: h.title || '', artist: h.artist || h.primaryArtist || '', lang: h.language || h.lang || '' }));
       const qParams = new URLSearchParams({
         id: seedTrack.id || '',
         title: seedTrack.title || '',
         artist: seedTrack.artist || '',
         album: seedTrack.album || '',
         year: seedYear ? String(seedYear) : '',
+        genre: seedTrack.genre || '',
+        bpm: seedTrack.bpm || '',
+        mood: seedTrack.mood || seedTrack._vibeCategory || '',
         lang: seedTrack.language || seedLang || '',
         excludeIds: Array.from(historyIds).slice(-35).join(','),
         excludeTitles: Array.from(historyCanon).slice(-35).join(','),
-        skippedIds: Array.isArray(taste?.skippedTracks) ? taste.skippedTracks.slice(-20).join(',') : ''
+        skippedIds: skippedIdList.join(','),
+        blockedIds: blockedIdList.slice(-50).join(','),
+        blockedArtists: blockedArtistList.slice(-30).join(','),
+        blockedTracks: blockedTitleList.slice(-50).join(','),
+        seedHistory: seedHistoryList.length > 0 ? JSON.stringify(seedHistoryList) : ''
       });
       const res = await fetch(`${prefix}/api/radio?${qParams.toString()}`, signal ? { signal } : undefined);
       if (signal?.aborted) return [];

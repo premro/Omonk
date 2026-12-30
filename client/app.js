@@ -35,6 +35,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 document.body.classList.add('pwa-standalone');
             }
             const updateClock = () => {
+                if (document.hidden) return;
                 const now = new Date();
                 const hh = String(now.getHours()).padStart(2, '0');
                 const mm = String(now.getMinutes()).padStart(2, '0');
@@ -46,8 +47,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             };
             updateClock();
             setInterval(updateClock, 30000);
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) updateClock();
+            });
         } catch (e) {}
     })();
+
+    // Delegated capture-phase image fallback handler (avoids inline onerror XSS vectors)
+    document.addEventListener('error', (e) => {
+        const img = e.target;
+        if (img && img.tagName === 'IMG' && img.dataset && img.dataset.fallbackSrc && img.dataset.fallbackApplied !== '1') {
+            img.dataset.fallbackApplied = '1';
+            img.src = img.dataset.fallbackSrc;
+        }
+    }, true);
     const unlockAudioOnce = () => {
         if (window.AudioPlayer && typeof window.AudioPlayer.unlockAudioSession === 'function') {
             window.AudioPlayer.unlockAudioSession();
@@ -269,7 +282,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 duration: track.duration || 210,
                 spotifyId: track.spotifyId || '',
                 youtubeId: track.youtubeId || '',
-                quality: track.quality || 'FLAC / 320kbps Lossless Hi-Fi',
+                quality: track.quality || '320 kbps AAC',
                 likedAt: Date.now()
             };
             likedTracksMap.set(tid, cleanTrack);
@@ -290,6 +303,47 @@ document.addEventListener('DOMContentLoaded', async () => {
         }));
         return !wasLiked;
     }
+
+    function dislikeTrack(track, { blockArtist = false } = {}) {
+        if (!track || (!track.id && !track.title)) return;
+        const tid = track.id ? String(track.id) : '';
+        if (window.ProfileManager && typeof window.ProfileManager.blockTrack === 'function') {
+            window.ProfileManager.blockTrack(track, { blockArtist });
+        }
+        if (window.Recommender && typeof window.Recommender.recordFeedback === 'function') {
+            window.Recommender.recordFeedback(track, { event: 'skip' });
+        }
+        if (tid && typeof selectedTrackMap !== 'undefined') {
+            selectedTrackMap.delete(tid);
+            if (typeof updateBulkPlaylistBar === 'function') updateBulkPlaylistBar();
+        }
+        // Remove blocked track from upcoming queue entries
+        if (window.AudioPlayer && Array.isArray(AudioPlayer.queue)) {
+            const normTitle = String(track.title || '').toLowerCase().trim();
+            const curIdx = AudioPlayer.currentIndex || 0;
+            AudioPlayer.queue = AudioPlayer.queue.filter((qItem, idx) => {
+                if (idx <= curIdx) return true;
+                if (tid && String(qItem?.id || '') === tid) return false;
+                if (normTitle && String(qItem?.title || '').toLowerCase().trim() === normTitle) return false;
+                return true;
+            });
+            if (typeof renderSideQueueContent === 'function') renderSideQueueContent();
+        }
+        if (tid) {
+            document.querySelectorAll(`.track-row[data-track-id="${CSS.escape ? CSS.escape(tid) : tid}"]`).forEach(row => {
+                row.classList.add('track-disliked');
+                const btn = row.querySelector('[data-action="dislike"]');
+                if (btn) btn.classList.add('disliked');
+            });
+        }
+        showToast(`Muted "${track.title || 'track'}" from recommendations`, '👎');
+        const cur = AudioPlayer?.getCurrentTrack?.();
+        const isCurrent = cur && ((tid && String(cur.id || '') === tid) || (!tid && cur.title === track.title));
+        if (isCurrent && AudioPlayer && typeof AudioPlayer.next === 'function') {
+            AudioPlayer.next(true);
+        }
+    }
+    window.dislikeTrack = dislikeTrack;
     loadLikedTracks();
     let allLoadedSongs = [];
     const _masterCatalogMap = new Map();
@@ -458,12 +512,129 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.body.appendChild(typeaheadEl);
     }
 
-    // Setup Toast Utility
+    // Safe URL & HTML Escaping Helpers
+    function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str).replace(/[&<>'"]/g, function(m) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[m];
+        });
+    }
+
+    function sanitizeUrl(url, fallback = 'icon-512.png') {
+        if (!url || typeof url !== 'string') return fallback;
+        const clean = url.trim();
+        if (!clean || clean === 'undefined' || clean === 'null') return fallback;
+        if (/^(?:javascript|vbscript):/i.test(clean)) return fallback;
+        if (/^data:/i.test(clean)) {
+            return /^data:image\/(?:png|jpeg|jpg|webp|gif|svg\+xml)[;,]/i.test(clean) ? clean : fallback;
+        }
+        if (/^https?:\/\//i.test(clean) || /^blob:/i.test(clean) || clean.startsWith('/') || clean.startsWith('./') || clean.startsWith('assets/') || /^[a-z0-9_.-]+\.(?:png|jpg|jpeg|webp|svg|ico)$/i.test(clean)) {
+            return clean;
+        }
+        return fallback;
+    }
+
+    function sanitizeCssUrl(url, fallback = 'assets/omonk_logo.jpg') {
+        const safe = sanitizeUrl(url, fallback);
+        return safe.replace(/['"()\\<>]/g, '');
+    }
+
+    // Multi-Select Track State & Floating Playlist Builder Bar
+    const selectedTrackMap = new Map();
+    let currentViewRenderedTracks = [];
+
+    function clearTrackSelection() {
+        selectedTrackMap.clear();
+        document.querySelectorAll('.track-select-checkbox').forEach(cb => { cb.checked = false; });
+        document.querySelectorAll('.track-row.selected-track').forEach(row => row.classList.remove('selected-track'));
+        updateBulkPlaylistBar();
+    }
+
+    function selectAllVisibleTracks(tracksList = currentViewRenderedTracks) {
+        const list = Array.isArray(tracksList) ? tracksList : [];
+        list.forEach(t => {
+            if (t && t.id) selectedTrackMap.set(String(t.id), t);
+        });
+        document.querySelectorAll('.track-row[data-track-id]').forEach(row => {
+            const tid = row.getAttribute('data-track-id');
+            if (tid && selectedTrackMap.has(tid)) {
+                row.classList.add('selected-track');
+                const cb = row.querySelector('.track-select-checkbox');
+                if (cb) cb.checked = true;
+            }
+        });
+        updateBulkPlaylistBar();
+    }
+
+    function ensureBulkPlaylistBar() {
+        let bar = document.getElementById('bulkPlaylistBar');
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'bulkPlaylistBar';
+            bar.className = 'bulk-playlist-bar';
+            bar.setAttribute('aria-live', 'polite');
+            bar.innerHTML = `
+                <div class="bulk-playlist-info">
+                    <span class="bulk-count-pill" id="bulkSelectedCount">0 selected</span>
+                    <button type="button" class="btn-chip bulk-chip" id="bulkSelectAllBtn">Select All</button>
+                    <button type="button" class="btn-chip bulk-chip" id="bulkClearSelectionBtn">Clear</button>
+                </div>
+                <div class="bulk-playlist-actions">
+                    <button type="button" class="btn-chip bulk-chip" id="bulkAddToExistingBtn">➕ Add to Playlist</button>
+                    <button type="button" class="btn-chip primary neon-import-btn bulk-chip" id="bulkCreatePlaylistBtn">✨ Create Playlist</button>
+                </div>
+            `;
+            document.body.appendChild(bar);
+
+            bar.querySelector('#bulkSelectAllBtn')?.addEventListener('click', () => {
+                const allVisibleSelected = currentViewRenderedTracks.length > 0 && currentViewRenderedTracks.every(t => t?.id && selectedTrackMap.has(String(t.id)));
+                if (allVisibleSelected) {
+                    clearTrackSelection();
+                } else {
+                    selectAllVisibleTracks(currentViewRenderedTracks);
+                }
+            });
+            bar.querySelector('#bulkClearSelectionBtn')?.addEventListener('click', () => clearTrackSelection());
+            bar.querySelector('#bulkAddToExistingBtn')?.addEventListener('click', () => {
+                const items = Array.from(selectedTrackMap.values());
+                if (items.length === 0) return;
+                openAddToPlaylistModal(items);
+            });
+            bar.querySelector('#bulkCreatePlaylistBtn')?.addEventListener('click', () => {
+                const items = Array.from(selectedTrackMap.values());
+                if (items.length === 0) return;
+                openCreatePlaylistModal(items);
+            });
+        }
+        return bar;
+    }
+
+    function updateBulkPlaylistBar() {
+        const bar = ensureBulkPlaylistBar();
+        const count = selectedTrackMap.size;
+        bar.classList.toggle('active', count > 0);
+        const countEl = bar.querySelector('#bulkSelectedCount');
+        if (countEl) countEl.textContent = `${count} song${count === 1 ? '' : 's'} selected`;
+        const selAllBtn = bar.querySelector('#bulkSelectAllBtn');
+        if (selAllBtn) {
+            const allSelected = currentViewRenderedTracks.length > 0 && currentViewRenderedTracks.every(t => t?.id && selectedTrackMap.has(String(t.id)));
+            selAllBtn.textContent = allSelected ? 'Deselect View' : `Select All (${currentViewRenderedTracks.length})`;
+            selAllBtn.style.display = currentViewRenderedTracks.length > 0 ? 'inline-flex' : 'none';
+        }
+    }
+
+    // Setup Toast Utility (XSS-safe DOM creation)
     window.showToast = (msg, icon = '🎵') => {
         const container = document.getElementById('toastContainer');
+        if (!container) return;
         const toast = document.createElement('div');
         toast.className = 'toast';
-        toast.innerHTML = `<span>${icon}</span><span>${msg}</span>`;
+        const iconSpan = document.createElement('span');
+        iconSpan.textContent = String(icon ?? '🎵');
+        const msgSpan = document.createElement('span');
+        msgSpan.textContent = String(msg ?? '');
+        toast.appendChild(iconSpan);
+        toast.appendChild(msgSpan);
         container.appendChild(toast);
         setTimeout(() => {
             toast.style.opacity = '0';
@@ -492,79 +663,117 @@ document.addEventListener('DOMContentLoaded', async () => {
     const submitCreatePlaylistBtn = document.getElementById('submitCreatePlaylistBtn');
     const playerAddToPlaylistBtn = document.getElementById('playerAddToPlaylistBtn');
 
-    let currentTargetTrackForPlaylist = null;
+    let currentTargetTracksForPlaylist = [];
+    let pendingTracksForNewPlaylist = [];
 
-    function renderAddToPlaylistModalList(track) {
+    function renderAddToPlaylistModalList(tracksInput) {
         if (!addToPlaylistList) return;
+        const tracks = Array.isArray(tracksInput) ? tracksInput.filter(Boolean) : (tracksInput ? [tracksInput] : []);
         const playlists = Importer.getPlaylists() || [];
         if (playlists.length === 0) {
             addToPlaylistList.innerHTML = `<div style="text-align: center; color: var(--text-muted); font-size: 13px; padding: 20px;">No playlists yet. Type a name above to create your first!</div>`;
             return;
         }
 
+        const isTrackInPl = (pl, trk) => (pl.tracks || []).some(t =>
+            t.id === trk.id ||
+            (t.title && trk.title && t.title.toLowerCase().trim() === trk.title.toLowerCase().trim() &&
+             t.artist && trk.artist && t.artist.toLowerCase().trim() === trk.artist.toLowerCase().trim())
+        );
+
         addToPlaylistList.innerHTML = playlists.map(pl => {
-            const inPlaylist = (pl.tracks || []).some(t => 
-                t.id === track.id || 
-                (t.title && track.title && t.title.toLowerCase().trim() === track.title.toLowerCase().trim() && 
-                 t.artist && track.artist && t.artist.toLowerCase().trim() === track.artist.toLowerCase().trim())
-            );
+            const safePlId = escapeHtml(String(pl.id || ''));
+            const safePlName = escapeHtml(decodeHtmlEntities(pl.name || 'Playlist'));
+            const safePlSource = escapeHtml(decodeHtmlEntities(pl.source || 'Custom'));
+            const safeArt = escapeHtml(sanitizeUrl(pl.artwork, 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100'));
+            const inPlaylist = tracks.length > 0 && tracks.every(trk => isTrackInPl(pl, trk));
             return `
-                <div class="playlist-modal-item ${inPlaylist ? 'in-playlist' : ''}" data-pl-id="${pl.id}">
+                <div class="playlist-modal-item ${inPlaylist ? 'in-playlist' : ''}" data-pl-id="${safePlId}">
                     <div class="playlist-modal-item-info">
-                        <img class="playlist-modal-item-art" src="${pl.artwork || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100'}" alt="${pl.name}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100';">
+                        <img class="playlist-modal-item-art" src="${safeArt}" alt="${safePlName}" data-fallback-src="https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100">
                         <div class="playlist-modal-item-text">
-                            <div class="playlist-modal-item-name">${pl.name}</div>
-                            <div class="playlist-modal-item-count">${(pl.tracks || []).length} songs • ${pl.source || 'Custom'}</div>
+                            <div class="playlist-modal-item-name">${safePlName}</div>
+                            <div class="playlist-modal-item-count">${(pl.tracks || []).length} songs • ${safePlSource}</div>
                         </div>
                     </div>
-                    <button class="playlist-modal-add-btn ${inPlaylist ? 'added' : ''}" data-pl-action-id="${pl.id}">
-                        ${inPlaylist ? 'In Playlist ✓' : 'Add +'}
+                    <button class="playlist-modal-add-btn ${inPlaylist ? 'added' : ''}" data-pl-action-id="${safePlId}">
+                        ${inPlaylist ? 'In Playlist ✓' : (tracks.length > 1 ? `Add ${tracks.length} +` : 'Add +')}
                     </button>
                 </div>
             `;
         }).join('');
 
-        // Attach listeners
         addToPlaylistList.querySelectorAll('[data-pl-action-id]').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const plId = btn.getAttribute('data-pl-action-id');
                 const pl = Importer.getPlaylistById(plId);
-                if (!pl) return;
-                const res = Importer.addTrackToPlaylist(plId, track);
-                if (res.success) {
-                    showToast(`Added "${track.title}" to ${pl.name}!`, '🎵');
+                if (!pl || tracks.length === 0) return;
+                const res = typeof Importer.addTracksToPlaylist === 'function'
+                    ? Importer.addTracksToPlaylist(plId, tracks)
+                    : (() => {
+                        let addedCount = 0;
+                        let skippedCount = 0;
+                        for (const trk of tracks) {
+                            const r = Importer.addTrackToPlaylist(plId, trk);
+                            if (r.success) addedCount++;
+                            else skippedCount++;
+                        }
+                        return { success: addedCount > 0, addedCount, skippedCount };
+                    })();
+
+                if (res.addedCount > 0) {
+                    const label = tracks.length === 1
+                        ? `Added "${tracks[0].title}" to ${pl.name}!`
+                        : `Added ${res.addedCount} song${res.addedCount === 1 ? '' : 's'} to ${pl.name}!`;
+                    showToast(label, '🎵');
                     btn.classList.add('added');
                     btn.textContent = 'In Playlist ✓';
                     btn.closest('.playlist-modal-item')?.classList.add('in-playlist');
+                    if (tracks.length > 1) {
+                        clearTrackSelection();
+                        addToPlaylistModal?.classList.remove('active');
+                    }
                     if (currentView === 'library' || currentView === 'playlist-detail') {
                         renderView(currentView, currentView === 'playlist-detail' ? plId : null);
                     }
-                } else if (res.alreadyExists) {
-                    showToast(`"${track.title}" is already in ${pl.name}`, 'ℹ️');
+                } else {
+                    showToast(`Selected track${tracks.length > 1 ? 's are' : ' is'} already in ${pl.name}`, 'ℹ️');
                 }
             });
         });
     }
 
-    function openAddToPlaylistModal(track) {
-        if (!track) {
+    function openAddToPlaylistModal(trackOrTracks) {
+        const tracks = Array.isArray(trackOrTracks) ? trackOrTracks.filter(Boolean) : (trackOrTracks ? [trackOrTracks] : []);
+        if (tracks.length === 0) {
             showToast('No track selected', '⚠️');
             return;
         }
-        currentTargetTrackForPlaylist = track;
-        if (targetTrackTitle) targetTrackTitle.textContent = track.title || 'Untitled Track';
-        if (targetTrackArtist) targetTrackArtist.textContent = track.artist || 'Unknown Artist';
-        if (targetTrackArt) targetTrackArt.src = track.artwork || track.image || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100';
+        currentTargetTracksForPlaylist = tracks;
+        const first = tracks[0];
+        if (targetTrackTitle) {
+            targetTrackTitle.textContent = tracks.length > 1
+                ? `${tracks.length} Selected Songs`
+                : (first.title || 'Untitled Track');
+        }
+        if (targetTrackArtist) {
+            targetTrackArtist.textContent = tracks.length > 1
+                ? `${first.title || 'Track'} and ${tracks.length - 1} more`
+                : (first.artist || 'Unknown Artist');
+        }
+        if (targetTrackArt) {
+            targetTrackArt.src = sanitizeUrl(first.artwork || first.image, 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100');
+        }
         if (quickNewPlaylistInput) quickNewPlaylistInput.value = '';
-        renderAddToPlaylistModalList(track);
+        renderAddToPlaylistModalList(tracks);
         addToPlaylistModal?.classList.add('active');
     }
     window.openAddToPlaylistModal = openAddToPlaylistModal;
 
     closeAddToPlaylistModalBtn?.addEventListener('click', () => {
         addToPlaylistModal?.classList.remove('active');
-        currentTargetTrackForPlaylist = null;
+        currentTargetTracksForPlaylist = [];
     });
 
     quickCreatePlaylistBtn?.addEventListener('click', () => {
@@ -573,11 +782,18 @@ document.addEventListener('DOMContentLoaded', async () => {
             showToast('Enter a playlist name', '⚠️');
             return;
         }
-        if (!currentTargetTrackForPlaylist) return;
+        if (!currentTargetTracksForPlaylist || currentTargetTracksForPlaylist.length === 0) return;
         const newPl = Importer.createPlaylist(name);
-        Importer.addTrackToPlaylist(newPl.id, currentTargetTrackForPlaylist);
-        showToast(`Created "${newPl.name}" and added song!`, '✨');
+        if (typeof Importer.addTracksToPlaylist === 'function') {
+            Importer.addTracksToPlaylist(newPl.id, currentTargetTracksForPlaylist);
+        } else {
+            currentTargetTracksForPlaylist.forEach(trk => Importer.addTrackToPlaylist(newPl.id, trk));
+        }
+        const n = currentTargetTracksForPlaylist.length;
+        showToast(`Created "${newPl.name}" with ${n} song${n === 1 ? '' : 's'}!`, '✨');
         quickNewPlaylistInput.value = '';
+        if (n > 1) clearTrackSelection();
+        currentTargetTracksForPlaylist = [];
         addToPlaylistModal?.classList.remove('active');
         if (currentView === 'library') {
             renderLibraryView();
@@ -589,9 +805,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     // Create New Playlist Modal
-    function openCreatePlaylistModal() {
+    function openCreatePlaylistModal(initialTracks = []) {
+        pendingTracksForNewPlaylist = Array.isArray(initialTracks) ? initialTracks.filter(Boolean) : [];
         if (newPlaylistModalNameInput) newPlaylistModalNameInput.value = '';
-        if (newPlaylistModalDescInput) newPlaylistModalDescInput.value = '';
+        if (newPlaylistModalDescInput) {
+            newPlaylistModalDescInput.value = pendingTracksForNewPlaylist.length > 0
+                ? `${pendingTracksForNewPlaylist.length} curated tracks`
+                : '';
+        }
         createPlaylistModal?.classList.add('active');
         setTimeout(() => newPlaylistModalNameInput?.focus(), 100);
     }
@@ -599,6 +820,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     closeCreatePlaylistModalBtn?.addEventListener('click', () => {
         createPlaylistModal?.classList.remove('active');
+        pendingTracksForNewPlaylist = [];
     });
 
     submitCreatePlaylistBtn?.addEventListener('click', () => {
@@ -609,7 +831,18 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
         const newPl = Importer.createPlaylist(name, desc);
-        showToast(`Created playlist "${newPl.name}"!`, '📚');
+        if (pendingTracksForNewPlaylist.length > 0) {
+            if (typeof Importer.addTracksToPlaylist === 'function') {
+                Importer.addTracksToPlaylist(newPl.id, pendingTracksForNewPlaylist);
+            } else {
+                pendingTracksForNewPlaylist.forEach(trk => Importer.addTrackToPlaylist(newPl.id, trk));
+            }
+            showToast(`Created "${newPl.name}" with ${pendingTracksForNewPlaylist.length} songs!`, '📚');
+            clearTrackSelection();
+            pendingTracksForNewPlaylist = [];
+        } else {
+            showToast(`Created playlist "${newPl.name}"!`, '📚');
+        }
         createPlaylistModal?.classList.remove('active');
         if (currentView === 'library') {
             renderLibraryView();
@@ -808,13 +1041,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         _activeManualChartSyncPromise = (async () => {
             try {
-                const res = await fetch(`${API_PREFIX}/api/sync-charts?timeframe=${encodeURIComponent(timeframe)}&lang=${encodeURIComponent(targetLang)}&force=true&_t=${Date.now()}`);
+                const res = await fetch(`${API_PREFIX}/api/sync-charts?timeframe=${encodeURIComponent(timeframe)}&lang=${encodeURIComponent(targetLang)}&_t=${Date.now()}`);
                 if (!res.ok) {
                     throw new Error(`HTTP ${res.status}`);
                 }
                 const data = await res.json();
                 if (data && data.fallbackUsed) {
-                    showToast('Spotify unavailable — preserved existing chart data', '⚠️');
+                    showToast('Upstream charts temporarily unavailable — kept cached charts', '⚠️');
                 } else if (data && data.success) {
                     showToast(
                         timeframe === 'all'
@@ -822,6 +1055,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                             : `${targetLang === 'all' ? 'All' : targetLang.toUpperCase()} ${timeframe} charts synced live!`,
                         '✨'
                     );
+                } else if (data && data.error) {
+                    showToast(`Sync issue: ${data.error}`, '⚠️');
                 } else {
                     showToast('Chart sync completed using active cache', '⚡');
                 }
@@ -1004,7 +1239,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             title: "Party Dance Theme",
             artist: "Arrol Corelli",
             album: "Party Dance",
-            quality: "FLAC / 320kbps Lossless",
+            quality: "320 kbps AAC",
             artwork: "assets/foryou_radar.jpg"
         };
         const homeMarket = CHART_MARKET_CONFIG[lang] || CHART_MARKET_CONFIG.all;
@@ -1019,7 +1254,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="hero-body-content">
                     <div class="hero-badge-row">
                         <span class="hero-presents-badge">OMONK PRESENTS</span>
-                        <span class="hero-audio-spec-pill mono-spec">320 kbps FLAC • -16 LUFS • 24-bit/48kHz</span>
+                        <span class="hero-audio-spec-pill mono-spec">320 kbps AAC • -16 LUFS • Studio DSP</span>
                     </div>
                     <h1 class="hero-title-white">Good Music</h1>
                     <h1 class="hero-title-gradient">Brighter Days</h1>
@@ -1227,7 +1462,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="section-header" style="margin-bottom: 12px;">
                     <div class="section-title-wrap">
                         <h2 class="section-title">📊 Charts by Time</h2>
-                        <span class="section-subtitle">Real-time lossless streaming charts & velocity rankings</span>
+                        <span class="section-subtitle">Real-time streaming charts & velocity rankings</span>
                     </div>
                 </div>
                 <div class="charts-filter-chips">
@@ -1263,7 +1498,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="artist-shelf">
                     ${artists.map(a => `
                         <div class="artist-shelf-item" data-artist-id="${escapeHtml(a.id)}">
-                            <img class="artist-shelf-avatar" src="${escapeHtml(a.avatar)}" alt="${escapeHtml(a.name)}" loading="lazy">
+                            <img class="artist-shelf-avatar" src="${escapeHtml(sanitizeUrl(a.avatar, 'icon-512.png'))}" alt="${escapeHtml(a.name)}" loading="lazy" data-fallback-src="icon-512.png">
                             <span class="artist-shelf-name">${escapeHtml(a.name)}</span>
                         </div>
                     `).join('')}
@@ -1280,7 +1515,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </div>
                     <div class="home-live-sync-pill mono-spec" id="homeLiveSyncBadge">
                         <span class="live-dot"></span>
-                        <span>320 kbps FLAC</span>
+                        <span>320 kbps AAC</span>
                     </div>
                 </div>
                 <div class="track-table-header">
@@ -1515,22 +1750,22 @@ document.addEventListener('DOMContentLoaded', async () => {
             <div class="section-header">
                 <div class="section-title-wrap">
                     <h1 class="section-title">🧑‍🎤 Artist Wise Catalog</h1>
-                    <span class="section-subtitle">Explore top musicians, composers, and vocalists with full lossless discographies</span>
+                    <span class="section-subtitle">Explore top musicians, composers, and vocalists with curated discographies</span>
                 </div>
             </div>
 
             <!-- Artists Grid -->
             <div class="artist-grid">
                 ${artists.map(a => `
-                    <div class="artist-card" data-artist-id="${a.id}">
+                    <div class="artist-card" data-artist-id="${escapeHtml(String(a.id || ''))}">
                         <div class="artist-avatar-wrap">
-                            <img class="artist-avatar-img" src="${a.avatar}" alt="${a.name}" loading="lazy" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500';">
-                            <button class="artist-card-play" data-play-artist="${a.id}" title="Play Top Hits">▶</button>
+                            <img class="artist-avatar-img" src="${escapeHtml(sanitizeUrl(a.avatar, 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500'))}" alt="${escapeHtml(a.name || 'Artist')}" loading="lazy" data-fallback-src="https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500">
+                            <button class="artist-card-play" data-play-artist="${escapeHtml(String(a.id || ''))}" title="Play Top Hits">▶</button>
                         </div>
                         <div class="artist-info">
-                            <div class="artist-name">${a.name}</div>
-                            <div class="artist-role">${a.role}</div>
-                            <div class="artist-listeners">${a.monthlyListeners} monthly listeners • ${a.tracks.length} tracks</div>
+                            <div class="artist-name">${escapeHtml(a.name || 'Artist')}</div>
+                            <div class="artist-role">${escapeHtml(a.role || 'Artist')}</div>
+                            <div class="artist-listeners">${escapeHtml(String(a.monthlyListeners || '1M+'))} monthly listeners • ${(a.tracks || []).length} tracks</div>
                         </div>
                     </div>
                 `).join('')}
@@ -1594,9 +1829,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             <!-- Artist Profile Header -->
             <div class="artist-profile-header">
-                <img class="artist-profile-avatar" src="${escapeHtml(artist.avatar)}" alt="${escapeHtml(artist.name)}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500';">
+                <img class="artist-profile-avatar" src="${escapeHtml(sanitizeUrl(artist.avatar, 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500'))}" alt="${escapeHtml(artist.name)}" data-fallback-src="https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500">
                 <div class="artist-profile-details">
-                    <span class="artist-verified-pill">✓ Verified Lossless Artist</span>
+                    <span class="artist-verified-pill">✓ Verified Artist</span>
                     <h1 class="artist-profile-name">${escapeHtml(artist.name)}</h1>
                     <div class="artist-profile-meta">${escapeHtml(artist.role || 'Composer / Music Director')} • ${escapeHtml(artist.monthlyListeners || '15M+')} monthly listeners • ${tracks.length} Discography Tracks</div>
                     <div class="artist-profile-actions">
@@ -1607,7 +1842,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <button class="btn-hero secondary" id="shuffleArtistAllBtn">
                             🔀 Shuffle & Play
                         </button>
-                        <button class="btn-hero secondary" id="downloadArtistAllBtn">⬇ Download All (FLAC)</button>
+                        <button class="btn-hero secondary" id="downloadArtistAllBtn">⬇ Download All</button>
                     </div>
                 </div>
             </div>
@@ -1616,7 +1851,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <section style="margin-top: 24px;">
                 <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
                     <div class="section-title-wrap">
-                        <h2 class="section-title" style="margin: 0;">Popular Tracks • Lossless 320kbps Master</h2>
+                        <h2 class="section-title" style="margin: 0;">Popular Tracks • High-Bitrate Catalog</h2>
                         <span class="section-subtitle">Top master tracks by ${artist.name} (${tracks.length} Songs)</span>
                     </div>
                     <div class="section-header-actions" style="display: flex; gap: 8px;">
@@ -1762,14 +1997,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         let html = `
             <div class="spotify-chart-hero" style="background: ${market.gradient};">
                 <div class="spotify-chart-cover-wrap">
-                    <img class="spotify-chart-cover" src="${escapeHtml(coverArt)}" alt="${escapeHtml(market.spotifyName)}" onerror="this.src='icon-512.png';">
+                    <img class="spotify-chart-cover" src="${escapeHtml(sanitizeUrl(coverArt, 'icon-512.png'))}" alt="${escapeHtml(market.spotifyName)}" data-fallback-src="icon-512.png">
                     <span class="spotify-chart-cover-tag">${escapeHtml(market.badge)}</span>
                 </div>
                 <div class="spotify-chart-meta">
-                    <span class="spotify-chart-verified">✓ OFFICIAL HIT CHARTS • LOSSLESS AUDIO</span>
+                    <span class="spotify-chart-verified">✓ OFFICIAL HIT CHARTS • STUDIO AUDIO</span>
                     <h1 class="spotify-chart-title">${market.emoji} ${escapeHtml(market.spotifyName)} (${tfLabel})</h1>
                     <p class="spotify-chart-desc">${escapeHtml(market.subtitle)}</p>
-                    <div class="spotify-chart-stats">Omonk Charts • ${hits.length} tracks • 24-bit/48kHz Hi-Fi</div>
+                    <div class="spotify-chart-stats">Omonk Charts • ${hits.length} tracks • 320 kbps AAC</div>
                 </div>
             </div>
 
@@ -1786,7 +2021,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <h2 class="section-title">
                         ${currentChartType === 'daily' ? '⚡ Daily Hits' : currentChartType === 'weekly' ? '📈 Weekly Top Hits' : '🏆 Monthly Blockbuster Hits'}
                     </h2>
-                    <span class="section-subtitle">${escapeHtml(market.label)} Top Charts in lossless audio</span>
+                    <span class="section-subtitle">${escapeHtml(market.label)} Top Charts • High-Bitrate Audio</span>
                 </div>
 
                 <!-- Timeframe Switcher Tabs -->
@@ -1800,7 +2035,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <!-- Action Banner -->
             <div class="hits-action-banner">
                 <div class="hits-action-meta">
-                    Showing ${hits.length} songs • ${escapeHtml(market.label)} • High-Res Lossless • Real-Time Sync
+                    Showing ${hits.length} songs • ${escapeHtml(market.label)} • Studio DSP • Real-Time Sync
                 </div>
                 <div class="hits-action-buttons">
                     <button class="btn-chip primary" id="playAllHitsBtn">▶ Play All</button>
@@ -1902,7 +2137,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <!-- Balanced Hero Banner with Mixtape Cover Art and Acoustic Radar Info -->
             <div class="hero-banner" style="background: linear-gradient(135deg, rgba(168, 85, 247, 0.35) 0%, rgba(6, 182, 212, 0.25) 50%, rgba(29, 185, 84, 0.2) 100%), var(--bg-surface); padding: 32px; border-radius: 20px; border: 1px solid rgba(168, 85, 247, 0.3); margin-bottom: 28px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: flex-start; gap: 28px; flex-wrap: wrap;">
                 <div style="position: relative; width: 140px; height: 140px; border-radius: 16px; overflow: hidden; flex-shrink: 0; box-shadow: 0 12px 28px rgba(0,0,0,0.6); background: linear-gradient(135deg, #a855f7, #06b6d4);">
-                    <img src="${heroArtwork}" alt="Discover Weekly" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='icon-512.png';">
+                    <img src="${escapeHtml(sanitizeUrl(heroArtwork, 'icon-512.png'))}" alt="Discover Weekly" style="width: 100%; height: 100%; object-fit: cover;" data-fallback-src="icon-512.png">
                     <div style="position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,0.75); backdrop-filter: blur(8px); padding: 3px 8px; border-radius: 12px; font-size: 10px; font-weight: 700; color: #a855f7; border: 1px solid rgba(168,85,247,0.4);">AI VIBE</div>
                 </div>
                 <div class="hero-info" style="gap: 10px; flex: 1; min-width: 260px;">
@@ -1935,7 +2170,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="card-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px;">
                     <div class="media-card" data-discover-mix="mix1" style="cursor: pointer;">
                         <div class="card-art-wrap">
-                            <img src="${(mixes.mix1?.tracks?.[0]?.artwork) || heroArtwork}" alt="Daily Mix 1" class="card-art" onerror="this.src='icon-512.png';">
+                            <img src="${escapeHtml(sanitizeUrl((mixes.mix1?.tracks?.[0]?.artwork) || heroArtwork, 'icon-512.png'))}" alt="Daily Mix 1" class="card-art" data-fallback-src="icon-512.png">
                             <button class="play-btn-overlay" title="Play Mix 1">▶</button>
                         </div>
                         <div class="card-info">
@@ -1945,7 +2180,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </div>
                     <div class="media-card" data-discover-mix="mix2" style="cursor: pointer;">
                         <div class="card-art-wrap">
-                            <img src="${(mixes.mix2?.tracks?.[0]?.artwork) || heroArtwork}" alt="Daily Mix 2" class="card-art" onerror="this.src='icon-512.png';">
+                            <img src="${escapeHtml(sanitizeUrl((mixes.mix2?.tracks?.[0]?.artwork) || heroArtwork, 'icon-512.png'))}" alt="Daily Mix 2" class="card-art" data-fallback-src="icon-512.png">
                             <button class="play-btn-overlay" title="Play Mix 2">▶</button>
                         </div>
                         <div class="card-info">
@@ -1955,7 +2190,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </div>
                     <div class="media-card" data-discover-mix="mix3" style="cursor: pointer;">
                         <div class="card-art-wrap">
-                            <img src="${(mixes.mix3?.tracks?.[0]?.artwork) || heroArtwork}" alt="Daily Mix 3" class="card-art" onerror="this.src='icon-512.png';">
+                            <img src="${escapeHtml(sanitizeUrl((mixes.mix3?.tracks?.[0]?.artwork) || heroArtwork, 'icon-512.png'))}" alt="Daily Mix 3" class="card-art" data-fallback-src="icon-512.png">
                             <button class="play-btn-overlay" title="Play Mix 3">▶</button>
                         </div>
                         <div class="card-info">
@@ -1971,7 +2206,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="section-header" style="margin-bottom: 12px;">
                     <div class="section-title-wrap">
                         <h2 class="section-title">Tracklist (${discoverWeekly.length} Songs)</h2>
-                        <span class="section-subtitle">Acoustic matching tracks in Lossless 320kbps & FLAC Master</span>
+                        <span class="section-subtitle">Acoustic matching tracks in 320 kbps AAC with Studio DSP</span>
                     </div>
                 </div>
                 <div class="track-table">
@@ -2032,7 +2267,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <div style="font-size: 48px; margin-bottom: 12px;">📁</div>
                     <h3>No Offline Tracks Yet</h3>
                     <p style="color: var(--text-muted); font-size: 14px; max-width: 400px; margin: 8px auto 20px;">
-                        Click the download button (⬇) on any song or chart to save it for zero-latency, full offline lossless playback.
+                        Click the download button (⬇) on any song or chart to save it for zero-latency offline playback.
                     </p>
                     <button class="btn-chip primary" id="browseHitsShortcut">Browse Daily Hits</button>
                 </div>
@@ -2074,25 +2309,31 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <div style="grid-column: 1 / -1; text-align: center; padding: 48px; background: var(--bg-surface); border-radius: 16px; border: 1px dashed var(--border-subtle);">
                         <p style="font-size: 36px; margin-bottom: 8px;">📚</p>
                         <h3 style="color: #fff; margin-bottom: 6px;">No Playlists Created Yet</h3>
-                        <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 20px;">Build your custom lossless playlist collections or import from web links and playlists.</p>
+                        <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 20px;">Build your custom playlist collections, multi-select songs anywhere, or import from Spotify & YouTube links.</p>
                         <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
                             <button class="btn-chip primary neon-import-btn" id="emptyCreatePlaylistBtn">➕ Create New Playlist</button>
                             <button class="btn-chip" id="emptyImportPlaylistBtn">📥 Import Playlist</button>
                         </div>
                     </div>
-                ` : playlists.map(p => `
-                    <div class="media-card" data-playlist-id="${p.id}" style="position: relative;">
+                ` : playlists.map(p => {
+                    const safePlId = escapeHtml(String(p.id || ''));
+                    const safePlName = escapeHtml(decodeHtmlEntities(p.name || 'Playlist'));
+                    const safePlSource = escapeHtml(decodeHtmlEntities(p.source || 'Custom'));
+                    const safePlArt = escapeHtml(sanitizeUrl(p.artwork, 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500'));
+                    return `
+                    <div class="media-card" data-playlist-id="${safePlId}" style="position: relative;">
                         <div class="card-cover-wrap" style="position: relative;">
-                            <img class="card-img" src="${p.artwork || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500'}" alt="${p.name}" loading="lazy" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500';">
-                            <button class="card-play-btn" data-play-pl="${p.id}" title="Quick Play">▶</button>
-                            <button class="card-delete-badge-btn" data-delete-pl="${p.id}" title="Delete Playlist" style="position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,0.65); border: 1px solid rgba(255,255,255,0.18); color: #f87171; display: flex; align-items: center; justify-content: center; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px); z-index: 5;">🗑️</button>
+                            <img class="card-img" src="${safePlArt}" alt="${safePlName}" loading="lazy" data-fallback-src="https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500">
+                            <button class="card-play-btn" data-play-pl="${safePlId}" title="Quick Play">▶</button>
+                            <button class="card-delete-badge-btn" data-delete-pl="${safePlId}" title="Delete Playlist" style="position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,0.65); border: 1px solid rgba(255,255,255,0.18); color: #f87171; display: flex; align-items: center; justify-content: center; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px); z-index: 5;">🗑️</button>
                         </div>
                         <div class="card-info">
-                            <div class="card-title">${p.name}</div>
-                            <div class="card-subtitle">${p.tracks.length} tracks • ${p.source}</div>
+                            <div class="card-title">${safePlName}</div>
+                            <div class="card-subtitle">${(p.tracks || []).length} tracks • ${safePlSource}</div>
                         </div>
                     </div>
-                `).join('')}
+                `;
+                }).join('')}
             </div>
         `;
 
@@ -2162,18 +2403,25 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const tracks = playlist.tracks || [];
         setActiveViewSongs(tracks);
+        const safePlaylistArt = escapeHtml(sanitizeUrl(playlist.artwork, 'assets/foryou_latest_tamil.jpg'));
+        const safePlaylistName = escapeHtml(decodeHtmlEntities(playlist.name || 'Playlist'));
+        const safePlaylistDesc = escapeHtml(decodeHtmlEntities(playlist.description || 'Custom collection on Omonk'));
+        const safePlaylistSub = escapeHtml(decodeHtmlEntities(playlist.subtitle || `• ${tracks.length} songs`));
+        const isOwnedPlaylist = Boolean(Importer.getPlaylistById(playlist.id));
+        const failedCount = Number(playlist._importReport?.skippedCount || playlist._importReport?.failedTracks?.length || 0);
+        const canSplitJukebox = isOwnedPlaylist && tracks.length === 1 && (/jukebox|hour|full\s*album|mashup|medley|non.?stop|hits|collection|melod|evergreen|best\s*of/i.test(playlist.name || '') || (tracks[0]?.duration > 480));
 
         let html = `
             <button class="btn-chip" id="backToPlaylistsBtn" style="margin-bottom: 14px; width: fit-content;">← Back to Playlists</button>
 
                         <!-- Modern Playlist Hero Banner (Matching User Reference) -->
             <div class="hero-banner playlist-hero" style="background: linear-gradient(135deg, rgba(29, 185, 84, 0.2) 0%, rgba(15, 23, 42, 0.85) 100%), var(--bg-surface); padding: 32px 36px; border-radius: 16px;">
-                <img class="playlist-hero-art" src="${playlist.artwork || 'assets/foryou_latest_tamil.jpg'}" alt="${escapeHtml(decodeHtmlEntities(playlist.name))}" onerror="this.onerror=null;this.src='assets/foryou_latest_tamil.jpg';" style="width: 190px; height: 190px; min-width: 190px; border-radius: 8px; box-shadow: 0 12px 36px rgba(0,0,0,0.6); object-fit: cover;">
+                <img class="playlist-hero-art" src="${safePlaylistArt}" alt="${safePlaylistName}" data-fallback-src="assets/foryou_latest_tamil.jpg" style="width: 190px; height: 190px; min-width: 190px; border-radius: 8px; box-shadow: 0 12px 36px rgba(0,0,0,0.6); object-fit: cover;">
                 <div class="hero-info" style="display: flex; flex-direction: column; justify-content: flex-end; gap: 8px;">
                     <span class="hero-tag" style="background: transparent; color: #fff; font-size: 12px; font-weight: 800; letter-spacing: 1px; padding: 0; text-transform: uppercase;">PUBLIC PLAYLIST</span>
-                    <h1 class="hero-title" style="font-size: clamp(28px, 4vw, 52px); font-weight: 900; line-height: 1.1; margin: 0; letter-spacing: -0.5px;">${escapeHtml(decodeHtmlEntities(playlist.name))}</h1>
-                    <p class="hero-desc" style="color: rgba(255,255,255,0.7); font-size: 14px; margin: 4px 0 2px;">${escapeHtml(decodeHtmlEntities(playlist.description || 'New Music from Kollywood. Cover : Scene'))}</p>
-                    <p class="hero-submeta" style="color: rgba(255,255,255,0.5); font-size: 13px; margin: 0; font-weight: 500;">${playlist.subtitle || `• ${tracks.length} songs`}</p>
+                    <h1 class="hero-title" style="font-size: clamp(28px, 4vw, 52px); font-weight: 900; line-height: 1.1; margin: 0; letter-spacing: -0.5px;">${safePlaylistName}</h1>
+                    <p class="hero-desc" style="color: rgba(255,255,255,0.7); font-size: 14px; margin: 4px 0 2px;">${safePlaylistDesc}</p>
+                    <p class="hero-submeta" style="color: rgba(255,255,255,0.5); font-size: 13px; margin: 0; font-weight: 500;">${safePlaylistSub}</p>
                 </div>
             </div>
 
@@ -2196,8 +2444,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <line x1="12" y1="8" x2="12" y2="16"></line>
                     </svg>
                 </button>
-                ${tracks.length > 0 && Importer.getPlaylistById(playlist.id) ? `<button class="btn-chip" id="repairPlaylistArtBtn" title="Refresh individual track artwork without changing order or likes" style="padding: 6px 12px; font-size: 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #fff;">🖼️ Refresh Art</button>` : ''}
-                <button class="action-circle-btn" id="morePlaylistBtn" title="More Options">
+                ${tracks.length > 0 && isOwnedPlaylist ? `<button class="btn-chip" id="repairPlaylistArtBtn" title="Refresh individual track artwork without changing order or likes" style="padding: 6px 12px; font-size: 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #fff;">🖼️ Refresh Art</button>` : ''}
+                ${canSplitJukebox ? `<button class="btn-chip" id="splitJukeboxBtn" title="Split Jukebox into individual songs" style="padding: 6px 12px; font-size: 12px; background: rgba(232,197,123,0.14); border: 1px solid rgba(232,197,123,0.35); color: #f6dda4;">✂️ Split into Individual Songs</button>` : ''}
+                ${isOwnedPlaylist ? `<button class="btn-chip" id="deletePlaylistBtn" title="Delete playlist" style="padding: 6px 12px; font-size: 12px; background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.32); color: #fca5a5;">🗑️ Delete</button>` : ''}
+                <button class="action-circle-btn" id="morePlaylistBtn" title="Add Playlist to Queue">
                     •••
                 </button>
                 <div style="margin-left: auto; display: flex; align-items: center; gap: 8px; color: rgba(255,255,255,0.6); font-size: 13px; font-weight: 600; cursor: pointer;">
@@ -2205,6 +2455,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
                 </div>
             </div>
+
+            ${failedCount > 0 ? `
+            <div class="import-partial-banner" style="margin-top: 16px; padding: 12px 16px; border-radius: 12px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                <span style="font-size: 13px; color: #fde68a;">⚠️ ${failedCount} track${failedCount === 1 ? '' : 's'} could not be resolved during import.</span>
+                ${typeof Importer.retryFailedTracks === 'function' && Array.isArray(playlist._importReport?.failedTracks) && playlist._importReport.failedTracks.length > 0 ? `<button type="button" class="btn-chip primary" id="retryFailedImportBtn" style="padding: 6px 14px; font-size: 12px;">🔄 Retry Failed Tracks</button>` : ''}
+            </div>
+            ` : ''}
 
             <!-- Playlist Tracklist -->
             <section style="margin-top: 24px;">
@@ -2286,13 +2543,34 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
                     </svg>
                 `;
-                showToast(`Saved "${playlist.name}" offline for seamless lossless playback!`, '✅');
+                showToast(`Saved "${playlist.name}" offline for seamless playback!`, '✅');
                 updateOfflineUI();
             });
         }
         document.getElementById('playlistSectionPlayAllBtn')?.addEventListener('click', startPlaylistPlayAll);
         document.getElementById('shufflePlaylistBtn')?.addEventListener('click', startPlaylistShuffle);
         document.getElementById('playlistSectionShuffleBtn')?.addEventListener('click', startPlaylistShuffle);
+
+        const retryFailedBtn = document.getElementById('retryFailedImportBtn');
+        if (retryFailedBtn && typeof Importer.retryFailedTracks === 'function') {
+            retryFailedBtn.addEventListener('click', async () => {
+                retryFailedBtn.disabled = true;
+                retryFailedBtn.textContent = '⏳ Retrying...';
+                try {
+                    const res = await Importer.retryFailedTracks(playlist.id);
+                    if (res.recoveredCount > 0) {
+                        showToast(`Recovered ${res.recoveredCount} track${res.recoveredCount === 1 ? '' : 's'}!`, '🎉');
+                    } else {
+                        showToast('No additional unavailable tracks could be resolved right now.', 'ℹ️');
+                    }
+                    renderPlaylistDetailView(playlist.id);
+                } catch (err) {
+                    showToast(`Retry failed: ${err?.message || 'Try again later'}`, '⚠️');
+                    retryFailedBtn.disabled = false;
+                    retryFailedBtn.textContent = '🔄 Retry Failed Tracks';
+                }
+            });
+        }
 
         const repairArtBtn = document.getElementById('repairPlaylistArtBtn');
         if (repairArtBtn && typeof Importer.repairPlaylistArtwork === 'function') {
@@ -2397,7 +2675,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             playlist._autoSplitAttempted = true;
             Importer.splitJukeboxPlaylist(playlist.id).then(updated => {
                 if (updated && updated.tracks.length > 1) {
-                    showToast(`Auto-split into ${updated.tracks.length} lossless songs!`, '🎉');
+                    showToast(`Auto-split into ${updated.tracks.length} songs!`, '🎉');
                     renderPlaylistDetailView(playlist.id);
                 }
             }).catch(() => {});
@@ -2513,10 +2791,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             const cleanPublisher = escapeHtml(decodeHtmlEntities(p.publisher || 'Studio Host'));
             const cleanDesc = escapeHtml(decodeHtmlEntities(p.description || ''));
             const cleanBadge = escapeHtml(decodeHtmlEntities(p.badge || 'Podcast'));
+            const safeAvatar = escapeHtml(sanitizeUrl(p.avatar, 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=500'));
             return `
             <div class="podcast-card" data-podcast-id="${escapeHtml(String(p.id || ''))}">
                 <div class="podcast-cover-wrap">
-                    <img class="podcast-cover-img" src="${p.avatar}" alt="${cleanName}" loading="lazy" onerror="this.onerror=null;this.src=\'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=500\';">
+                    <img class="podcast-cover-img" src="${safeAvatar}" alt="${cleanName}" loading="lazy" data-fallback-src="https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=500">
                     <span class="podcast-badge-tag">${cleanBadge}</span>
                 </div>
                 <div class="podcast-title">${cleanName}</div>
@@ -2620,11 +2899,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             ? showInfo.genres.map(g => decodeHtmlEntities(String(g)))
             : [decodeHtmlEntities(showInfo.category || 'Podcast'), 'Talk Show'];
 
+        const safeShowAvatar = escapeHtml(sanitizeUrl(showInfo.avatar, 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=500'));
+        const safeSpotifyUrl = showInfo.spotifyUrl ? sanitizeUrl(showInfo.spotifyUrl, '') : '';
+
         let html = `
             <!-- Spotify-Style Header Banner (Screenshot 4) -->
             <div class="podcast-spotify-header">
                 <div class="podcast-header-content">
-                    <img class="podcast-header-art" src="${showInfo.avatar}" alt="${escapeHtml(cleanShowName)}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=500';">
+                    <img class="podcast-header-art" src="${safeShowAvatar}" alt="${escapeHtml(cleanShowName)}" data-fallback-src="https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=500">
                     <div class="podcast-header-details">
                         <span class="podcast-header-pill">Podcast</span>
                         <h1 class="podcast-header-title">${escapeHtml(cleanShowName)}</h1>
@@ -2634,8 +2916,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 ${isFollowed ? 'Following ✓' : 'Follow'}
                             </button>
                             <button class="podcast-more-btn" id="podcastMoreBtn" title="More options">•••</button>
-                            ${showInfo.spotifyUrl ? `
-                                <a href="${showInfo.spotifyUrl}" target="_blank" rel="noopener" class="podcast-spotify-link-btn" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px; padding: 10px 18px; border-radius: 9999px; background: rgba(30, 215, 96, 0.15); color: #1ed760; border: 1px solid rgba(30, 215, 96, 0.4); font-size: 13px; font-weight: 700; cursor:pointer;">
+                            ${safeSpotifyUrl ? `
+                                <a href="${escapeHtml(safeSpotifyUrl)}" target="_blank" rel="noopener noreferrer" class="podcast-spotify-link-btn" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px; padding: 10px 18px; border-radius: 9999px; background: rgba(30, 215, 96, 0.15); color: #1ed760; border: 1px solid rgba(30, 215, 96, 0.4); font-size: 13px; font-weight: 700; cursor:pointer;">
                                     <span>🎧 Open Episode Stream</span>
                                 </a>
                             ` : ''}
@@ -2668,7 +2950,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="section-header" style="margin-bottom: 18px;">
                     <div class="section-title-wrap">
                         <h2 class="podcast-section-heading">All Episodes (${episodes.length})</h2>
-                        <span class="section-subtitle">Official lossless podcast audio streams</span>
+                        <span class="section-subtitle">Official podcast audio streams</span>
                     </div>
                 </div>
 
@@ -2676,12 +2958,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                     ${episodes.length === 0 ? '<div style="color: var(--text-muted); text-align: center; padding: 40px; background: rgba(255,255,255,0.02); border-radius: 12px; border: 1px dashed var(--border-glass);">No episodes available currently.</div>' : ''}
                     ${episodes.map((ep, idx) => {
                         const isThisPlaying = playingEpId === ep.id;
-                        const epThumb = ep.artwork || showInfo.avatar || 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=500';
+                        const epThumb = escapeHtml(sanitizeUrl(ep.artwork || showInfo.avatar, 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=500'));
                         const cleanEpTitle = escapeHtml(ep.title);
                         const cleanEpDesc = escapeHtml(ep.description || 'Full audio episode.');
                         return `
                             <div class="episode-row ${isThisPlaying ? 'is-playing-episode' : ''}" data-episode-id="${escapeHtml(String(ep.id || ''))}" data-idx="${idx}">
-                                <img class="episode-thumb" src="${epThumb}" alt="${cleanEpTitle}" loading="lazy" onerror="this.onerror=null;this.src='${showInfo.avatar}';">
+                                <img class="episode-thumb" src="${epThumb}" alt="${cleanEpTitle}" loading="lazy" data-fallback-src="${safeShowAvatar}">
                                 <div class="episode-info">
                                     <div class="episode-title ${isThisPlaying ? 'playing' : ''}">${cleanEpTitle}</div>
                                     <div class="episode-snippet">${cleanEpDesc}</div>
@@ -2690,7 +2972,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                         <span class="podcast-dot">•</span>
                                         <span>⏱️ ${formatPodcastDuration(ep.duration)}</span>
                                         <span class="podcast-dot">•</span>
-                                        <span style="color: #00d2ff; font-weight: 600;">🎧 Lossless Audio</span>
+                                        <span style="color: #00d2ff; font-weight: 600;">🎧 Studio Audio</span>
                                     </div>
                                 </div>
                                 <div class="episode-actions">
@@ -2798,11 +3080,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                     pushUnique({
                         id: String(h.id || ('rec_' + Math.random().toString(36).slice(2, 8))),
                         title: h.title,
-                        artist: h.artist || 'Lossless Artist',
+                        artist: h.artist || 'Featured Artist',
                         album: h.album || 'Recently Played',
                         duration: h.duration || 210,
                         artwork: h.artwork || '',
-                        quality: 'FLAC / 320kbps Hi-Fi'
+                        quality: '320 kbps AAC'
                     });
                 }
             }
@@ -2876,7 +3158,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Helper: HTML Generator for Track Rows
     function renderTrackRowsHtml(tracks, isOfflineView = false) {
+        currentViewRenderedTracks = Array.isArray(tracks) ? tracks : [];
         if (!tracks || tracks.length === 0) {
+            updateBulkPlaylistBar();
             return '<div style="text-align: center; padding: 20px; color: var(--text-muted);">No tracks found</div>';
         }
 
@@ -2884,26 +3168,40 @@ document.addEventListener('DOMContentLoaded', async () => {
         const fallbackArt = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Crect width='50' height='50' rx='6' fill='%231e1e28'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='22' fill='%2371717a'%3E🎵%3C/text%3E%3C/svg%3E";
 
         const isAudioPlaying = !AudioPlayer.audio.paused && !AudioPlayer.audio.ended && AudioPlayer.audio.currentTime > 0;
+        const blockedIds = (window.ProfileManager && typeof window.ProfileManager.getBlockedTrackIds === 'function')
+            ? window.ProfileManager.getBlockedTrackIds()
+            : new Set();
 
-        return tracks.map((t, idx) => {
-            const isCurrentTrack = currentTrack && String(currentTrack.id) === String(t.id);
+        const rowsHtml = tracks.map((t, idx) => {
+            const tid = String(t.id || '');
+            const isCurrentTrack = currentTrack && String(currentTrack.id) === tid;
             const isPlayingThis = isCurrentTrack && isAudioPlaying;
-            const isLiked = likedTrackIds.has(String(t.id));
+            const isLiked = likedTrackIds.has(tid);
+            const isDisliked = Boolean(tid && blockedIds.has(tid));
+            const isSelected = Boolean(tid && selectedTrackMap.has(tid));
             const isDownloaded = (window.OfflineManager && window.OfflineManager.isSongDownloaded && window.OfflineManager.isSongDownloaded(t.id)) || false;
             const rank = idx + 1;
             const rankClass = rank === 1 ? 'rank-1' : rank === 2 ? 'rank-2' : rank === 3 ? 'rank-3' : '';
             const raw = (t.artwork && t.artwork.trim()) || (t.image && t.image.trim()) || '';
-            const artUrl = (raw && raw !== 'undefined' && !raw.includes('null') && !raw.includes('image-cdn-fa.spotifycdn.com/playlist')) ? raw : fallbackArt;
+            const artUrl = (raw && raw !== 'undefined' && !raw.includes('null') && !raw.includes('image-cdn-fa.spotifycdn.com/playlist')) ? sanitizeUrl(raw, fallbackArt) : fallbackArt;
             const cleanTitle = decodeHtmlEntities(t.title || 'Song');
-            const cleanArtist = decodeHtmlEntities((t.artist && t.artist !== 'undefined') ? t.artist : (t.primaryArtist || 'Lossless Artist'));
-            const cleanAlbum = decodeHtmlEntities(t.album || 'Lossless Single');
+            const cleanArtist = decodeHtmlEntities((t.artist && t.artist !== 'undefined') ? t.artist : (t.primaryArtist || 'Featured Artist'));
+            const cleanAlbum = decodeHtmlEntities(t.album || 'Single');
             const safeTitle = escapeHtml(cleanTitle);
+            const codecLabel = (t.quality && /ALAC/i.test(t.quality))
+                ? '24-bit ALAC'
+                : (t.streamUrl && /\.flac/i.test(t.streamUrl))
+                    ? '24-bit FLAC'
+                    : (t.quality && !/flac|lossless/i.test(t.quality))
+                        ? t.quality
+                        : '320 kbps AAC';
 
             return `
-                <div class="track-row ${isPlayingThis ? 'playing' : ''} ${isCurrentTrack ? 'active-track' : ''}" data-track-id="${escapeHtml(String(t.id || ''))}" data-song-id="${escapeHtml(String(t.id || ''))}" data-index="${idx}">
+                <div class="track-row ${isPlayingThis ? 'playing' : ''} ${isCurrentTrack ? 'active-track' : ''} ${isSelected ? 'selected-track' : ''} ${isDisliked ? 'track-disliked' : ''}" data-track-id="${escapeHtml(tid)}" data-song-id="${escapeHtml(tid)}" data-index="${idx}">
                     <div class="track-rank ${rankClass}">
+                        <input type="checkbox" class="track-select-checkbox" data-select-id="${escapeHtml(tid)}" aria-label="Select ${safeTitle}" title="Select track for playlist" ${isSelected ? 'checked' : ''}>
                         <span class="rank-number" style="${isPlayingThis ? 'display: none;' : ''}">${rank}</span>
-                        <button class="row-play-btn ${isPlayingThis ? 'is-playing' : ''}" data-song-id="${escapeHtml(String(t.id || ''))}" aria-label="${isPlayingThis ? 'Pause ' + safeTitle : 'Play ' + safeTitle}" title="${isPlayingThis ? 'Pause' : 'Play'}">
+                        <button class="row-play-btn ${isPlayingThis ? 'is-playing' : ''}" data-song-id="${escapeHtml(tid)}" aria-label="${isPlayingThis ? 'Pause ' + safeTitle : 'Play ' + safeTitle}" title="${isPlayingThis ? 'Pause' : 'Play'}">
                             <svg class="icon-play" viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
                                 <path d="M8 5.14v13.72a1 1 0 0 0 1.54.84l11.08-6.86a1 1 0 0 0 0-1.68L9.54 4.3A1 1 0 0 0 8 5.14z"/>
                             </svg>
@@ -2918,7 +3216,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             <span class="playing-bar"></span>
                         </span>
                     </div>
-                    <img class="track-thumb" src="${artUrl}" alt="" loading="lazy" onerror="this.onerror=null;this.src='${fallbackArt}';">
+                    <img class="track-thumb" src="${escapeHtml(artUrl)}" alt="" loading="lazy" data-fallback-src="${escapeHtml(fallbackArt)}">
                     <div class="track-details">
                         <div class="track-name" style="display: flex; align-items: center; gap: 8px;">
                             <span>${safeTitle}</span>
@@ -2927,11 +3225,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <div class="track-artist clickable-artist" data-artist="${escapeHtml(cleanArtist)}">${escapeHtml(cleanArtist)}</div>
                     </div>
                     <div class="track-album">${escapeHtml(cleanAlbum)}</div>
-                    <div class="track-quality"><span class="codec-pill mono-spec">${escapeHtml(t.quality && /ALAC/i.test(t.quality) ? '24-bit ALAC' : (t.streamUrl && /\.mp4/i.test(t.streamUrl) && !/flac/i.test(t.quality || '') ? '320 kbps AAC' : '320 kbps FLAC'))}</span></div>
+                    <div class="track-quality"><span class="codec-pill mono-spec">${escapeHtml(codecLabel)}</span></div>
                     <div class="track-duration mono-spec">${formatTime(t.duration || 210)}</div>
                     <div class="track-actions">
                         <button class="action-icon-btn ${isLiked ? 'liked' : ''}" data-action="like" title="Like">
                             ${isLiked ? '❤️' : '🤍'}
+                        </button>
+                        <button class="action-icon-btn ${isDisliked ? 'disliked' : ''}" data-action="dislike" title="Not interested / Dislike" aria-label="Not interested">
+                            👎
                         </button>
                         <button class="action-icon-btn" data-action="playlist" title="Add to Playlist">
                             ➕
@@ -2945,7 +3246,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
                             </svg>
                         </button>
-                        <button class="action-icon-btn modern-download-btn ${isDownloaded ? 'downloaded' : ''}" data-action="download" title="${isOfflineView ? 'Delete Offline' : (isDownloaded ? 'Downloaded Offline' : 'Download Lossless')}">
+                        <button class="action-icon-btn modern-download-btn ${isDownloaded ? 'downloaded' : ''}" data-action="download" title="${isOfflineView ? 'Delete Offline' : (isDownloaded ? 'Downloaded Offline' : 'Download Offline')}">
                             ${isOfflineView ? '🗑️' : (isDownloaded ? `
                                 <svg viewBox="0 0 24 24" width="16" height="16" fill="var(--color-primary, #00d2ff)">
                                     <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
@@ -2962,6 +3263,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
             `;
         }).join('');
+        updateBulkPlaylistBar();
+        return rowsHtml;
     }
 
     // Stream URL Resolution & Metadata Normalization
@@ -3076,7 +3379,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         _canonicalHomePinned = false;
         const seedId = String(track.id || track.title || '');
         AudioPlayer.playTrack(track, [track], 0, false);
-        showToast(`Playing ${track.title} • Lossless Radio active`, '✨');
+        showToast(`Playing ${track.title} • Radio active`, '✨');
 
         try {
             const fetchFn = window.getAlgorithmicMatchingTracks || window.VibeEngine?.getAlgorithmicMatchingTracks;
@@ -3112,6 +3415,28 @@ document.addEventListener('DOMContentLoaded', async () => {
             const pool = tracksList || allLoadedSongs;
             const track = pool.find(t => String(t.id) === String(trackId)) || pool[idx];
 
+            // 0. Multi-select checkbox
+            const selectBox = row.querySelector('.track-select-checkbox');
+            if (selectBox) {
+                selectBox.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                });
+                selectBox.addEventListener('change', (e) => {
+                    e.stopPropagation();
+                    if (!track) return;
+                    const tid = String(track.id || trackId || '');
+                    if (!tid) return;
+                    if (selectBox.checked) {
+                        selectedTrackMap.set(tid, track);
+                        row.classList.add('selected-track');
+                    } else {
+                        selectedTrackMap.delete(tid);
+                        row.classList.remove('selected-track');
+                    }
+                    updateBulkPlaylistBar();
+                });
+            }
+
             // 1. Direct click on Play/Pause button on song row
             const playBtn = row.querySelector('.row-play-btn');
             if (playBtn) {
@@ -3127,6 +3452,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const rankEl = row.querySelector('.track-rank');
             if (rankEl) {
                 rankEl.addEventListener('click', (e) => {
+                    if (e.target.closest('.track-select-checkbox')) return;
                     e.preventDefault();
                     e.stopPropagation();
                     handleSongPlayPauseToggle(track, pool, idx);
@@ -3135,7 +3461,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // 3. Click anywhere else on row (except actions & artist link)
             row.addEventListener('click', (e) => {
-                if (e.target.closest('.track-actions') || e.target.closest('.clickable-artist') || e.target.closest('.row-play-btn') || e.target.closest('.track-rank')) return;
+                if (e.target.closest('.track-actions') || e.target.closest('.clickable-artist') || e.target.closest('.row-play-btn') || e.target.closest('.track-rank') || e.target.closest('.track-select-checkbox')) return;
                 handleSongPlayPauseToggle(track, pool, idx);
             });
 
@@ -3151,6 +3477,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             likeBtn?.addEventListener('click', (e) => {
                 e.stopPropagation();
                 toggleTrackLiked(track);
+            });
+
+            const dislikeBtn = row.querySelector('[data-action="dislike"]');
+            dislikeBtn?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                dislikeTrack(track);
             });
 
             const plBtn = row.querySelector('[data-action="playlist"]');
@@ -3174,7 +3506,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     renderOfflineView();
                 } else {
                     dlBtn.classList.add('downloading');
-                    showToast(`Mastering "${track.title}" in Lossless Quality...`, '⬇️');
+                    showToast(`Downloading "${track.title}"...`, '⬇️');
                     try {
                         const engine = window.OfflineEngine || window.OfflineManager;
                         let dlRes = null;
@@ -3190,7 +3522,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             </svg>
                         `;
                         const sizeMsg = (dlRes && dlRes.sizeMB) ? ` (${dlRes.sizeMB} MB)` : '';
-                        showToast(`Downloaded "${track.title}"${sizeMsg} in Lossless Quality!`, '✅');
+                        showToast(`Downloaded "${track.title}"${sizeMsg} for offline playback!`, '✅');
                     } catch (err) {
                         dlBtn.classList.remove('downloading');
                         dlBtn.innerHTML = `
@@ -3468,7 +3800,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 duration: parseDurationToSeconds(s.duration),
                                 artwork: art || playlistObj.artwork,
                                 streamUrl: streamUrl,
-                                quality: 'FLAC / 320kbps Hi-Fi'
+                                quality: '320 kbps AAC'
                             };
                         }).filter(t => !!t.streamUrl);
                     }
@@ -3524,7 +3856,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 duration: parseDurationToSeconds(s.duration),
                                 artwork: art || playlistObj.artwork,
                                 streamUrl: streamUrl,
-                                quality: 'FLAC / 320kbps Hi-Fi'
+                                quality: '320 kbps AAC'
                             };
                         }).filter(t => !!t.streamUrl);
                     }
@@ -3546,7 +3878,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             pl = {
                 id: playlistObj.id,
                 name: playlistObj.title || playlistObj.name,
-                description: playlistObj.subtitle || `Curated Lossless Collection • ${tracks.length} Lossless Tracks`,
+                description: playlistObj.subtitle || `Curated Collection • ${tracks.length} Tracks`,
                 artwork: playlistObj.artwork,
                 source: playlistObj.source || 'Curated',
                 createdAt: new Date().toISOString(),
@@ -3611,7 +3943,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             suggestions.tracks.forEach(t => {
                 if (t) {
                     t.title = decodeHtmlEntities(t.title || 'Unknown Track');
-                    t.artist = decodeHtmlEntities(t.artist || 'Lossless Artist');
+                    t.artist = decodeHtmlEntities(t.artist || 'Featured Artist');
                     if (t.album) t.album = decodeHtmlEntities(t.album);
                     if (t.id) window.TypeaheadTrackMap.set(String(t.id), t);
                 }
@@ -3669,12 +4001,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 2. Playlists Section (matching Spotify Screenshot 1)
         (suggestions.playlists || []).forEach(pl => {
-            const art = pl.artwork || 'icon-512.png';
+            const art = escapeHtml(sanitizeUrl(pl.artwork, 'icon-512.png'));
             const cleanPlTitle = escapeHtml(decodeHtmlEntities(pl.title || 'Playlist'));
             const cleanPlSub = escapeHtml(decodeHtmlEntities(pl.subtitle || 'Playlist • Curated'));
             html += `
                 <div class="typeahead-item typeahead-playlist-item" data-type="playlist" data-playlist-id="${escapeHtml(String(pl.id || ''))}" data-index="${globalIdx}">
-                    <img class="typeahead-track-art" src="${art}" alt="${cleanPlTitle}" loading="lazy" style="border-radius: 6px;" onerror="this.onerror=null;this.src='icon-512.png';">
+                    <img class="typeahead-track-art" src="${art}" alt="${cleanPlTitle}" loading="lazy" style="border-radius: 6px;" data-fallback-src="icon-512.png">
                     <div class="typeahead-track-info">
                         <div class="typeahead-track-title">${cleanPlTitle}</div>
                         <div class="typeahead-track-sub">${cleanPlSub}</div>
@@ -3687,12 +4019,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 3. Tracks Section (matching Spotify Screenshot 1)
         (suggestions.tracks || []).forEach(tr => {
-            const art = tr.artwork || tr.image || 'icon-512.png';
+            const art = escapeHtml(sanitizeUrl(tr.artwork || tr.image, 'icon-512.png'));
             const cleanTrTitle = escapeHtml(decodeHtmlEntities(tr.title || 'Track'));
-            const cleanTrArtist = escapeHtml(decodeHtmlEntities(tr.artist || 'Lossless'));
+            const cleanTrArtist = escapeHtml(decodeHtmlEntities(tr.artist || 'Featured Artist'));
             html += `
                 <div class="typeahead-item typeahead-track-item" data-type="track" data-track-id="${escapeHtml(String(tr.id || ''))}" data-index="${globalIdx}">
-                    <img class="typeahead-track-art" src="${art}" alt="${cleanTrTitle}" loading="lazy" onerror="this.onerror=null;this.src='icon-512.png';">
+                    <img class="typeahead-track-art" src="${art}" alt="${cleanTrTitle}" loading="lazy" data-fallback-src="icon-512.png">
                     <div class="typeahead-track-info">
                         <div class="typeahead-track-title">${cleanTrTitle}</div>
                         <div class="typeahead-track-sub">Song • ${cleanTrArtist}</div>
@@ -3977,23 +4309,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     
     
-    function escapeHtml(str) {
-        return String(str || '').replace(/[&<>'"]/g, function(m) {
-            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[m];
-        });
-    }
-
     function renderSearchSkeletonImmediate(query) {
         if (!contentScroll) return;
         const existingContainer = document.getElementById('searchResultsContainer');
         if (existingContainer && currentView === 'search') {
             const titleEl = document.querySelector('.section-title');
-            if (titleEl) titleEl.textContent = `🔍 Search: "${escapeHtml(query)}"`;
+            if (titleEl) titleEl.textContent = `🔍 Search: "${decodeHtmlEntities(query)}"`;
             const subEl = document.getElementById('searchSubtitle');
-            if (subEl) subEl.textContent = `Searching worldwide lossless catalog for "${escapeHtml(query)}"...`;
+            if (subEl) subEl.textContent = `Searching worldwide catalog for "${decodeHtmlEntities(query)}"...`;
             const loaderP = existingContainer.querySelector('p');
             if (loaderP && loaderP.textContent.includes('Searching')) {
-                loaderP.textContent = `Searching worldwide lossless index for "${escapeHtml(query)}"...`;
+                loaderP.textContent = `Searching worldwide catalog for "${decodeHtmlEntities(query)}"...`;
             }
             return;
         }
@@ -4002,7 +4328,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <div class="section-header" style="margin-bottom: 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
                 <div class="section-title-wrap">
                     <h1 class="section-title" style="margin: 0;">🔍 Search: "${escapeHtml(query)}"</h1>
-                    <span class="section-subtitle" id="searchSubtitle">Searching worldwide lossless catalog for "${escapeHtml(query)}"...</span>
+                    <span class="section-subtitle" id="searchSubtitle">Searching worldwide catalog for "${escapeHtml(query)}"...</span>
                 </div>
                 <div class="header-search-actions" style="display: flex; gap: 8px;">
                     <button class="btn-chip primary" id="headerPlayAllBtn" style="padding: 8px 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; background: #00d2ff; color: #000; border: none; border-radius: 20px; cursor: pointer;">
@@ -4018,7 +4344,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <div id="searchResultsContainer">
                 <div style="text-align: center; padding: 48px 20px;">
                     <div class="pulse-loader"></div>
-                    <p style="color: var(--text-muted); margin-top: 14px; font-size: 14.5px; font-weight: 500;">Searching worldwide lossless index for "${escapeHtml(query)}"...</p>
+                    <p style="color: var(--text-muted); margin-top: 14px; font-size: 14.5px; font-weight: 500;">Searching worldwide catalog for "${escapeHtml(query)}"...</p>
                 </div>
             </div>
         `;
@@ -4132,8 +4458,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 localMatches.push({
                     ...rawTrack,
                     title: cleanTitle || 'Unknown Track',
-                    artist: cleanArtist || 'Lossless Artist',
-                    album: cleanAlbum || 'Lossless Album'
+                    artist: cleanArtist || 'Featured Artist',
+                    album: cleanAlbum || 'Single'
                 });
             }
         }
@@ -4145,7 +4471,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (existingTitle) existingTitle.textContent = `🔍 Search: "${decodeHtmlEntities(query)}"`;
         if (existingSubtitle) {
-            existingSubtitle.textContent = localMatches.length > 0 ? `${localMatches.length} Instant Anthems (Resolving worldwide lossless & albums...)` : `Resolving "${decodeHtmlEntities(query)}" across lossless catalog...`;
+            existingSubtitle.textContent = localMatches.length > 0 ? `${localMatches.length} Instant Matches (Resolving worldwide catalog & albums...)` : `Resolving "${decodeHtmlEntities(query)}" across music catalog...`;
         }
         if (existingContainer && localMatches.length > 0 && currentSearchCategory === 'all') {
             existingContainer.innerHTML = `<div class="track-table">${renderTrackRowsHtml(localMatches)}</div>`;
@@ -4187,14 +4513,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return {
                     id: r.id || ('online_' + Math.random().toString(36).substr(2, 9)),
                     title: decodeHtmlEntities(r.title || r.name || 'Unknown Track'),
-                    artist: decodeHtmlEntities(r.artist || r.singers || r.subtitle || 'Lossless Artist'),
-                    album: decodeHtmlEntities(r.album || 'Lossless Album'),
+                    artist: decodeHtmlEntities(r.artist || r.singers || r.subtitle || 'Featured Artist'),
+                    album: decodeHtmlEntities(r.album || 'Single'),
                     duration: parseDurationToSeconds(r.duration),
                     artwork: art,
                     image: art,
                     language: (r.language || '').toLowerCase(),
                     source: r.source || 'JioSaavn',
-                    audioQuality: 'FLAC 24-bit/96kHz',
+                    audioQuality: r.quality || '320 kbps AAC',
                     streamUrl: r.streamUrl || r.url || '',
                     year: r.year || ''
                 };
@@ -4306,9 +4632,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                     ${playlists.map(pl => {
                         const plTitle = escapeHtml(decodeHtmlEntities(pl.title || 'Playlist'));
                         const plSub = escapeHtml(decodeHtmlEntities(pl.subtitle || 'Playlist • Curated'));
+                        const plArt = escapeHtml(sanitizeUrl(pl.artwork, 'icon-512.png'));
                         return `
                         <div class="search-playlist-card" data-playlist-id="${escapeHtml(String(pl.id || ''))}">
-                            <img class="search-playlist-art" src="${pl.artwork || 'icon-512.png'}" alt="${plTitle}" loading="lazy" onerror="this.onerror=null;this.src='icon-512.png';">
+                            <img class="search-playlist-art" src="${plArt}" alt="${plTitle}" loading="lazy" data-fallback-src="icon-512.png">
                             <div class="search-playlist-title">${plTitle}</div>
                             <div class="search-playlist-sub">${plSub}</div>
                         </div>
@@ -4360,9 +4687,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                     ${albums.map(alb => {
                         const albTitle = escapeHtml(decodeHtmlEntities(alb.title || 'Album'));
                         const albSub = escapeHtml(decodeHtmlEntities(alb.artist || 'Movie Soundtrack'));
+                        const albArt = escapeHtml(sanitizeUrl(alb.artwork, 'icon-512.png'));
                         return `
                         <div class="search-playlist-card" data-album-id="${escapeHtml(String(alb.id || ''))}">
-                            <img class="search-playlist-art" src="${alb.artwork || 'icon-512.png'}" alt="${albTitle}" loading="lazy" onerror="this.onerror=null;this.src='icon-512.png';">
+                            <img class="search-playlist-art" src="${albArt}" alt="${albTitle}" loading="lazy" data-fallback-src="icon-512.png">
                             <div class="search-playlist-title">${albTitle}</div>
                             <div class="search-playlist-sub">${albSub} • ${escapeHtml(String(alb.year || 'Album'))}</div>
                         </div>
@@ -4392,9 +4720,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="search-playlists-grid">
                     ${artists.map(art => {
                         const aName = art.name || art.title || 'Artist';
+                        const artImg = escapeHtml(sanitizeUrl(art.artwork, 'icon-512.png'));
                         return `
                         <div class="search-playlist-card search-artist-card" data-artist-query="${escapeHtml(aName)}" style="align-items: center; text-align: center; cursor: pointer;">
-                            <img class="search-playlist-art" src="${art.artwork || 'icon-512.png'}" style="border-radius: 50%; max-width: 140px;" alt="${escapeHtml(aName)}" onerror="this.onerror=null;this.src='icon-512.png';">
+                            <img class="search-playlist-art" src="${artImg}" style="border-radius: 50%; max-width: 140px;" alt="${escapeHtml(aName)}" data-fallback-src="icon-512.png">
                             <div class="search-playlist-title">${escapeHtml(aName)}</div>
                             <div class="search-playlist-sub">${escapeHtml(art.role || 'Artist')} • Studio Creator</div>
                         </div>
@@ -4466,14 +4795,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             const itemTitle = escapeHtml(decodeHtmlEntities(topResultItem.title || topResultItem.name || 'Track'));
             const itemArt = topResultItem.artwork || topResultItem.image || 'icon-512.png';
             const rawSub = isSong
-                ? `${decodeHtmlEntities(topResultItem.artist || 'Lossless Artist')} • ${decodeHtmlEntities(topResultItem.album || 'Single')}`
+                ? `${decodeHtmlEntities(topResultItem.artist || 'Featured Artist')} • ${decodeHtmlEntities(topResultItem.album || 'Single')}`
                 : isArtist
                 ? `${decodeHtmlEntities(topResultItem.role || 'Artist')} • Studio Verified`
                 : isAlbum
                 ? `${decodeHtmlEntities(topResultItem.artist || 'Soundtrack')} • ${topResultItem.year || 'Album'}`
-                : `${decodeHtmlEntities(topResultItem.creator || 'Curated Collection')} • ${topResultItem.songCount ? topResultItem.songCount + ' Tracks' : 'Lossless Playlist'}`;
+                : `${decodeHtmlEntities(topResultItem.creator || 'Curated Collection')} • ${topResultItem.songCount ? topResultItem.songCount + ' Tracks' : 'Curated Playlist'}`;
             const itemSub = escapeHtml(rawSub);
             const badgeLabel = isSong ? 'Song' : isArtist ? 'Artist' : isAlbum ? 'Album' : 'Playlist';
+            const safeTopArt = escapeHtml(sanitizeUrl(itemArt, 'icon-512.png'));
 
             const topSongs = (topResultType === 'song' && songs.length > 1) ? songs.filter(s => String(s.id) !== String(topResultItem.id)).slice(0, 4) : songs.slice(0, 4);
 
@@ -4483,7 +4813,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <div class="spotify-top-result-col">
                         <h2 class="spotify-section-heading">Top result</h2>
                         <div class="spotify-top-result-card" id="topResultCard" data-song-id="${isSong ? escapeHtml(String(topResultItem.id || '')) : ''}">
-                            <img class="spotify-top-result-art" src="${itemArt}" alt="${itemTitle}" onerror="this.onerror=null;this.src='icon-512.png';">
+                            <img class="spotify-top-result-art" src="${safeTopArt}" alt="${itemTitle}" data-fallback-src="icon-512.png">
                             <div class="spotify-top-result-title">${itemTitle}</div>
                             <div class="spotify-top-result-meta">
                                 <span class="spotify-type-badge">${badgeLabel}</span>
@@ -4518,11 +4848,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                             <div class="spotify-top-songs-list">
                                 ${topSongs.map(s => {
                                     const sTitle = escapeHtml(decodeHtmlEntities(s.title || 'Song'));
-                                    const sArtist = escapeHtml(decodeHtmlEntities(s.artist || 'Lossless Artist'));
+                                    const sArtist = escapeHtml(decodeHtmlEntities(s.artist || 'Featured Artist'));
+                                    const sArt = escapeHtml(sanitizeUrl(s.artwork, 'icon-512.png'));
                                     return `
                                     <div class="spotify-song-row" data-song-id="${escapeHtml(String(s.id || ''))}">
                                         <div class="spotify-song-thumb-wrap">
-                                            <img class="spotify-song-thumb" src="${s.artwork || 'icon-512.png'}" alt="${sTitle}" loading="lazy" onerror="this.onerror=null;this.src='icon-512.png';">
+                                            <img class="spotify-song-thumb" src="${sArt}" alt="${sTitle}" loading="lazy" data-fallback-src="icon-512.png">
                                             <div class="spotify-song-play-icon">
                                                 <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.54.84l11.08-6.86a1 1 0 0 0 0-1.68L9.54 4.3A1 1 0 0 0 8 5.14z"/></svg>
                                             </div>
@@ -4563,9 +4894,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                         ${playlists.slice(0, 6).map(pl => {
                             const plTitle = escapeHtml(decodeHtmlEntities(pl.title || 'Playlist'));
                             const plSub = escapeHtml(decodeHtmlEntities(pl.subtitle || 'Playlist • Curated'));
+                            const plArt = escapeHtml(sanitizeUrl(pl.artwork, 'icon-512.png'));
                             return `
                             <div class="search-playlist-card" data-playlist-id="${escapeHtml(String(pl.id || ''))}">
-                                <img class="search-playlist-art" src="${pl.artwork || 'icon-512.png'}" alt="${plTitle}" loading="lazy" onerror="this.onerror=null;this.src='icon-512.png';">
+                                <img class="search-playlist-art" src="${plArt}" alt="${plTitle}" loading="lazy" data-fallback-src="icon-512.png">
                                 <div class="search-playlist-title">${plTitle}</div>
                                 <div class="search-playlist-sub">${plSub}</div>
                             </div>
@@ -4604,16 +4936,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (topAlbum) {
             const topAlbTitle = escapeHtml(decodeHtmlEntities(topAlbum.title || 'Album'));
             const topAlbArtist = escapeHtml(decodeHtmlEntities(topAlbum.artist || 'Soundtrack'));
+            const topAlbArt = escapeHtml(sanitizeUrl(topAlbum.artwork, 'icon-512.png'));
             html += `
                 <div style="margin-bottom: 24px;">
                     <h3 style="font-size: 18px; font-weight: 800; color: #fff; margin-bottom: 12px;">Album Soundtrack</h3>
                     <div class="album-showcase-card">
                         <div class="album-showcase-header">
-                            <img class="album-showcase-art" src="${topAlbum.artwork || 'icon-512.png'}" alt="${topAlbTitle}" onerror="this.onerror=null;this.src='icon-512.png';">
+                            <img class="album-showcase-art" src="${topAlbArt}" alt="${topAlbTitle}" data-fallback-src="icon-512.png">
                             <div class="album-showcase-meta">
                                 <span class="album-badge">🎬 MOVIE / ALBUM SOUNDTRACK</span>
                                 <h2 class="album-showcase-title">${topAlbTitle}</h2>
-                                <div class="album-showcase-info">${topAlbArtist} • ${escapeHtml(String(topAlbum.year || ''))} • Lossless Hi-Fi</div>
+                                <div class="album-showcase-info">${topAlbArtist} • ${escapeHtml(String(topAlbum.year || ''))} • 320 kbps AAC</div>
                                 <div class="album-showcase-actions" style="margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap;">
                                     <button class="btn-chip primary" id="playAllAlbumBtn" style="padding: 10px 22px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; background: #00d2ff; color: #000; border: none; border-radius: 20px; cursor: pointer;">
                                         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.54.84l11.08-6.86a1 1 0 0 0 0-1.68L9.54 4.3A1 1 0 0 0 8 5.14z"/></svg>
@@ -4798,12 +5131,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const liveTracks = rawTracks.slice(0, 4).map(r => ({
                         id: String(r.id || ('online_' + Math.random().toString(36).substr(2, 9))),
                         title: decodeHtmlEntities(r.title || r.name || 'Unknown Track'),
-                        artist: decodeHtmlEntities(r.artist || r.singers || r.subtitle || 'Lossless Artist'),
-                        album: decodeHtmlEntities(r.album || 'Lossless Album'),
+                        artist: decodeHtmlEntities(r.artist || r.singers || r.subtitle || 'Featured Artist'),
+                        album: decodeHtmlEntities(r.album || 'Single'),
                         duration: parseDurationToSeconds(r.duration),
                         artwork: r.artwork || r.image || 'icon-512.png',
                         source: r.source || 'JioSaavn',
-                        audioQuality: 'FLAC 24-bit/96kHz',
+                        audioQuality: r.quality || '320 kbps AAC',
                         streamUrl: r.streamUrl || r.url || ''
                     }));
                     local.tracks = liveTracks;
@@ -5098,12 +5431,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         `;
 
         if (current) {
-            const art = current.artwork || current.image || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100';
+            const art = sanitizeUrl(current.artwork || current.image || 'assets/omonk_logo.jpg', 'assets/omonk_logo.jpg');
             const curTitle = escapeHtml(decodeHtmlEntities(current.title || 'Track'));
-            const curArtist = escapeHtml(decodeHtmlEntities(current.artist || 'Lossless Artist'));
+            const curArtist = escapeHtml(decodeHtmlEntities(current.artist || 'Featured Artist'));
             html += `
                 <div class="side-queue-item active" style="margin-bottom: 18px;">
-                    <img class="side-queue-art" src="${art}" alt="${curTitle}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100';">
+                    <img class="side-queue-art" src="${escapeHtml(art)}" alt="${curTitle}" data-fallback-src="assets/omonk_logo.jpg">
                     <div class="side-queue-details">
                         <div class="side-queue-title">${curTitle}</div>
                         <div class="side-queue-sub">${curArtist}</div>
@@ -5143,15 +5476,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else {
             upcoming.forEach((t, i) => {
                 const globalIdx = currentIdx + 1 + i;
-                const art = t.artwork || t.image || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100';
+                const art = sanitizeUrl(t.artwork || t.image || 'assets/omonk_logo.jpg', 'assets/omonk_logo.jpg');
                 const tTitle = escapeHtml(decodeHtmlEntities(t.title || 'Track'));
-                const tArtist = escapeHtml(decodeHtmlEntities(t.artist || 'Lossless Artist'));
+                const tArtist = escapeHtml(decodeHtmlEntities(t.artist || 'Featured Artist'));
                 const vibeWhyHtml = (!AudioPlayer.isSequentialContext && t._vibeWhy)
                     ? `<div style="font-size: 10.5px; color: var(--accent-green, #1ed760); opacity: 0.9; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">✨ ${escapeHtml(decodeHtmlEntities(t._vibeWhy))}</div>`
                     : '';
                 html += `
                     <div class="side-queue-item" data-queue-idx="${globalIdx}">
-                        <img class="side-queue-art" src="${art}" alt="${tTitle}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=100';">
+                        <img class="side-queue-art" src="${escapeHtml(art)}" alt="${tTitle}" data-fallback-src="assets/omonk_logo.jpg">
                         <div class="side-queue-details">
                             <div class="side-queue-title">${tTitle}</div>
                             <div class="side-queue-sub">${tArtist}</div>
@@ -5321,7 +5654,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         const primaryName = (artistName || 'Artist').split(/[,&]/)[0].trim();
         return {
-            name: primaryName || 'Lossless Master',
+            name: primaryName || 'Featured Artist',
             avatar: 'assets/omonk_logo.jpg',
             listeners: '14,800,000',
             bio: `${primaryName} is available through Omonk's high quality streaming catalog.`
@@ -5446,12 +5779,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             : (Array.isArray(tracks) ? tracks : []).filter(t => t && t.title).slice(0, 5);
         const safeTracks = filtered.slice(0, 5);
         list.innerHTML = safeTracks.length
-            ? safeTracks.map((t, index) => `
+            ? safeTracks.map((t, index) => {
+                const safeArt = sanitizeUrl(t.artwork || t.image || 'assets/omonk_logo.jpg', 'assets/omonk_logo.jpg');
+                return `
                 <button class="side-recommendation-row" type="button" data-recommendation-index="${index}">
-                    <img src="${escapeHtml(t.artwork || t.image || 'assets/omonk_logo.jpg')}" alt="" onerror="this.onerror=null;this.src='assets/omonk_logo.jpg';">
+                    <img src="${escapeHtml(safeArt)}" alt="" data-fallback-src="assets/omonk_logo.jpg">
                     <span class="side-recommendation-copy"><span class="side-recommendation-title">${escapeHtml(decodeHtmlEntities(t.title))}</span><span class="side-recommendation-artist">${escapeHtml(decodeHtmlEntities(t.artist || 'Unknown artist'))}</span></span>
                     <span class="side-recommendation-why">${escapeHtml(t._vibeWhy || 'Vibe match')}</span>
-                </button>`).join('')
+                </button>`;
+            }).join('')
             : '<div class="side-recommendation-empty">Finding more songs that fit this vibe…</div>';
         list.querySelectorAll('[data-recommendation-index]').forEach(button => {
             button.addEventListener('click', () => {
@@ -5494,9 +5830,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (sideEmptyState) sideEmptyState.style.display = 'none';
         sideNowPlayingContent.style.display = 'flex';
 
-        const art = track.artwork || track.image || 'assets/foryou_radar.jpg';
-        const cleanTitle = decodeHtmlEntities(track.title || 'Studio Lossless');
-        const cleanArtist = decodeHtmlEntities((track.artist && track.artist !== 'undefined' && track.artist !== 'Unknown') ? track.artist : (track.primaryArtist || track.subtitle || 'Lossless Artist'));
+        const art = sanitizeUrl(track.artwork || track.image || 'assets/foryou_radar.jpg', 'assets/foryou_radar.jpg');
+        const cleanTitle = decodeHtmlEntities(track.title || 'Omonk Studio');
+        const cleanArtist = decodeHtmlEntities((track.artist && track.artist !== 'undefined' && track.artist !== 'Unknown') ? track.artist : (track.primaryArtist || track.subtitle || 'Featured Artist'));
         const isPodcast = typeof AudioPlayer.isPodcastTrack === 'function' ? AudioPlayer.isPodcastTrack(track) : Boolean(track.isPodcast);
         const isLiked = likedTrackIds.has(String(track.id));
         const queue = AudioPlayer.queue || [];
@@ -5520,9 +5856,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (addBtn) addBtn.classList.toggle('active', isLiked);
             const nextCard = document.getElementById('sideNextTrackCard');
             if (nextTrack) {
-                const nextArt = nextTrack.artwork || nextTrack.image || 'assets/omonk_logo.jpg';
+                const nextArt = sanitizeUrl(nextTrack.artwork || nextTrack.image || 'assets/omonk_logo.jpg', 'assets/omonk_logo.jpg');
                 const nextTitle = decodeHtmlEntities(nextTrack.title || 'Track');
-                const nextArtist = decodeHtmlEntities(nextTrack.artist || 'Lossless');
+                const nextArtist = decodeHtmlEntities(nextTrack.artist || 'Featured Artist');
                 if (nextCard) {
                     const img = nextCard.querySelector('.side-next-thumb');
                     const tEl = nextCard.querySelector('.side-next-title');
@@ -5537,7 +5873,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     div.id = 'sideNextTrackCard';
                     div.style.cursor = 'pointer';
                     div.innerHTML = `
-                        <img class="side-next-thumb" src="${nextArt}" alt="${escapeHtml(nextTitle)}" onerror="this.onerror=null;this.src='assets/omonk_logo.jpg';">
+                        <img class="side-next-thumb" src="${escapeHtml(nextArt)}" alt="${escapeHtml(nextTitle)}" data-fallback-src="assets/omonk_logo.jpg">
                         <div class="side-next-info">
                             <div class="side-next-label">Next in queue</div>
                             <div class="side-next-title">${escapeHtml(nextTitle)}</div>
@@ -5574,14 +5910,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             : getArtistMetadata(cleanArtist);
 
-        const nextArt = nextTrack ? (nextTrack.artwork || nextTrack.image || 'assets/omonk_logo.jpg') : '';
+        const nextArt = nextTrack ? sanitizeUrl(nextTrack.artwork || nextTrack.image || 'assets/omonk_logo.jpg', 'assets/omonk_logo.jpg') : '';
         const nextTitle = nextTrack ? decodeHtmlEntities(nextTrack.title || 'Track') : '';
-        const nextArtist = nextTrack ? decodeHtmlEntities(nextTrack.artist || 'Lossless') : '';
+        const nextArtist = nextTrack ? decodeHtmlEntities(nextTrack.artist || 'Featured Artist') : '';
+        const safeBannerCssUrl = sanitizeCssUrl(artistMeta.avatar, 'assets/omonk_logo.jpg');
 
         const html = `
             <!-- 1. Cover Artwork (Full Width, Rounded Corners) -->
             <div class="side-now-art-wrap">
-                <img class="side-now-art" id="sideNowArt" src="${art}" alt="${escapeHtml(cleanTitle)}" onerror="this.onerror=null;this.src='assets/omonk_logo.jpg';">
+                <img class="side-now-art" id="sideNowArt" src="${escapeHtml(art)}" alt="${escapeHtml(cleanTitle)}" data-fallback-src="assets/omonk_logo.jpg">
             </div>
 
             <!-- 2. Track Title Row with Add Button (+) & Artists Row Underneath -->
@@ -5650,14 +5987,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             <!-- 4. About the artist / show Card -->
             <div class="side-about-card">
-                <div class="side-about-banner" style="background-image: linear-gradient(180deg, rgba(0,0,0,0.15) 0%, rgba(18,18,18,0.92) 100%), url('${artistMeta.avatar}');">
+                <div class="side-about-banner" style="background-image: linear-gradient(180deg, rgba(0,0,0,0.15) 0%, rgba(18,18,18,0.92) 100%), url('${escapeHtml(safeBannerCssUrl)}');">
                     <div class="side-about-banner-title">${isPodcast ? 'About the show' : 'About the artist'}</div>
                 </div>
                 <div class="side-about-details">
                     <div class="side-about-header" style="display: flex; justify-content: space-between; align-items: center;">
                         <div>
                             <div class="side-about-name" style="font-size: 16px; font-weight: 800; color: #fff;">${escapeHtml(artistMeta.name)}</div>
-                            <div class="side-about-meta" style="font-size: 13px; color: var(--text-muted);">${isPodcast ? 'Official Podcast' : `${artistMeta.listeners} monthly listeners`}</div>
+                            <div class="side-about-meta" style="font-size: 13px; color: var(--text-muted);">${isPodcast ? 'Official Podcast' : `${escapeHtml(artistMeta.listeners)} monthly listeners`}</div>
                         </div>
                         <button class="btn-chip" id="sideFollowArtistBtn" style="border-radius: 20px; font-size: 11px; font-weight: 700; padding: 5px 14px; flex-shrink: 0; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff;">Follow</button>
                     </div>
@@ -5668,7 +6005,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <!-- 5. Next in queue Card -->
             ${nextTrack ? `
             <div class="side-next-card" id="sideNextTrackCard" style="cursor: pointer;">
-                <img class="side-next-thumb" src="${nextArt}" alt="${escapeHtml(nextTitle)}" onerror="this.onerror=null;this.src='assets/omonk_logo.jpg';">
+                <img class="side-next-thumb" src="${escapeHtml(nextArt)}" alt="${escapeHtml(nextTitle)}" data-fallback-src="assets/omonk_logo.jpg">
                 <div class="side-next-info">
                     <div class="side-next-label">Next in queue</div>
                     <div class="side-next-title">${escapeHtml(nextTitle)}</div>
@@ -5682,7 +6019,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <div class="side-about-card" style="padding: 16px; gap: 8px;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <span style="font-size: 14px; font-weight: 800; color: #fff;">Credits</span>
-                    <span style="font-size: 12px; color: var(--text-muted);">${isPodcast ? 'Podcast Master' : 'Master Hi-Res'}</span>
+                    <span style="font-size: 12px; color: var(--text-muted);">${isPodcast ? 'Podcast Stream' : 'Studio DSP'}</span>
                 </div>
                 <div style="font-size: 13px; color: #fff; font-weight: 600;">${escapeHtml(cleanArtist)}</div>
                 <div style="font-size: 11.5px; color: #a1a1aa;">${isPodcast ? 'Podcast Host • Creator' : 'Main Artist • Vocals'}</div>
@@ -5777,7 +6114,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     
-    // Desktop Player Bar Modern Download Button (Studio Master Lossless 24-bit)
+    // Desktop Player Bar Modern Download Button
     if (playerDownloadBtn) {
         playerDownloadBtn.addEventListener('click', async () => {
             const cur = AudioPlayer.getCurrentTrack();
@@ -5786,7 +6123,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
             playerDownloadBtn.classList.add('downloading');
-            showToast(`Mastering "${cur.title}" in Studio Lossless 24-bit...`, '⬇️');
+            showToast(`Downloading "${cur.title}" for offline playback...`, '⬇️');
             try {
                 const engine = window.OfflineEngine || window.OfflineManager;
                 if (engine) {
@@ -5799,7 +6136,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         </svg>
                     `;
                     const sizeMsg = (res && res.sizeMB) ? ` (${res.sizeMB} MB)` : '';
-                    showToast(`Downloaded "${cur.title}"${sizeMsg} in Lossless Quality!`, '✅');
+                    showToast(`Downloaded "${cur.title}"${sizeMsg} for offline playback!`, '✅');
                     if (typeof updateOfflineUI === 'function') updateOfflineUI();
                 } else {
                     throw new Error('Offline engine unavailable');
@@ -5813,15 +6150,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     let _trackChangeUiRaf = null;
     AudioPlayer.onTrackChange = (track) => {
-        const cleanTitle = decodeHtmlEntities(track.title || 'Studio Lossless');
-        const cleanArtist = decodeHtmlEntities((track.artist && track.artist !== "undefined" && track.artist !== "Unknown") ? track.artist : (track.primaryArtist || track.subtitle || "Lossless Artist"));
+        const cleanTitle = decodeHtmlEntities(track.title || 'Omonk Studio');
+        const cleanArtist = decodeHtmlEntities((track.artist && track.artist !== "undefined" && track.artist !== "Unknown") ? track.artist : (track.primaryArtist || track.subtitle || "Featured Artist"));
         track.title = cleanTitle;
         track.artist = cleanArtist;
         if (track.album) track.album = decodeHtmlEntities(track.album);
         playerTitle.textContent = cleanTitle;
         playerArtist.textContent = cleanArtist;
         playerArt.onerror = () => { playerArt.onerror = null; playerArt.src = 'icon-512.png'; };
-        const activeArtUrl = track.artwork || track.image || 'assets/omonk_logo.jpg';
+        const activeArtUrl = sanitizeUrl(track.artwork || track.image || 'assets/omonk_logo.jpg', 'assets/omonk_logo.jpg');
         playerArt.src = activeArtUrl;
 
         // Live-sync visible track row thumbnail / artist / album if resolution upgraded artwork or metadata
@@ -6031,11 +6368,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         return 0;
     }
 
+    let _ignoreNextProgressClick = false;
     progressTrack.addEventListener('pointerdown', (e) => {
         isScrubbing = true;
+        _ignoreNextProgressClick = false;
         try { progressTrack.setPointerCapture(e.pointerId); } catch (err) {}
-        const seekTime = handleSeekFromPointer(e);
-        AudioPlayer.seek(seekTime);
+        handleSeekFromPointer(e);
     });
 
     progressTrack.addEventListener('pointermove', (e) => {
@@ -6046,13 +6384,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     const endScrubbing = (e) => {
         if (!isScrubbing) return;
         isScrubbing = false;
+        _ignoreNextProgressClick = true;
+        setTimeout(() => { _ignoreNextProgressClick = false; }, 120);
         const seekTime = handleSeekFromPointer(e);
         AudioPlayer.seek(seekTime);
     };
 
     progressTrack.addEventListener('pointerup', endScrubbing);
-    progressTrack.addEventListener('pointercancel', () => { isScrubbing = false; });
+    progressTrack.addEventListener('pointercancel', () => {
+        isScrubbing = false;
+        _ignoreNextProgressClick = false;
+    });
     progressTrack.addEventListener('click', (e) => {
+        if (_ignoreNextProgressClick) {
+            _ignoreNextProgressClick = false;
+            return;
+        }
         const seekTime = handleSeekFromPointer(e);
         AudioPlayer.seek(seekTime);
     });
@@ -6092,6 +6439,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const current = AudioPlayer.getCurrentTrack();
         if (!current) return;
         toggleTrackLiked(current);
+    });
+
+    document.getElementById('playerDislikeBtn')?.addEventListener('click', () => {
+        const current = AudioPlayer.getCurrentTrack();
+        if (!current) return;
+        dislikeTrack(current);
     });
 
     playerShareBtn?.addEventListener('click', () => {
@@ -6374,7 +6727,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     // 8. Universal Playlist Importer Modal
-    openImportModalBtn?.addEventListener('click', () => importModal?.classList.add('active'));
+    openImportModalBtn?.addEventListener('click', () => {
+        if (importStatus) importStatus.textContent = '';
+        if (executeImportBtn) executeImportBtn.disabled = false;
+        importModal?.classList.add('active');
+    });
     closeImportModalBtn?.addEventListener('click', () => importModal?.classList.remove('active'));
 
     document.querySelectorAll('[data-import-tab]').forEach(tab => {
@@ -6385,20 +6742,32 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.getElementById('importTabSpotify').style.display = target === 'spotify' ? 'block' : 'none';
             document.getElementById('importTabYouTube').style.display = target === 'youtube' ? 'block' : 'none';
             document.getElementById('importTabText').style.display = target === 'text' ? 'block' : 'none';
+            if (importStatus) importStatus.textContent = '';
         });
     });
 
     executeImportBtn?.addEventListener('click', async () => {
         const activeTab = document.querySelector('[data-import-tab].active')?.getAttribute('data-import-tab') || 'spotify';
+        const spInput = document.getElementById('spotifyImportUrl')?.value.trim() || '';
+        const ytInput = document.getElementById('youtubeImportUrl')?.value.trim() || '';
+        const txtInput = document.getElementById('textImportContent')?.value.trim() || '';
+        const rawInput = (activeTab === 'spotify' ? spInput : (activeTab === 'youtube' ? ytInput : txtInput)) || spInput || ytInput || txtInput;
+
+        if (!rawInput) {
+            if (importStatus) importStatus.textContent = 'Please paste a valid link or tracklist first.';
+            showToast('Enter a playlist URL or tracklist', '⚠️');
+            return;
+        }
+        if (activeTab === 'youtube' && !/youtube\.com|youtu\.be|spotify\.com|spotify:/i.test(rawInput) && /^https?:\/\//i.test(rawInput)) {
+            if (importStatus) importStatus.textContent = 'Please enter a valid YouTube playlist or video URL.';
+            showToast('Invalid YouTube URL', '⚠️');
+            return;
+        }
+
         executeImportBtn.disabled = true;
-        importStatus.textContent = 'Connecting to lossless resolver...';
+        importStatus.textContent = 'Connecting to audio resolver...';
 
         try {
-            const spInput = document.getElementById('spotifyImportUrl')?.value.trim() || '';
-            const ytInput = document.getElementById('youtubeImportUrl')?.value.trim() || '';
-            const txtInput = document.getElementById('textImportContent')?.value.trim() || '';
-
-            let rawInput = (activeTab === 'spotify' ? spInput : (activeTab === 'youtube' ? ytInput : txtInput)) || spInput || ytInput || txtInput;
             let result = null;
 
             // Platform auto-detection
@@ -6434,8 +6803,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                             if (currentView === 'playlist-detail') {
                                 renderPlaylistDetailView(result.id);
                             } else if (currentView === 'library') {
-                                const cardImg = document.querySelector(`.media-card[data-playlist-id="${result.id}"] .card-img`);
-                                if (cardImg && repRes.playlist?.artwork) cardImg.src = repRes.playlist.artwork;
+                                const matchingCard = Array.from(document.querySelectorAll('.media-card[data-playlist-id]'))
+                                    .find(el => el.getAttribute('data-playlist-id') === String(result.id));
+                                const cardImg = matchingCard?.querySelector('.card-img');
+                                if (cardImg && repRes.playlist?.artwork) {
+                                    cardImg.src = sanitizeUrl(repRes.playlist.artwork, 'icon-512.png');
+                                }
                             }
                         }
                     }).catch(() => {});
@@ -6455,7 +6828,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             showToast('Offline Mode Active: Showing cached library', '💾');
             renderView('offline');
         } else {
-            showToast('Online Mode: Lossless streaming active', '🌐');
+            showToast('Online Mode: High quality streaming active', '🌐');
             renderView('home');
         }
     });
@@ -6489,9 +6862,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             <div class="browse-all-grid">
                 ${categories.map(c => `
-                    <div class="category-tile ${c.color}" data-cat-query="${c.query}" data-cat-title="${c.title}">
-                        <div class="category-tile-title">${c.title}</div>
-                        <img class="category-tile-art" src="${c.art}" alt="${c.title}" loading="lazy">
+                    <div class="category-tile ${escapeHtml(c.color)}" data-cat-query="${escapeHtml(c.query)}" data-cat-title="${escapeHtml(c.title)}">
+                        <div class="category-tile-title">${escapeHtml(c.title)}</div>
+                        <img class="category-tile-art" src="${escapeHtml(sanitizeUrl(c.art, 'icon-512.png'))}" alt="${escapeHtml(c.title)}" loading="lazy" data-fallback-src="icon-512.png">
                     </div>
                 `).join('')}
             </div>
@@ -6504,7 +6877,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const q = tile.getAttribute('data-cat-query');
                 const title = tile.getAttribute('data-cat-title');
                 globalSearchInput.value = title;
-                contentScroll.innerHTML = '<div style="text-align:center; padding: 40px;"><div class="pulse-loader"></div><p style="color:var(--text-muted); margin-top:8px;">Loading ' + escapeHtml(title) + ' lossless tracks...</p></div>';
+                contentScroll.innerHTML = '<div style="text-align:center; padding: 40px;"><div class="pulse-loader"></div><p style="color:var(--text-muted); margin-top:8px;">Loading ' + escapeHtml(title) + ' tracks...</p></div>';
                 try {
                     const res = await fetch(`${API_PREFIX}/api/search?q=${encodeURIComponent(q)}&limit=20`);
                     const data = await res.json();
@@ -6514,7 +6887,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <div class="section-header">
                             <div class="section-title-wrap">
                                 <h1 class="section-title">${escapeHtml(title)}</h1>
-                                <span class="section-subtitle">${results.length} Omonk Studio Master Tracks</span>
+                                <span class="section-subtitle">${results.length} Omonk Studio Tracks</span>
                             </div>
                         </div>
                         <div class="track-table">
@@ -6551,12 +6924,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const stats = ProfileManager.getDeviceStorageStats();
 
         profileModalList.innerHTML = profiles.map(p => `
-            <div class="profile-item-row ${p.id === active.id ? 'active' : ''}" data-profile-id="${p.id}">
+            <div class="profile-item-row ${p.id === active.id ? 'active' : ''}" data-profile-id="${escapeHtml(p.id)}">
                 <div class="profile-row-info">
-                    <div class="profile-row-avatar">${p.avatar}</div>
+                    <div class="profile-row-avatar">${escapeHtml(p.avatar || '🎧')}</div>
                     <div>
-                        <div class="profile-row-name">${p.name}</div>
-                        <div class="profile-row-meta">${p.device} • Created ${new Date(p.createdAt).toLocaleDateString()}</div>
+                        <div class="profile-row-name">${escapeHtml(p.name)}</div>
+                        <div class="profile-row-meta">${escapeHtml(p.device || 'Local Device')} • Created ${escapeHtml(new Date(p.createdAt).toLocaleDateString())}</div>
                     </div>
                 </div>
                 ${p.id === active.id 
@@ -6570,12 +6943,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         `;
 
         profileModalList.querySelectorAll('.profile-item-row').forEach(row => {
-            row.addEventListener('click', () => {
+            row.addEventListener('click', async () => {
                 const pid = row.getAttribute('data-profile-id');
                 if (pid && pid !== active.id) {
                     ProfileManager.switchProfile(pid);
-                    loadLikedTracks();
-                    if (window.Importer) Importer.loadPlaylists();
+                    clearTrackSelection();
+                    await loadLikedTracks();
+                    if (window.Importer) await Importer.loadPlaylists();
                     AudioPlayer.restorePlaybackState();
                     updateProfileDisplay();
                     renderProfileModalList();
@@ -6596,7 +6970,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         profileModal.classList.remove('active');
     });
 
-    createProfileSubmitBtn?.addEventListener('click', () => {
+    createProfileSubmitBtn?.addEventListener('click', async () => {
         const name = newProfileNameInput.value.trim();
         if (!name) {
             showToast('Please enter a profile name', '⚠️');
@@ -6605,8 +6979,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const created = ProfileManager.createProfile(name, '🎧');
         newProfileNameInput.value = '';
         ProfileManager.switchProfile(created.id);
-        loadLikedTracks();
-        if (window.Importer) Importer.loadPlaylists();
+        clearTrackSelection();
+        await loadLikedTracks();
+        if (window.Importer) await Importer.loadPlaylists();
         updateProfileDisplay();
         renderProfileModalList();
         profileModal.classList.remove('active');
@@ -6674,7 +7049,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     targetUrl
                 );
             }
-            const nextDocTitle = `${cleanTitle} • ${cleanArtist || 'Omonk Lossless'}`;
+            const nextDocTitle = `${cleanTitle} • ${cleanArtist || 'Omonk'}`;
             if (document.title !== nextDocTitle) {
                 document.title = nextDocTitle;
             }
@@ -6694,7 +7069,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const shareUrl = getShareUrlForTrack(track);
-        const artistName = (track.artist && track.artist !== 'undefined') ? track.artist : 'Lossless Artist';
+        const artistName = (track.artist && track.artist !== 'undefined') ? track.artist : 'Featured Artist';
         const shareTitle = `${track.title} - ${artistName}`;
         const shareText = `Listen to "${track.title}" by ${artistName} on Omonk:`;
 
@@ -6823,8 +7198,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             targetTrack = {
                 id: trackId || `deep_${Date.now()}`,
                 title: title,
-                artist: artist || 'Lossless Artist',
-                album: 'Shared Master',
+                artist: artist || 'Featured Artist',
+                album: 'Shared Track',
                 artwork: 'icon-512.png',
                 duration: 210
             };
@@ -7835,7 +8210,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateSidePanel(AudioPlayer.getCurrentTrack() || AudioPlayer.queue?.[AudioPlayer.currentIndex || 0]);
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.3.0";
+    const CURRENT_APP_VERSION = "9.3.1";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;
@@ -8017,7 +8392,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch (e) {}
     }
 
-    // Run check immediately on load, and periodic poll
+    // Run check immediately on load, and periodic poll while visible
     checkForStudioUpdates();
-    setInterval(checkForStudioUpdates, 30000);
+    setInterval(() => {
+        if (!document.hidden) checkForStudioUpdates();
+    }, 30000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) checkForStudioUpdates();
+    });
 });

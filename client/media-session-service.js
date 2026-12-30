@@ -43,13 +43,16 @@
     const browserSession = ('mediaSession' in navigator) ? navigator.mediaSession : null;
     const handlers = new Map();
     let nativeHandlersInstalled = false;
+    let nativeListenerInstalled = false;
     let browserHandlersInstalled = false;
     let currentIsPodcast = false;
     let lastNativeMetaKey = null;
     let lastNativePlaybackState = null;
     let lastNativePositionAt = 0;
     let metadataVerifyToken = 0;
+    let transitionToken = 0;
     let nativeQueue = Promise.resolve();
+    const lastDispatchAt = new Map();
 
     function enqueueNative(task) {
         nativeQueue = nativeQueue.then(task).catch(error => {
@@ -59,10 +62,17 @@
         return nativeQueue;
     }
 
-    function dispatch(action, details) {
+    function dispatch(action, details, source = 'unknown') {
+        const now = Date.now();
+        if (action === 'previoustrack' || action === 'nexttrack') {
+            const prevAt = lastDispatchAt.get(action) || 0;
+            // Prevent duplicate invocation if both callback and listener fire for the same OS hardware event
+            if (now - prevAt < 250) return;
+        }
+        lastDispatchAt.set(action, now);
         const handler = handlers.get(action);
         if (typeof handler === 'function') {
-            try { handler(details || {}); } catch (error) {
+            try { handler(details || {}, source); } catch (error) {
                 console.warn('[MediaSession] Action failed:', action, error);
             }
         }
@@ -90,15 +100,15 @@
     function installBrowserHandlers(force = false, isPodcast = currentIsPodcast) {
         if (isAndroidNative || !browserSession) return;
         const podcastModeChanged = Boolean(isPodcast) !== Boolean(currentIsPodcast);
-        if (browserHandlersInstalled && !force && !podcastModeChanged) return;
         currentIsPodcast = Boolean(isPodcast);
+        if (browserHandlersInstalled && !force && !podcastModeChanged) return;
         browserHandlersInstalled = true;
         const actions = (!isIOSWeb && currentIsPodcast)
             ? ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto', 'seekbackward', 'seekforward']
             : ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto'];
         actions.forEach(action => {
             try {
-                browserSession.setActionHandler(action, details => dispatch(action, details || {}));
+                browserSession.setActionHandler(action, details => dispatch(action, details || {}, 'browser'));
             } catch (error) {}
         });
         if (isIOSWeb || !currentIsPodcast) {
@@ -113,20 +123,41 @@
         const session = resolveNativeSession();
         if (!session || (nativeHandlersInstalled && !force)) return;
         let registeredAny = false;
-        ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto'].forEach(action => {
+        const nativeActions = currentIsPodcast
+            ? ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto', 'seekbackward', 'seekforward']
+            : ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto'];
+        nativeActions.forEach(action => {
             try {
                 session.setActionHandler({ action }, (details, error) => {
                     if (error) {
                         console.warn('[MediaSession] Native action callback error:', action, error);
                         return;
                     }
-                    dispatch(action, details || {});
+                    dispatch(action, details || {}, 'native-callback');
                 });
                 registeredAny = true;
             } catch (error) {
                 console.warn('[MediaSession] Failed to register native action:', action, error);
             }
         });
+        if (!currentIsPodcast) {
+            ['seekbackward', 'seekforward'].forEach(action => {
+                try { session.setActionHandler({ action }, null); } catch (_) {}
+            });
+        }
+        if (!nativeListenerInstalled && typeof session.addListener === 'function') {
+            try {
+                session.addListener('actionHandler', (event) => {
+                    if (event && event.action) {
+                        dispatch(event.action, event, 'native-listener');
+                    }
+                });
+                nativeListenerInstalled = true;
+                registeredAny = true;
+            } catch (error) {
+                console.warn('[MediaSession] Native addListener fallback skipped:', error);
+            }
+        }
         if (registeredAny) {
             nativeHandlersInstalled = true;
         }
@@ -169,26 +200,52 @@
         isNative: nativeCapacitor,
         isAndroidNative,
         isIOSWeb,
+        getTransitionToken() {
+            return transitionToken;
+        },
+        beginTrackTransition(isPodcast = currentIsPodcast) {
+            transitionToken += 1;
+            metadataVerifyToken += 1;
+            lastNativePositionAt = 0;
+            lastNativeMetaKey = null;
+            currentIsPodcast = Boolean(isPodcast);
+            if (!isAndroidNative && browserSession && typeof window.MediaMetadata === 'function') {
+                // Clear stale artwork cleanly while the next track loads
+                try {
+                    browserSession.metadata = new MediaMetadata({
+                        title: 'Loading…',
+                        artist: 'Omonk Studio',
+                        album: 'Omonk Music',
+                        artwork: []
+                    });
+                } catch (_) {}
+            }
+            return transitionToken;
+        },
         setHandlers(nextHandlers, forceNative = false, isPodcast = currentIsPodcast) {
             Object.entries(nextHandlers || {}).forEach(([action, handler]) => {
                 if (typeof handler === 'function') handlers.set(action, handler);
             });
-            registerNativeHandlers(forceNative);
-            if (!isIOSWeb && !isAndroidNative) installBrowserHandlers(forceNative, isPodcast);
+            const podcastChanged = Boolean(isPodcast) !== Boolean(currentIsPodcast);
+            currentIsPodcast = Boolean(isPodcast);
+            registerNativeHandlers(forceNative || podcastChanged);
+            if (!isAndroidNative) installBrowserHandlers(forceNative || podcastChanged, currentIsPodcast);
         },
         activateBrowserHandlers(force = true, isPodcast = currentIsPodcast) {
-            if (isIOSWeb && !isAndroidNative) installBrowserHandlers(force, isPodcast);
+            if (!isAndroidNative) installBrowserHandlers(force, isPodcast);
         },
         async setMetadata(metadata, artworkUrl, trackId) {
             const title = String(metadata?.title || '').trim() || 'Omonk';
-            const artist = String(metadata?.artist || '').trim() || 'Lossless Music';
+            const artist = String(metadata?.artist || '').trim() || 'Omonk Studio';
             const album = String(metadata?.album || '').trim() || 'Omonk Music';
             const resolvedTrackId = String(trackId || metadata?.trackId || title);
 
             if (nativeCapacitor) {
                 const token = ++metadataVerifyToken;
                 await enqueueNative(async () => {
+                    if (token !== metadataVerifyToken) return;
                     let art = await resolveNativeArt(artworkUrl);
+                    if (token !== metadataVerifyToken) return;
                     const artType = getArtMimeType(art);
                     const nativeMetadata = {
                         title,
@@ -258,7 +315,8 @@
                 try { browserSession.playbackState = playbackState; } catch (error) {}
             }
         },
-        async setPositionState(position, force = false) {
+        async setPositionState(position, force = false, expectedToken = null) {
+            if (expectedToken !== null && expectedToken !== transitionToken) return;
             const duration = Number(position && position.duration);
             const rawPosition = Number(position && position.position);
             const rate = Number(position && position.playbackRate);
@@ -277,7 +335,11 @@
                 const now = Date.now();
                 if (force || (now - lastNativePositionAt >= 2000)) {
                     lastNativePositionAt = now;
-                    await enqueueNative(() => nativeCall('setPositionState', state));
+                    const tokenAtQueue = transitionToken;
+                    await enqueueNative(() => {
+                        if (tokenAtQueue !== transitionToken) return false;
+                        return nativeCall('setPositionState', state);
+                    });
                 }
             }
             if (!isAndroidNative && browserSession && typeof browserSession.setPositionState === 'function') {
