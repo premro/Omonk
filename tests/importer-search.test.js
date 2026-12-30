@@ -170,6 +170,24 @@ async function runImporterSearchTests() {
         assert.strictEqual(result.indexedDbQueued, true);
     });
 
+    await test('Search ranking keeps combined title and artist matches above unrelated variants', () => {
+        const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
+        const normalizerStart = appJs.indexOf('    function normalizeSearchText(str = \'\') {');
+        const scorerStart = appJs.indexOf('    function scoreSearchTrackRelevance(track, query, sourceIndex = 0) {');
+        const scorerEnd = appJs.indexOf('    async function executeLiveSearch', scorerStart);
+        assert(normalizerStart >= 0 && scorerStart > normalizerStart && scorerEnd > scorerStart);
+        const scoringSource = appJs.slice(normalizerStart, scorerEnd);
+        const sandbox = { decodeHtmlEntities: value => String(value || '') };
+        vm.createContext(sandbox);
+        vm.runInContext(scoringSource + '\nthis.scoreSearchTrackRelevance = scoreSearchTrackRelevance;', sandbox);
+        const expected = { title: 'Vaseegara', artist: 'Harris Jayaraj' };
+        const unrelated = { title: 'Vaseegara Remix', artist: 'DJ Unknown' };
+        const titleFirst = sandbox.scoreSearchTrackRelevance(expected, 'Vaseegara Harris Jayaraj');
+        const artistFirst = sandbox.scoreSearchTrackRelevance(expected, 'Harris Jayaraj Vaseegara');
+        assert(titleFirst > sandbox.scoreSearchTrackRelevance(unrelated, 'Vaseegara Harris Jayaraj'));
+        assert(artistFirst > sandbox.scoreSearchTrackRelevance(unrelated, 'Harris Jayaraj Vaseegara'));
+    });
+
     await test('Browse category failures and empty results render retryable states', () => {
         const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
         const start = appJs.indexOf('async function renderBrowseView()');
