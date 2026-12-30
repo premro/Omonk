@@ -1,5 +1,5 @@
 {
-  "version": "9.3.3",
+  "version": "9.3.4",
   "build": "2026-12-30",
-  "description": "Search and Home rendering reliability, PWA cache refresh, security hardening, and playback improvements."
+  "description": "Startup and Browse reliability, improved search relevance, mobile playback handoff, playlist import safeguards, persistence diagnostics, and scheduled sync security."
 }
