@@ -27,7 +27,6 @@ function getLyricsApiPrefix() {
     }
     const isCatalyst =
         window.location.hostname.includes('catalystserverless') ||
-        window.location.hostname.includes('zohocatalyst') ||
         window.location.pathname.startsWith('/app');
     return isCatalyst ? '/server/music_api' : '';
 }

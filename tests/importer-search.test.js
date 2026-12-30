@@ -321,21 +321,21 @@ async function runImporterSearchTests() {
         assert(browseSource.includes('if (!res.ok) throw new Error'));
     });
 
-    await test('Frontend index.html & app.js preserve v9.3.7, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
+    await test('Frontend index.html & app.js preserve v9.3.8, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
         const html = fs.readFileSync(path.join(__dirname, '..', 'client', 'index.html'), 'utf8');
         const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
 
         assert(html.includes('https://buymeacoffee.com/premro'), 'Buy Me a Coffee URL must match verbatim');
         assert(html.includes('id="playerDislikeBtn"'), 'Dislike button must exist in player bar');
         assert(!/\bonerror\s*=\s*['"]/i.test(appJs), 'client/app.js must not contain inline onerror HTML sinks');
-        assert(appJs.includes('CURRENT_APP_VERSION = "9.3.7"'), 'app.js CURRENT_APP_VERSION must be 9.3.7');
+        assert(appJs.includes('CURRENT_APP_VERSION = "9.3.8"'), 'app.js CURRENT_APP_VERSION must be 9.3.8');
         assert(appJs.includes('function escapeHtml(') && appJs.includes('function sanitizeUrl('));
         assert(appJs.includes('dislikeTrack'));
         assert(appJs.includes("const list = document.createElement('div')") && appJs.includes("title.textContent = String(track?.title || track?.name || 'Unknown track')"), 'search fallback must render returned songs with safe DOM text');
     });
 
 
-    await test('v9.3.7 regression: typeahead merges live + local up to 8 unique songs and dedupes across IDs', () => {
+    await test('v9.3.8 regression: typeahead merges live + local up to 8 unique songs and dedupes across IDs', () => {
         const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
         const cStart = appJs.indexOf('    function collectTypeaheadTrackSuggestions(pool, rawQuery, maxResults = 8) {');
         const mStart = appJs.indexOf('    function mergeTypeaheadTrackSuggestions(liveTracks, localTracks, rawQuery, maxResults = 8) {');
@@ -366,13 +366,13 @@ async function runImporterSearchTests() {
         assert(!appJs.includes('rawTracks.slice(0, 4)'), 'Live suggest handler must not cap suggestions to 4');
     });
 
-    await test('v9.3.7 regression: Importer supports renamePlaylist and moveTrackInPlaylist persistence', () => {
+    await test('v9.3.8 regression: Importer supports renamePlaylist and moveTrackInPlaylist persistence', () => {
         const importerSrc = fs.readFileSync(path.join(__dirname, '..', 'client', 'importer.js'), 'utf8');
         assert(importerSrc.includes('renamePlaylist(id, newName'), 'Importer.renamePlaylist must exist');
         assert(importerSrc.includes('moveTrackInPlaylist(playlistId, fromIndex, toIndex)'), 'Importer.moveTrackInPlaylist must exist');
     });
 
-    await test('v9.3.7 regression: boot guard ignores optional analytics, manifest synced, responsive rules present', () => {
+    await test('v9.3.8 regression: boot guard ignores optional analytics, manifest synced, responsive rules present', () => {
         const html = fs.readFileSync(path.join(__dirname, '..', 'client', 'index.html'), 'utf8');
         const css = fs.readFileSync(path.join(__dirname, '..', 'client', 'styles.css'), 'utf8');
         const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'client', 'manifest.json'), 'utf8'));
@@ -381,10 +381,28 @@ async function runImporterSearchTests() {
         assert(html.includes('data-optional="true" src="/_vercel/insights/script.js"'), 'Vercel analytics must be marked optional');
         assert(html.includes("url.includes('/_vercel/')"), 'Boot error handler must ignore /_vercel/ script failures');
         assert(!html.includes('id="playerArt" class="player-art" src="assets/foryou_radar.jpg" alt="Cover" onerror='), 'playerArt must not use inline onerror');
-        assert.strictEqual(manifest.version, '9.3.7', 'manifest.json version must stay synced');
+        assert.strictEqual(manifest.version, '9.3.8', 'manifest.json version must stay synced');
         assert(css.includes('@media (min-width: 1200px)'), 'Docked side-panel breakpoint must be 1200px so 1024px tablets do not overlap');
         assert(/\.platform-status-bar\s*\{\s*display:\s*none\s*!important;/.test(css), 'Fake mobile status bar must be hidden in real browsers');
         assert(appJs.includes('if (window.innerWidth >= 1200)'), 'app.js must auto-open side panel only at >= 1200px');
+    });
+
+    await test('v9.3.8 regression: podcasts static require, track row overflow, scroll perf, and privacy cleanup', () => {
+        const podSrc = fs.readFileSync(path.join(__dirname, '..', 'api', 'podcastsEngine.js'), 'utf8');
+        const css = fs.readFileSync(path.join(__dirname, '..', 'client', 'styles.css'), 'utf8');
+        const pkgSrc = fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8');
+        const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'client', 'index.html'), 'utf8');
+        const resolvePy = fs.readFileSync(path.join(__dirname, '..', 'client', 'resolve_all_artwork.py'), 'utf8');
+
+        assert(podSrc.includes("require('./verified_podcasts.json')"), 'podcastsEngine must statically require verified_podcasts.json for Vercel bundling');
+        assert(css.includes('content-visibility: auto;'), 'track rows must use content-visibility: auto for scroll perf');
+        assert(css.includes('.track-row.track-row--managed'), 'owned playlist rows must reserve managed layout space');
+        assert(css.includes('max-content !important'), 'track-actions column must size to max-content to prevent overlap');
+        assert(!css.includes('background-attachment: fixed'), 'body must not use background-attachment: fixed');
+        assert(!/zoho/i.test(pkgSrc), 'package.json must not contain company name');
+        assert(!/@/.test(JSON.parse(pkgSrc).author || ''), 'package.json author must not contain an email address');
+        assert(!/zohocatalyst|zohoweb/i.test(idxHtml), 'index.html must not contain legacy company hostnames');
+        assert(!resolvePy.includes('/Users/prem-19467'), 'resolve_all_artwork.py must not contain hardcoded local user paths');
     });
 
     return { passed, failed };
@@ -398,3 +416,4 @@ if (require.main === module) {
 }
 
 module.exports = runImporterSearchTests;
+

@@ -7,7 +7,6 @@ const IS_NATIVE_CAPACITOR = typeof window !== 'undefined' && Boolean(
 );
 const GLOBAL_API_PREFIX = (typeof window !== 'undefined' && (
     window.location.hostname.includes('catalystserverless') ||
-    window.location.hostname.includes('zohocatalyst') ||
     window.location.pathname.startsWith('/app')
 )) ? '/server/music_api' : (IS_NATIVE_CAPACITOR ? ((window.OMONK_API_ORIGIN || localStorage.getItem('omonk_api_origin') || DEFAULT_NATIVE_API_ORIGIN).trim().replace(/\/$/, '') || DEFAULT_NATIVE_API_ORIGIN) : '');
 if (typeof window !== 'undefined' && !window.API_PREFIX) {
@@ -93,7 +92,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     let currentView = 'home';
     const isCatalyst = typeof window !== 'undefined' && (
         window.location.hostname.includes('catalystserverless') ||
-        window.location.hostname.includes('zohocatalyst') ||
         window.location.pathname.startsWith('/app')
     );
     const API_PREFIX = window.API_PREFIX || GLOBAL_API_PREFIX || (isCatalyst ? '/server/music_api' : '');
@@ -2718,6 +2716,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const actions = row.querySelector('.track-actions');
                 if (!actions || !Number.isInteger(idx) || idx < 0 || idx >= tracks.length) return;
                 const trk = tracks[idx];
+                row.classList.add('track-row--managed');
                 const wrap = document.createElement('span');
                 wrap.className = 'playlist-row-manage';
                 const upBtn = document.createElement('button');
@@ -3353,7 +3352,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             <span class="playing-bar"></span>
                         </span>
                     </div>
-                    <img class="track-thumb" src="${escapeHtml(artUrl)}" alt="" loading="lazy" data-fallback-src="${escapeHtml(fallbackArt)}">
+                    <img class="track-thumb" src="${escapeHtml(artUrl)}" alt="" width="44" height="44" loading="lazy" decoding="async" data-fallback-src="${escapeHtml(fallbackArt)}">
                     <div class="track-details">
                         <div class="track-name" style="display: flex; align-items: center; gap: 8px;">
                             <span>${safeTitle}</span>
@@ -4361,7 +4360,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             try {
                 const isCatalyst = typeof window !== 'undefined' && (
                     window.location.hostname.includes('catalystserverless') ||
-                    window.location.hostname.includes('zohocatalyst') ||
                     window.location.pathname.startsWith('/app')
                 );
                 const prefix = window.API_PREFIX || (isCatalyst ? '/server/music_api' : '');
@@ -4385,7 +4383,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             try {
                 const isCatalyst = typeof window !== 'undefined' && (
                     window.location.hostname.includes('catalystserverless') ||
-                    window.location.hostname.includes('zohocatalyst') ||
                     window.location.pathname.startsWith('/app')
                 );
                 const prefix = window.API_PREFIX || (isCatalyst ? '/server/music_api' : '');
@@ -4453,7 +4450,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             try {
                 const isCatalyst = typeof window !== 'undefined' && (
                     window.location.hostname.includes('catalystserverless') ||
-                    window.location.hostname.includes('zohocatalyst') ||
                     window.location.pathname.startsWith('/app')
                 );
                 const prefix = window.API_PREFIX || (isCatalyst ? '/server/music_api' : '');
@@ -8508,7 +8504,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateSidePanel(initialTrack);
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.3.7";
+    const CURRENT_APP_VERSION = "9.3.8";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;

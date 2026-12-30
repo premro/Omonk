@@ -1,5 +1,5 @@
 {
-  "version": "9.3.7",
+  "version": "9.3.8",
   "build": "2026-12-31",
-  "description": "Full audit fixes: non-Vercel boot guard, mobile mini-player & header layout, tablet drawer breakpoint, 8 merged unique search suggestions, playlist rename/reorder/remove, theme polish & version sync."
+  "description": "Fix track row button/badge overlap, optimize playlist scroll performance, fix Vercel podcast loading via static JSON require, remove email/company/user-path references."
 }

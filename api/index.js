@@ -1811,7 +1811,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
             });
-            res.end(JSON.stringify({ success: true, version: '9.3.7', build: 1796800000008, timestamp: Date.now() }));
+            res.end(JSON.stringify({ success: true, version: '9.3.8', build: 1796800000009, timestamp: Date.now() }));
             return;
         }
 
@@ -1825,7 +1825,7 @@ function isSameSongOrReprise(candTitle, seedTitle) {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
                 status: 'healthy',
-                version: '9.3.7',
+                version: '9.3.8',
                 storage: 'device-local-only',
                 chartStore: chartStorage.getStorageBackendInfo()
             }));

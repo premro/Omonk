@@ -174,7 +174,7 @@ async function runSecurityTests() {
             const verResp = await fetch(`http://127.0.0.1:${port}/api/version`);
             assert.strictEqual(verResp.status, 200);
             const verJson = await verResp.json();
-            assert.strictEqual(verJson.version, '9.3.7');
+            assert.strictEqual(verJson.version, '9.3.8');
         } finally {
             server.close();
             if (prevCron === undefined) delete process.env.CRON_SECRET;

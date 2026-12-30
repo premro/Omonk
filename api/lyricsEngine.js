@@ -78,7 +78,7 @@ async function requestJson(url) {
             timeoutMs: 5000,
             maxBytes: 2 * 1024 * 1024,
             headers: {
-                'User-Agent': 'OmonkStudio/9.3.7 (https://omonk.web.app)',
+                'User-Agent': 'OmonkStudio/9.3.8 (https://omonk.web.app)',
                 'Accept': 'application/json'
             }
         });
