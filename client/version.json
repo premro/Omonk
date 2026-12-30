@@ -1,5 +1,5 @@
 {
-  "version": "9.3.5",
+  "version": "9.3.6",
   "build": "2026-12-30",
-  "description": "Fixed shared track row rendering for blocked ID arrays across Home, Charts, Liked Songs, and search filters."
+  "description": "Playlist builder visibility, eight song typeahead suggestions, and responsive track rows."
 }
