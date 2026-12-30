@@ -1,6 +1,6 @@
 {
   "name": "omonk-music",
-  "version": "9.3.4",
+  "version": "9.3.5",
   "description": "Omonk - High-Quality 320 kbps AAC & Studio DSP Music Streaming Platform",
   "main": "server.js",
   "scripts": {
