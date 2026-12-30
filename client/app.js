@@ -3195,7 +3195,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         const ids = Array.isArray(value)
             ? value
             : (value instanceof Set ? Array.from(value) : []);
-        return new Set(ids.map(id => String(id)).filter(Boolean));
+        return new Set(ids
+            .filter(id => id !== null && id !== undefined)
+            .map(id => String(id).trim())
+            .filter(Boolean));
     }
 
     // Helper: HTML Generator for Track Rows
