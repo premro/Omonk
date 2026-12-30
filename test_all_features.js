@@ -397,6 +397,9 @@ async function runAllFeatureTests() {
     // Trigger lock-screen previoustrack twice (6 -> 5 -> 4)
     await registeredHandlers.previoustrack();
     const afterPrev1 = sandbox.AudioPlayer.getCurrentTrack();
+    // Keep the simulated playhead at the beginning; a real browser resets it on src changes.
+    fakeAudio.currentTime = 0;
+    sandbox.AudioPlayer.audio.currentTime = 0;
     await registeredHandlers.previoustrack();
     await new Promise(r => setTimeout(r, 10));
     const afterPrev2 = sandbox.AudioPlayer.getCurrentTrack();
