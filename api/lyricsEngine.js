@@ -1,5 +1,4 @@
-const https = require('https');
-const http = require('http');
+const security = require('./security');
 
 const MAX_CACHE_ENTRIES = 500;
 const lyricsMemoryCache = new Map();
@@ -14,7 +13,7 @@ function setBoundedCache(key, value) {
 
 function cleanTitle(title) {
     if (!title) return '';
-    return title
+    return String(title).slice(0, 200)
         .replace(/\(From\s+.*?\)/gi, '')
         .replace(/\(feat\..*?\)/gi, '')
         .replace(/\(Duet.*?\)/gi, '')
@@ -71,32 +70,22 @@ function getScriptLabel(script, targetLang = '') {
     return labels[script] || `🌐 ${script}`;
 }
 
-function requestJson(url) {
-    return new Promise((resolve) => {
-        const u = new URL(url);
-        const mod = u.protocol === 'https:' ? https : http;
-        const req = mod.get(url, {
+async function requestJson(url) {
+    try {
+        const res = await security.safeRequestRaw(url, {
+            allowHttp: false,
+            allowedSuffixes: ['lrclib.net'],
+            timeoutMs: 5000,
+            maxBytes: 2 * 1024 * 1024,
             headers: {
-                'User-Agent': 'LosslessMusicStudio/8.1 (https://omonk.web.app)',
+                'User-Agent': 'OmonkStudio/9.3.1 (https://omonk.web.app)',
                 'Accept': 'application/json'
             }
-        }, (res) => {
-            let data = '';
-            res.on('data', chunk => data += chunk);
-            res.on('end', () => {
-                try {
-                    resolve({ status: res.statusCode, data: JSON.parse(data) });
-                } catch (e) {
-                    resolve({ status: res.statusCode, data: null });
-                }
-            });
         });
-        req.on('error', () => resolve({ status: 500, data: null }));
-        req.setTimeout(5000, () => {
-            req.destroy();
-            resolve({ status: 504, data: null });
-        });
-    });
+        return { status: res.status, data: JSON.parse(res.body || 'null') };
+    } catch (e) {
+        return { status: 500, data: null };
+    }
 }
 
 async function searchLrclib(query, language = '', targetDuration = 0) {

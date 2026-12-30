@@ -22,7 +22,7 @@ function it(desc, fn) {
 
 // 1. Backend Engine Tests
 console.log("--- Test Group 1: Backend Piano Engine & Transcription ---");
-const pianoEngine = require("./functions/music_api/pianoEngine");
+const pianoEngine = require("./api/pianoEngine");
 
 it("midiToNoteName maps correctly across multiple octaves", () => {
     assert.strictEqual(pianoEngine.midiToNoteName(60), "C4");
@@ -82,7 +82,7 @@ it("savePianoNotes correctly stores custom basic-pitch predictions", () => {
 
 // 2. Serverless Function Integration Tests
 console.log("\n--- Test Group 2: Serverless Request Simulation ---");
-const httpHandler = require("./functions/music_api/index.js");
+const httpHandler = require("./api/index.js");
 
 it("GET /api/piano/notes returns JSON with 200 OK", () => {
     const mockReq = {

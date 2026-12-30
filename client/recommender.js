@@ -460,11 +460,11 @@
     const hasExplicitBpm = Number.isFinite(Number(track?.bpm || track?.audioFeatures?.tempo)) && Number(track?.bpm || track?.audioFeatures?.tempo) > 0;
     const hasExplicitEnergy = Number.isFinite(Number(track?.energy)) && Number(track?.energy) >= 0 && Number(track?.energy) <= 1;
 
-    let finalBpm = Number.isFinite(bpm) ? bpm : (spFeat?.tempoBpm || prior?.tempo || 106);
-    let finalEnergy = Number.isFinite(energy) ? energy : (spFeat?.energy ?? prior?.energy ?? 0.58);
-    let finalValence = Number.isFinite(Number(track?.valence)) ? Number(track.valence) : (spFeat?.valence ?? prior?.valence ?? 0.55);
-    let finalDance = Number.isFinite(Number(track?.danceability)) ? Number(track.danceability) : (spFeat?.danceability ?? prior?.danceability ?? 0.64);
-    let finalAcoustic = Number.isFinite(Number(track?.acousticness)) ? Number(track.acousticness) : (spFeat?.acousticness ?? prior?.acousticness ?? 0.36);
+    let finalBpm = Number.isFinite(bpm) ? bpm : (prior?.tempo || spFeat?.tempoBpm || 106);
+    let finalEnergy = Number.isFinite(energy) ? energy : (prior?.energy ?? spFeat?.energy ?? 0.58);
+    let finalValence = Number.isFinite(Number(track?.valence)) ? Number(track.valence) : (prior?.valence ?? spFeat?.valence ?? 0.55);
+    let finalDance = Number.isFinite(Number(track?.danceability)) ? Number(track.danceability) : (prior?.danceability ?? spFeat?.danceability ?? 0.64);
+    let finalAcoustic = Number.isFinite(Number(track?.acousticness)) ? Number(track.acousticness) : (prior?.acousticness ?? spFeat?.acousticness ?? 0.36);
 
     // Additional Spotify-style 12-feature dimensions (Working_Notebook.ipynb & virajbhutada/music-recommendation-system)
     const explicitGain = Number(track?.gain);
@@ -511,7 +511,7 @@
     }
 
     // Tiny deterministic spread so tracks without explicit tags don't collapse to identical covariance
-    const jitter = (hashFraction(track?.id || track?.title) - 0.5) * 0.04;
+    const jitter = (hashFraction(track?.id || track?.title) - 0.5) * 0.015;
     finalEnergy = Math.min(1, Math.max(0.05, finalEnergy + (hasExplicitEnergy ? 0 : jitter)));
     finalValence = Math.min(1, Math.max(0.05, finalValence + jitter * 0.8));
     finalDance = Math.min(1, Math.max(0.05, finalDance - jitter * 0.6));
@@ -1571,8 +1571,11 @@
     const extraExcludeIds = options.excludeIds instanceof Set ? options.excludeIds : new Set(Array.isArray(options.excludeIds) ? options.excludeIds : []);
     const blockedArtists = Array.isArray(options.blockedArtists) ? options.blockedArtists.map(a => String(a).toLowerCase()) : [];
     const blockedTracks = new Set(Array.isArray(options.blockedTracks) ? options.blockedTracks.map(String) : []);
+    const blockedTitles = new Set(Array.isArray(options.blockedTrackTitles) ? options.blockedTrackTitles.map(t => String(t).toLowerCase().trim()) : []);
     const currentId = currentTrack && currentTrack.id !== undefined ? String(currentTrack.id) : '';
     const currentTitle = currentTrack ? currentTrack.title : '';
+    const nonSongRe = /\b(karaoke|instrumental|minus\s*one|party\s*tyme|prosource|ameritz|serene\s*songs|made\s*famous\s*by|in\s*the\s*style\s*of|type\s*beat|soundalike|backing\s*version|slowed|reverb|8d\s*audio|sped\s*up|nightcore|lullaby\s*version)\b/i;
+    const allowDerivativeForSeed = currentTrack && nonSongRe.test(`${currentTrack.title || ''} ${currentTrack.artist || ''}`);
     const targetLanguage = options.targetLanguage
       ? String(options.targetLanguage).toLowerCase().trim()
       : (currentTrack ? extractLanguage(currentTrack) : '');
@@ -1582,14 +1585,16 @@
     const seenCanonBase = new Set();
     for (const cand of (candidates || [])) {
       if (!cand || isPodcastTrack(cand)) continue;
+      if (!allowDerivativeForSeed && nonSongRe.test(`${cand.title || ''} ${cand.artist || ''} ${cand.album || ''}`)) continue;
       const cid = cand.id !== undefined && cand.id !== null ? String(cand.id) : normalizeTitleKey(cand.title);
       const canonTitle = normalizeTitleKey(cand.title);
+      const lowTitle = String(cand.title || '').toLowerCase().trim();
       if (!cid || seenBase.has(cid)) continue;
       if (canonTitle && seenCanonBase.has(canonTitle)) continue;
       if (basePool.some(prev => isSameSongOrReprise(cand.title, prev.title))) continue;
       if (currentId && cid === currentId) continue;
       if (currentTitle && isSameSongOrReprise(cand.title, currentTitle)) continue;
-      if (extraExcludeIds.has(cid) || blockedTracks.has(cid)) continue;
+      if (extraExcludeIds.has(cid) || blockedTracks.has(cid) || (lowTitle && blockedTitles.has(lowTitle))) continue;
       if (blockedArtists.length > 0) {
         const artLow = String(cand.artist || '').toLowerCase();
         if (blockedArtists.some(ba => ba && artLow.includes(ba))) continue;
@@ -1846,6 +1851,7 @@
       excludeIds: options.excludeIds,
       blockedArtists: options.blockedArtists || taste?.blockedArtists || [],
       blockedTracks: options.blockedTracks || taste?.blockedTracks || [],
+      blockedTrackTitles: options.blockedTrackTitles || taste?.blockedTrackTitles || [],
       targetLanguage: options.targetLanguage || (seedTrack ? extractLanguage(seedTrack) : ''),
       mutateState: options.mutateState !== false
     });
@@ -1915,8 +1921,9 @@
       currentTrack: seedTrack,
       history: options.history || (global.AudioPlayer?.history) || [],
       excludeIds: rollingExclude,
-      blockedArtists: taste?.blockedArtists || [],
-      blockedTracks: taste?.blockedTracks || [],
+      blockedArtists: options.blockedArtists || taste?.blockedArtists || [],
+      blockedTracks: options.blockedTracks || taste?.blockedTracks || [],
+      blockedTrackTitles: options.blockedTrackTitles || taste?.blockedTrackTitles || [],
       targetLanguage: options.targetLanguage || (seedTrack ? extractLanguage(seedTrack) : ''),
       mutateState: false
     });

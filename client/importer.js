@@ -18,6 +18,28 @@ class PlaylistImporter {
         return cleaned.replace(/\s{2,}/g, ' ').trim();
     }
 
+    getApiPrefix() {
+        if (typeof window === 'undefined') return '';
+        if (window.API_PREFIX) return window.API_PREFIX;
+        const isNative = Boolean(
+            (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+            window.location.protocol === 'capacitor:' ||
+            window.location.protocol === 'file:' ||
+            (window.location.protocol === 'https:' && window.location.hostname === 'localhost' && !window.location.port)
+        );
+        if (isNative) {
+            return (window.OMONK_API_ORIGIN || localStorage.getItem('omonk_api_origin') || 'https://omonk-gold.vercel.app').trim().replace(/\/$/, '');
+        }
+        if (
+            window.location.hostname.includes('catalystserverless') ||
+            window.location.hostname.includes('zohocatalyst') ||
+            window.location.pathname.startsWith('/app')
+        ) {
+            return '/server/music_api';
+        }
+        return '';
+    }
+
     getStorageKey() {
         if (window.ProfileManager && window.ProfileManager.getStorageKey) {
             return window.ProfileManager.getStorageKey('playlists');
@@ -26,66 +48,76 @@ class PlaylistImporter {
     }
 
     async loadPlaylists() {
-        const key = this.getStorageKey();
-        const stored = localStorage.getItem(key);
-        if (stored !== null) {
-            try {
-                const parsed = JSON.parse(stored);
-                this.playlists = Array.isArray(parsed) ? parsed : [];
-            } catch (e) {
-                this.playlists = [];
-            }
-        } else {
-            const legacy = localStorage.getItem('user_imported_playlists');
-            try {
-                const parsedLegacy = legacy ? JSON.parse(legacy) : [];
-                this.playlists = Array.isArray(parsedLegacy) ? parsedLegacy : [];
-            } catch (e) {
-                this.playlists = [];
-            }
-        }
-
-        // Synchronize with IndexedDB (LosslessAudioDB):
-        // localStorage is canonical when key exists (preserves backup Replace/delete operations);
-        // only recover from IndexedDB if localStorage key was never set / evicted.
-        if (typeof window !== 'undefined' && window.OfflineEngine && typeof window.OfflineEngine.getPlaylistsFromDB === 'function') {
-            try {
-                const dbPlaylists = await window.OfflineEngine.getPlaylistsFromDB();
-                if (stored === null && this.playlists.length === 0 && Array.isArray(dbPlaylists) && dbPlaylists.length > 0) {
-                    this.playlists = dbPlaylists;
-                    try { localStorage.setItem(key, JSON.stringify(this.playlists)); } catch (e) {}
-                } else if (stored !== null && typeof window.OfflineEngine.savePlaylistsToDB === 'function') {
-                    window.OfflineEngine.savePlaylistsToDB(this.playlists).catch(() => {});
-                } else if (this.playlists.length > 0 && typeof window.OfflineEngine.savePlaylistsToDB === 'function') {
-                    window.OfflineEngine.savePlaylistsToDB(this.playlists).catch(() => {});
+        if (this._loadingPromise) return this._loadingPromise;
+        this._loadingPromise = (async () => {
+            const key = this.getStorageKey();
+            const stored = localStorage.getItem(key);
+            if (stored !== null) {
+                try {
+                    const parsed = JSON.parse(stored);
+                    this.playlists = Array.isArray(parsed) ? parsed : [];
+                } catch (e) {
+                    this.playlists = [];
                 }
-            } catch (e) {}
-        }
-
-        // Auto-clean any corrupt/undefined 0-track playlists and sanitize poisoned playlist-name albums
-        if (Array.isArray(this.playlists)) {
-            const initialLen = this.playlists.length;
-            let fixedPoisonedAlbum = false;
-            this.playlists = this.playlists.filter(p => {
-                if (!p) return false;
-                if ((!p.name || p.name === 'undefined') && (!p.tracks || p.tracks.length === 0)) {
-                    return false;
+            } else {
+                const legacy = localStorage.getItem('user_imported_playlists');
+                try {
+                    const parsedLegacy = legacy ? JSON.parse(legacy) : [];
+                    this.playlists = Array.isArray(parsedLegacy) ? parsedLegacy : [];
+                } catch (e) {
+                    this.playlists = [];
                 }
-                if (p.id && String(p.id).startsWith('pl_sp_') && Array.isArray(p.tracks) && p.tracks.length > 1) {
-                    for (const tr of p.tracks) {
-                        if (tr && tr.album && tr.album === p.name) {
-                            tr.album = '';
-                            fixedPoisonedAlbum = true;
+            }
+
+            // Synchronize with IndexedDB (LosslessAudioDB):
+            // localStorage is canonical when key exists (preserves backup Replace/delete operations);
+            // only recover from IndexedDB if localStorage key was never set / evicted.
+            if (typeof window !== 'undefined' && window.OfflineEngine && typeof window.OfflineEngine.getPlaylistsFromDB === 'function') {
+                try {
+                    const dbPlaylists = await window.OfflineEngine.getPlaylistsFromDB();
+                    if (stored === null && this.playlists.length === 0 && Array.isArray(dbPlaylists) && dbPlaylists.length > 0) {
+                        this.playlists = dbPlaylists;
+                        try { localStorage.setItem(key, JSON.stringify(this.playlists)); } catch (e) {}
+                    } else if (stored !== null && typeof window.OfflineEngine.savePlaylistsToDB === 'function') {
+                        window.OfflineEngine.savePlaylistsToDB(this.playlists).catch(() => {});
+                    } else if (this.playlists.length > 0 && typeof window.OfflineEngine.savePlaylistsToDB === 'function') {
+                        window.OfflineEngine.savePlaylistsToDB(this.playlists).catch(() => {});
+                    }
+                } catch (e) {}
+            }
+
+            // Auto-clean any corrupt/undefined 0-track playlists and sanitize poisoned playlist-name albums
+            if (Array.isArray(this.playlists)) {
+                const initialLen = this.playlists.length;
+                let fixedPoisonedAlbum = false;
+                this.playlists = this.playlists.filter(p => {
+                    if (!p || !p.id) return false;
+                    if ((!p.name || p.name === 'undefined') && (!p.tracks || p.tracks.length === 0)) {
+                        return false;
+                    }
+                    if (p.id && String(p.id).startsWith('pl_sp_') && Array.isArray(p.tracks) && p.tracks.length > 1) {
+                        for (const tr of p.tracks) {
+                            if (tr && tr.album && tr.album === p.name) {
+                                tr.album = '';
+                                fixedPoisonedAlbum = true;
+                            }
                         }
                     }
+                    return true;
+                });
+                if (this.playlists.length !== initialLen || fixedPoisonedAlbum) {
+                    this.savePlaylists();
                 }
-                return true;
-            });
-            if (this.playlists.length !== initialLen || fixedPoisonedAlbum) {
-                this.savePlaylists();
+            } else {
+                this.playlists = [];
             }
-        } else {
-            this.playlists = [];
+            return this.playlists;
+        })();
+
+        try {
+            return await this._loadingPromise;
+        } finally {
+            this._loadingPromise = null;
         }
     }
 
@@ -160,16 +192,18 @@ class PlaylistImporter {
         }
 
         const cleanTrack = {
-            id: track.id || `tr_${Date.now()}_${Math.floor(Math.random()*1000)}`,
+            id: (track.id && String(track.id) !== 'undefined') ? String(track.id) : `tr_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
             title: track.title || 'Untitled',
             artist: (track.artist && track.artist !== 'undefined') ? track.artist : (track.primaryArtist || 'Unknown Artist'),
             album: track.album || '',
+            language: track.language || '',
             artwork: track.artwork || track.image || '',
             image: track.image || track.artwork || '',
             duration: track.duration || 210,
             spotifyId: track.spotifyId || '',
             youtubeId: track.youtubeId || '',
-            quality: track.quality || 'FLAC / 320kbps Hi-Fi'
+            resolvedId: track.resolvedId || '',
+            quality: track.quality && !/flac|lossless|hi-fi/i.test(track.quality) ? track.quality : '320 kbps AAC'
         };
 
         pl.tracks.push(cleanTrack);
@@ -178,6 +212,55 @@ class PlaylistImporter {
         }
         this.savePlaylists();
         return { success: true, playlist: pl };
+    }
+
+    addTracksToPlaylist(playlistId, tracks = []) {
+        const pl = this.getPlaylistById(playlistId);
+        if (!pl) return { success: false, addedCount: 0, skippedCount: 0, reason: 'Playlist not found' };
+        if (!Array.isArray(pl.tracks)) pl.tracks = [];
+
+        let addedCount = 0;
+        let skippedCount = 0;
+        const normKey = (tr) => `${String(tr?.title || '').toLowerCase().trim()}::${String(tr?.artist || '').toLowerCase().trim()}`;
+        const existingIds = new Set(pl.tracks.map(t => String(t?.id || '')).filter(Boolean));
+        const existingTitleArtists = new Set(pl.tracks.map(normKey));
+
+        for (let i = 0; i < tracks.length; i++) {
+            const track = tracks[i];
+            if (!track || !track.title) continue;
+            const tid = (track.id && String(track.id) !== 'undefined') ? String(track.id) : `tr_${Date.now()}_${i}_${Math.floor(Math.random() * 1000)}`;
+            const tk = normKey(track);
+            if (existingIds.has(tid) || (track.title && track.artist && existingTitleArtists.has(tk))) {
+                skippedCount++;
+                continue;
+            }
+            const cleanTrack = {
+                id: tid,
+                title: this.decodeImportText(track.title || 'Untitled'),
+                artist: this.decodeImportText((track.artist && track.artist !== 'undefined') ? track.artist : (track.primaryArtist || 'Unknown Artist')),
+                album: this.decodeImportText(track.album || ''),
+                language: track.language || '',
+                artwork: track.artwork || track.image || '',
+                image: track.image || track.artwork || '',
+                duration: track.duration || 210,
+                spotifyId: track.spotifyId || '',
+                youtubeId: track.youtubeId || '',
+                resolvedId: track.resolvedId || '',
+                quality: track.quality && !/flac|lossless|hi-fi/i.test(track.quality) ? track.quality : '320 kbps AAC'
+            };
+            pl.tracks.push(cleanTrack);
+            existingIds.add(cleanTrack.id);
+            existingTitleArtists.add(tk);
+            if (!pl.artwork && cleanTrack.artwork) {
+                pl.artwork = cleanTrack.artwork;
+            }
+            addedCount++;
+        }
+
+        if (addedCount > 0) {
+            this.savePlaylists();
+        }
+        return { success: true, addedCount, skippedCount, playlist: pl };
     }
 
     removeTrackFromPlaylist(playlistId, trackId) {
@@ -190,13 +273,14 @@ class PlaylistImporter {
 
     async importSpotify(url, onProgress = null) {
         if (onProgress) onProgress(20, 'Extracting tracklist...');
-        const resp = await fetch(`${window.API_PREFIX || ''}/api/import/spotify`, {
+        const prefix = this.getApiPrefix();
+        const resp = await fetch(`${prefix}/api/import/spotify`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ url })
         });
         const data = await resp.json();
-        if (!data.success) {
+        if (!resp.ok || !data.success) {
             throw new Error(data.error || 'Failed to import playlist');
         }
 
@@ -224,15 +308,14 @@ class PlaylistImporter {
                 image: bestArt,
                 artworkSource: artSource,
                 streamUrl: t.streamUrl || '',
-                quality: t.quality || 'FLAC / 320kbps Hi-Fi'
+                quality: (t.quality && !/flac|lossless|hi-fi/i.test(t.quality)) ? t.quality : '320 kbps AAC'
             };
         });
 
-        // If single track import, pre-resolve lossless stream immediately
+        // If single track import, pre-resolve stream immediately
         if (tracks.length === 1 && !tracks[0].streamUrl) {
             try {
-                if (onProgress) onProgress(60, `Resolving lossless stream for "${tracks[0].title}"...`);
-                const prefix = window.API_PREFIX || '';
+                if (onProgress) onProgress(60, `Resolving audio stream for "${tracks[0].title}"...`);
                 const resStream = await fetch(`${prefix}/api/resolve?title=${encodeURIComponent(tracks[0].title)}&artist=${encodeURIComponent(tracks[0].artist || '')}&album=${encodeURIComponent(tracks[0].album || '')}&duration=${encodeURIComponent(tracks[0].duration || 0)}&spotifyId=${encodeURIComponent(tracks[0].spotifyId || '')}`);
                 if (resStream.ok) {
                     const resJson = await resStream.json();
@@ -318,7 +401,7 @@ class PlaylistImporter {
             return { updated: 0, total: pl.tracks.length, playlist: pl };
         }
 
-        const prefix = window.API_PREFIX || '';
+        const prefix = this.getApiPrefix();
         let updatedCount = 0;
         const batchSize = 50;
         for (let b = 0; b < needsRepairIndices.length; b += batchSize) {
@@ -478,14 +561,15 @@ class PlaylistImporter {
     }
 
     async importYouTube(url, onProgress = null) {
-        if (onProgress) onProgress(20, 'Connecting to YouTube lossless resolver...');
-        const resp = await fetch(`${window.API_PREFIX || ''}/api/import/youtube`, {
+        if (onProgress) onProgress(20, 'Connecting to YouTube audio resolver...');
+        const prefix = this.getApiPrefix();
+        const resp = await fetch(`${prefix}/api/import/youtube`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ url })
         });
         const data = await resp.json();
-        if (!data.success) {
+        if (!resp.ok || !data.success) {
             throw new Error(data.error || 'Failed to import YouTube audio/playlist');
         }
 
@@ -510,14 +594,13 @@ class PlaylistImporter {
                 image: bestArt,
                 artworkSource: t.artworkSource || (isYtThumb ? 'youtube_thumb' : (trackArt ? 'track' : (ytCover ? 'playlist_fallback' : 'fallback'))),
                 streamUrl: t.streamUrl || '',
-                quality: 'FLAC / 320kbps Hi-Fi'
+                quality: (t.quality && !/flac|lossless|hi-fi/i.test(t.quality)) ? t.quality : '320 kbps AAC'
             };
         });
 
         if (tracks.length === 1 && !tracks[0].streamUrl) {
             try {
-                if (onProgress) onProgress(60, `Resolving lossless stream for "${tracks[0].title}"...`);
-                const prefix = window.API_PREFIX || '';
+                if (onProgress) onProgress(60, `Resolving audio stream for "${tracks[0].title}"...`);
                 let resolveUrl = `${prefix}/api/resolve?title=${encodeURIComponent(tracks[0].title)}&artist=${encodeURIComponent(tracks[0].artist || '')}&album=${encodeURIComponent(tracks[0].album || '')}&lang=${encodeURIComponent(tracks[0].language || '')}&youtubeId=${encodeURIComponent(tracks[0].youtubeId || '')}`;
                 if (!tracks[0].durationEstimated && tracks[0].duration) {
                     resolveUrl += `&duration=${encodeURIComponent(tracks[0].duration)}`;
@@ -588,25 +671,27 @@ class PlaylistImporter {
             url = `https://www.youtube.com/results?search_query=${encodeURIComponent(pl.name)}`;
         }
 
-        const resp = await fetch(`${window.API_PREFIX || ''}/api/import/youtube`, {
+        const prefix = this.getApiPrefix();
+        const resp = await fetch(`${prefix}/api/import/youtube`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ url })
         });
         const data = await resp.json();
-        if (data.success && data.tracks && data.tracks.length > 1) {
+        if (resp.ok && data.success && data.tracks && data.tracks.length > 1) {
             pl.tracks = data.tracks.map((t, idx) => ({
                 id: t.id || `yt_tr_${Date.now()}_${idx}`,
                 youtubeId: t.youtubeId || '',
-                title: t.title,
-                artist: t.artist,
-                album: t.album || '',
+                title: this.decodeImportText(t.title || ''),
+                artist: this.decodeImportText(t.artist || ''),
+                album: this.decodeImportText(t.album || ''),
                 language: t.language || '',
                 era: t.era || '',
                 duration: t.duration || 210,
                 durationEstimated: Boolean(t.durationEstimated),
                 artwork: t.artwork || data.artwork || pl.artwork,
-                quality: 'FLAC / 320kbps Hi-Fi'
+                image: t.image || t.artwork || data.artwork || pl.artwork,
+                quality: '320 kbps AAC'
             }));
             pl.sourceUrl = url;
             this.savePlaylists();
@@ -617,30 +702,69 @@ class PlaylistImporter {
         }
     }
 
+    async retryFailedTracks(playlistId, onProgress = null) {
+        const pl = this.getPlaylistById(playlistId);
+        if (!pl) throw new Error('Playlist not found');
+        const failed = Array.isArray(pl._importReport?.skippedTracks) ? pl._importReport.skippedTracks : [];
+        if (failed.length === 0) {
+            return { addedCount: 0, remainingCount: 0, playlist: pl };
+        }
+        if (onProgress) onProgress(25, `Retrying ${failed.length} unavailable tracks...`);
+        const prefix = this.getApiPrefix();
+        const resp = await fetch(`${prefix}/api/import/retry-failed`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tracks: failed })
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.success) {
+            throw new Error(data.error || 'Retry failed');
+        }
+        const recovered = Array.isArray(data.tracks) ? data.tracks : [];
+        const addRes = this.addTracksToPlaylist(pl.id, recovered);
+        const stillFailed = Array.isArray(data.skippedTracks) ? data.skippedTracks : [];
+        pl._importReport = {
+            ...(pl._importReport || {}),
+            skippedCount: stillFailed.length,
+            skippedTracks: stillFailed
+        };
+        this.savePlaylists();
+        if (onProgress) {
+            onProgress(100, addRes.addedCount > 0
+                ? `Recovered ${addRes.addedCount} track(s)! (${stillFailed.length} remaining)`
+                : 'No additional tracks could be matched.');
+        }
+        return { addedCount: addRes.addedCount, remainingCount: stillFailed.length, playlist: pl };
+    }
+
     async importText(text, playlistName = "Imported List", onProgress = null) {
         if (onProgress) onProgress(30, 'Parsing tracklist text...');
-        const resp = await fetch(`${window.API_PREFIX || ''}/api/import/text`, {
+        const prefix = this.getApiPrefix();
+        const resp = await fetch(`${prefix}/api/import/text`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ text })
         });
         const data = await resp.json();
-        if (!data.success) {
+        if (!resp.ok || !data.success) {
             throw new Error(data.error || 'Failed to parse text playlist');
         }
 
+        const nowTs = Date.now();
         const newPlaylist = {
-            id: `pl_txt_${Date.now()}`,
+            id: `pl_txt_${nowTs}`,
             name: this.decodeImportText(playlistName || 'Custom Imported Playlist'),
             source: 'Manual / Text',
             artwork: '',
-            tracks: (data.tracks || []).map(t => ({
+            tracks: (data.tracks || []).map((t, idx) => ({
                 ...t,
+                id: t.id || `txt_tr_${nowTs}_${idx}`,
                 title: this.decodeImportText(t.title || ''),
                 artist: this.decodeImportText(t.artist || ''),
-                album: this.decodeImportText(t.album || '')
+                album: this.decodeImportText(t.album || ''),
+                quality: (t.quality && !/flac|lossless|hi-fi/i.test(t.quality)) ? t.quality : '320 kbps AAC'
             })),
-            createdAt: Date.now()
+            createdAt: nowTs
         };
 
         this.playlists.unshift(newPlaylist);

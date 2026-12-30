@@ -13,10 +13,18 @@ const requiredFiles = [
     'client/vibeEngine.js',
     'client/recommender.js',
     'client/offline.js',
+    'client/lyrics.js',
+    'client/importer.js',
+    'client/miniplayer.js',
+    'client/pianoRoll.js',
+    'client/profile.js',
     'client/chartsData.json',
+    'client/version.json',
     'client/manifest.json',
     'client/sw.js',
     'api/index.js',
+    'api/security.js',
+    'api/chartStorage.js',
     'vercel.json',
     'capacitor.config.json'
 ];
@@ -36,6 +44,12 @@ for (const icon of manifest.icons || []) {
     }
 }
 
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const clientVersion = JSON.parse(fs.readFileSync(path.join(root, 'client/version.json'), 'utf8'));
+if (pkg.version !== clientVersion.version) {
+    throw new Error(`Version mismatch: package.json=${pkg.version} vs client/version.json=${clientVersion.version}`);
+}
+
 JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
 JSON.parse(fs.readFileSync(path.join(root, 'capacitor.config.json'), 'utf8'));
-console.log('Omonk web deployment assets and configuration are present.');
+console.log(`Omonk v${pkg.version} web deployment assets and configuration verified.`);
