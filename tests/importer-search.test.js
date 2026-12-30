@@ -251,6 +251,35 @@ async function runImporterSearchTests() {
         assert(artistFirst > sandbox.scoreSearchTrackRelevance(unrelated, 'Harris Jayaraj Vaseegara'));
     });
 
+    await test('Track renderer normalizes blocked track ID arrays before using Set.has', () => {
+        const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
+        const helperStart = appJs.indexOf('    function normalizeBlockedTrackIds(value) {');
+        const helperEnd = appJs.indexOf('    // Helper: HTML Generator for Track Rows', helperStart);
+        const rendererStart = appJs.indexOf('    function renderTrackRowsHtml(tracks, isOfflineView = false) {');
+        const rendererEnd = appJs.indexOf('    // Stream URL Resolution & Metadata Normalization', rendererStart);
+        assert(helperStart >= 0 && helperEnd > helperStart, 'Expected blocked ID normalizer');
+        assert(rendererStart > helperEnd && rendererEnd > rendererStart, 'Expected track row renderer');
+        const sandbox = { Set, Array, String };
+        vm.createContext(sandbox);
+        vm.runInContext(
+            appJs.slice(helperStart, helperEnd) + '\nthis.normalizeBlockedTrackIds = normalizeBlockedTrackIds;',
+            sandbox
+        );
+
+        const fromArray = sandbox.normalizeBlockedTrackIds(['track-a', 42, '', null]);
+        assert.strictEqual(fromArray.has('track-a'), true);
+        assert.strictEqual(fromArray.has('42'), true);
+        assert.strictEqual(fromArray.has(''), false);
+        assert.strictEqual(fromArray.has('null'), false);
+
+        const fromSet = sandbox.normalizeBlockedTrackIds(new Set(['track-b']));
+        assert.strictEqual(fromSet.has('track-b'), true);
+
+        const renderer = appJs.slice(rendererStart, rendererEnd);
+        assert(renderer.includes('const blockedIds = normalizeBlockedTrackIds('));
+        assert(renderer.includes('blockedIds.has(tid)'));
+    });
+
     await test('Browse category failures and empty results render retryable states', () => {
         const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
         const start = appJs.indexOf('async function renderBrowseView()');
