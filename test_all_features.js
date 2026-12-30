@@ -479,8 +479,17 @@ async function runAllFeatureTests() {
 
     // Previous-to-Next Dynamic Vibe Chaining + Early-Skip Pivot
     sandbox.AudioPlayer.isSequentialContext = false;
+    const originalVibeRadioQueue = sandbox.VibeEngine.getVibeRadioQueue;
     const romanticSeed = { id: 'seed_munbe', title: 'Munbe Vaa', artist: 'A.R. Rahman, Shreya Ghoshal', album: 'Sillunu Oru Kaadhal', language: 'tamil', streamUrl: 'https://aac.saavncdn.com/munbe_320.mp4', energy: 0.42, bpm: 84 };
     const dancePivot = { id: 'pivot_kuthu', title: 'Arabic Kuthu', artist: 'Anirudh Ravichander', album: 'Beast', language: 'tamil', streamUrl: 'https://aac.saavncdn.com/kuthu_320.mp4', energy: 0.92, bpm: 136 };
+    sandbox.VibeEngine.getVibeRadioQueue = async (seed) => [seed, ...[
+        ['vibe_dance_1', 'Kuthu Beat One'],
+        ['vibe_dance_2', 'Kuthu Beat Two'],
+        ['vibe_dance_3', 'Kuthu Beat Three']
+    ].map(([id, title]) => ({
+        id, title, artist: 'Dance Artist', language: 'tamil', _vibeCategory: 'dance',
+        energy: 0.9, bpm: 132, streamUrl: `https://aac.saavncdn.com/${id}_320.mp4`
+    }))];
     sandbox.AudioPlayer.queue = [romanticSeed, dancePivot, { id: 'old_tail', title: 'Pookkale Sattru Oyivedungal', artist: 'A.R. Rahman', streamUrl: 'https://aac.saavncdn.com/old_320.mp4' }];
     sandbox.AudioPlayer.currentIndex = 0;
     fakeAudio.currentTime = 2.0; // Early skip (< 15s) pivots immediately!
@@ -499,6 +508,7 @@ async function runAllFeatureTests() {
         chainedTail.length >= 3 && !chainedTail.some(t => t.id === 'old_tail') && chainedTail.some(t => t._vibeCategory === 'dance' || t._vibeCategory === 'mass'),
         `Active=${sandbox.AudioPlayer.getCurrentTrack()?.title}, TailNext=${chainedTail[0]?.title} (${chainedTail[0]?._vibeCategory})`
     );
+    sandbox.VibeEngine.getVibeRadioQueue = originalVibeRadioQueue;
 
     // Apple Music Audio Quality DSP & Stream Tier Calibration (Section 9)
     console.log('\n>>> [SECTION 9: APPLE DIGITAL MASTER DSP, SOUND CHECK & STREAM QUALITY]');
