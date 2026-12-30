@@ -4630,8 +4630,23 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const safeSongs = Array.isArray(currentSearchPayload?.songs) ? currentSearchPayload.songs : [];
                 if (container) {
                     if (safeSongs.length) {
-                        container.innerHTML = `<div class="track-table">${renderTrackRowsHtml(safeSongs)}</div>`;
-                        bindTrackRowEvents(safeSongs);
+                        const list = document.createElement('div');
+                        list.className = 'track-table';
+                        safeSongs.forEach((track, index) => {
+                            const row = document.createElement('button');
+                            row.type = 'button';
+                            row.style.cssText = 'display:flex;width:100%;align-items:center;gap:14px;padding:14px 18px;margin:6px 0;text-align:left;color:var(--text-primary,#fff);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:12px;cursor:pointer;';
+                            const title = document.createElement('span');
+                            title.textContent = String(track?.title || track?.name || 'Unknown track');
+                            title.style.cssText = 'font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+                            const artist = document.createElement('span');
+                            artist.textContent = String(track?.artist || track?.singers || 'Unknown artist');
+                            artist.style.cssText = 'color:var(--text-muted,#aaa);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+                            row.append(title, artist);
+                            row.addEventListener('click', () => AudioPlayer.playTrack(track, safeSongs, index, true));
+                            list.appendChild(row);
+                        });
+                        container.replaceChildren(list);
                     } else {
                         container.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">No matching songs found. Try another title or artist.</div>';
                     }

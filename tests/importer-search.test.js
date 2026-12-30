@@ -164,6 +164,7 @@ async function runImporterSearchTests() {
         assert(appJs.includes('CURRENT_APP_VERSION = "9.3.3"'), 'app.js CURRENT_APP_VERSION must be 9.3.3');
         assert(appJs.includes('function escapeHtml(') && appJs.includes('function sanitizeUrl('));
         assert(appJs.includes('dislikeTrack'));
+        assert(appJs.includes("const list = document.createElement('div')") && appJs.includes("title.textContent = String(track?.title || track?.name || 'Unknown track')"), 'search fallback must render returned songs with safe DOM text');
     });
 
     return { passed, failed };
