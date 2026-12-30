@@ -123,7 +123,7 @@ class PlaylistImporter {
 
     savePlaylists() {
         const key = this.getStorageKey();
-        // Never persist temporary expiring CDN signed stream URLs
+        // Never persist temporary expiring CDN signed stream URLs.
         const sanitized = (this.playlists || []).map(p => ({
             ...p,
             tracks: (p.tracks || []).map(t => {
@@ -132,13 +132,29 @@ class PlaylistImporter {
                 return clean;
             })
         }));
+
+        let localSaved = false;
         try {
             localStorage.setItem(key, JSON.stringify(sanitized));
-        } catch (e) {}
-
-        if (typeof window !== 'undefined' && window.OfflineEngine && typeof window.OfflineEngine.savePlaylistsToDB === 'function') {
-            window.OfflineEngine.savePlaylistsToDB(sanitized).catch(() => {});
+            localSaved = true;
+        } catch (error) {
+            console.warn('[Importer] Could not save playlists to local storage:', error);
         }
+
+        let indexedDbQueued = false;
+        if (typeof window !== 'undefined' && window.OfflineEngine && typeof window.OfflineEngine.savePlaylistsToDB === 'function') {
+            try {
+                const saveResult = window.OfflineEngine.savePlaylistsToDB(sanitized);
+                indexedDbQueued = true;
+                Promise.resolve(saveResult).catch(error => {
+                    console.warn('[Importer] Could not save playlists to IndexedDB:', error);
+                });
+            } catch (error) {
+                console.warn('[Importer] Could not queue playlist save in IndexedDB:', error);
+            }
+        }
+
+        return { localSaved, indexedDbQueued };
     }
 
     getPlaylists() {
