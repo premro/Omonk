@@ -66,9 +66,9 @@
         const now = Date.now();
         if (action === 'previoustrack' || action === 'nexttrack') {
             const previous = lastDispatchAt.get(action);
-            // Deduplicate the same OS event delivered through separate native/browser bridges,
-            // while allowing two intentional presses from the same control source.
-            if (previous && previous.source !== source && now - previous.at < 250) return;
+            // Suppress same-source duplicate callbacks within one event turn and cross-bridge
+            // duplicates for longer, while allowing deliberate consecutive transport presses.
+            if (previous && now - previous.at < (previous.source === source ? 80 : 250)) return;
         }
         lastDispatchAt.set(action, { at: now, source });
         const handler = handlers.get(action);
