@@ -859,19 +859,21 @@ function normalizePlaylist(p) {
     };
 }
 
-async function searchAll(rawQuery, limit = 30, targetLang = '') {
+async function searchAll(rawQuery, limit = 30, targetLang = '', options = {}) {
+    const injectedFetch = typeof options.fetchHttps === 'function';
+    const fetchSearch = injectedFetch ? options.fetchHttps : fetchHttps;
     const langKey = (targetLang === undefined || targetLang === null) ? '' : String(targetLang).toLowerCase();
     const normKey = `${normalize(rawQuery)}__${langKey}__${limit}`;
     const now = Date.now();
     const cached = SEARCH_CACHE.get(normKey);
 
-    if (cached && (now - cached.timestamp < CACHE_TTL_MS)) {
+    if (!injectedFetch && cached && (now - cached.timestamp < CACHE_TTL_MS)) {
         SEARCH_CACHE.delete(normKey);
         SEARCH_CACHE.set(normKey, cached);
         return { ...cached.data, cached: true, cacheHit: true };
     }
 
-    if (IN_FLIGHT_SEARCHES.has(normKey)) {
+    if (!injectedFetch && IN_FLIGHT_SEARCHES.has(normKey)) {
         return IN_FLIGHT_SEARCHES.get(normKey);
     }
 
@@ -917,7 +919,7 @@ async function searchAll(rawQuery, limit = 30, targetLang = '') {
             fetchPathSet.add('/api/search/songs?query=deva%20kuthu%20tamil&limit=15');
         }
 
-        const responses = await Promise.all(Array.from(fetchPathSet).map(p => fetchHttps(p)));
+        const responses = await Promise.all(Array.from(fetchPathSet).map(p => fetchSearch(p)));
 
     const rawSongs = [];
     const rawAlbums = [];
@@ -1158,7 +1160,7 @@ async function searchAll(rawQuery, limit = 30, targetLang = '') {
         const topAlb = scoredAlbums[0];
         if (!topAlb.tracks || topAlb.tracks.length === 0) {
             try {
-                const albDetail = await fetchHttps(`/api/albums?id=${encodeURIComponent(topAlb.id)}`, 3000);
+                const albDetail = await fetchSearch(`/api/albums?id=${encodeURIComponent(topAlb.id)}`, 3000);
                 if (albDetail?.data?.songs) {
                     const albSongs = albDetail.data.songs.map(normalizeSong).filter(Boolean);
                     topAlb.tracks = albSongs;
@@ -1264,12 +1266,12 @@ async function searchAll(rawQuery, limit = 30, targetLang = '') {
         parsedQuery: parsed
     };
 
-    SEARCH_CACHE.set(normKey, {
+    if (!injectedFetch) SEARCH_CACHE.set(normKey, {
         timestamp: now,
         data: resultPayload
     });
 
-    if (SEARCH_CACHE.size > 200) {
+    if (!injectedFetch && SEARCH_CACHE.size > 200) {
         const firstKey = SEARCH_CACHE.keys().next().value;
         SEARCH_CACHE.delete(firstKey);
     }
@@ -1277,6 +1279,7 @@ async function searchAll(rawQuery, limit = 30, targetLang = '') {
     return resultPayload;
     })();
 
+    if (injectedFetch) return runPromise;
     IN_FLIGHT_SEARCHES.set(normKey, runPromise);
     try {
         return await runPromise;
