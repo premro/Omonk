@@ -423,6 +423,7 @@ function scoreCandidate(s, ctx) {
 }
 
 async function resolveTrackMatch(params = {}) {
+    const searchAll = typeof params.searchAll === 'function' ? params.searchAll : searchEngine.searchAll;
     const rawTitle = String(params.title || '').trim();
     const rawArtist = String(params.artist || '').trim();
     const rawAlbum = String(params.album || '').trim();
@@ -492,7 +493,7 @@ async function resolveTrackMatch(params = {}) {
     addQuery(cleanTitleQuery);
 
     const queries = Array.from(querySet).slice(0, 4);
-    const searchPromises = queries.map(q => searchEngine.searchAll(q, 15, detectedLang));
+    const searchPromises = queries.map(q => searchAll(q, 15, detectedLang));
     const results = await Promise.all(searchPromises);
 
     const seenIds = new Set();
