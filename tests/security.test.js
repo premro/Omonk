@@ -60,9 +60,23 @@ async function runSecurityTests() {
         assert.strictEqual(security.isSafeExternalHttpUrl('http://[::ffff:127.0.0.1]/'), false);
         assert.strictEqual(security.isSafeExternalHttpUrl('http://[::ffff:169.254.169.254]/'), false);
         assert.strictEqual(security.isSafeExternalHttpUrl('http://localhost./'), false);
-        assert.strictEqual(security.isSafeExternalHttpUrl('https://127.0.0.1.nip.io/'), true);
+        assert.strictEqual(security.isSafeExternalHttpUrl('https://127.0.0.1.nip.io/', { allowedHosts: ['open.spotify.com'] }), false);
         assert.strictEqual(security.isSafeExternalHttpUrl('https://redirect.example/path', { allowedHosts: ['open.spotify.com'] }), false);
         assert.strictEqual(security.isSafeExternalHttpUrl('https://open.spotify.com/path', { allowedHosts: ['open.spotify.com'] }), true);
+    });
+
+    await test('DNS resolution blocks public-looking hostnames that resolve to private IPs', async () => {
+        const dns = require('dns');
+        const originalLookup = dns.promises.lookup;
+        dns.promises.lookup = async () => [{ address: '127.0.0.1', family: 4 }];
+        try {
+            await assert.rejects(
+                security.resolveAndVerifyPublicIp('127.0.0.1.nip.io'),
+                /private or blocked IP/
+            );
+        } finally {
+            dns.promises.lookup = originalLookup;
+        }
     });
 
     await test('audio proxy rejects missing and executable upstream content types', () => {
