@@ -227,6 +227,8 @@ function phonetics(str) {
             w = w.replace(/w/g, 'v')
                  .replace(/z/g, 's');
             w = w.replace(/(?:ae|ey|ee|ai)$/, 'e').replace(/aa$/, 'a').replace(/oo$/, 'u');
+            // South Indian romanizations commonly alternate final "u" and "o" (e.g. alagu/alago).
+            w = w.replace(/u$/g, 'o');
             let collapsed = '';
             for (let i = 0; i < w.length; i++) {
                 if (i === 0 || w[i] !== w[i - 1]) {
