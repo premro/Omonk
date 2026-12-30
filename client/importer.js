@@ -32,7 +32,6 @@ class PlaylistImporter {
         }
         if (
             window.location.hostname.includes('catalystserverless') ||
-            window.location.hostname.includes('zohocatalyst') ||
             window.location.pathname.startsWith('/app')
         ) {
             return '/server/music_api';

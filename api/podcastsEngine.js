@@ -4,11 +4,16 @@ const security = require('./security');
 
 let featuredPodcasts = [];
 try {
-    const raw = fs.readFileSync(path.join(__dirname, 'verified_podcasts.json'), 'utf-8');
-    const parsed = JSON.parse(raw);
+    const parsed = require('./verified_podcasts.json');
     featuredPodcasts = Array.isArray(parsed) ? parsed : Object.values(parsed);
 } catch (e) {
-    featuredPodcasts = [];
+    try {
+        const raw = fs.readFileSync(path.join(__dirname, 'verified_podcasts.json'), 'utf-8');
+        const parsed = JSON.parse(raw);
+        featuredPodcasts = Array.isArray(parsed) ? parsed : Object.values(parsed);
+    } catch (_) {
+        featuredPodcasts = [];
+    }
 }
 
 const PODCAST_CACHE = {};
@@ -153,7 +158,30 @@ function parseRss(xml, fallbackShow) {
 
 async function searchPodcasts(query, limit = 16) {
     if (!query || !query.trim()) {
-        return featuredPodcasts;
+        if (featuredPodcasts.length > 0) return featuredPodcasts;
+        try {
+            const fallbackUrl = `https://itunes.apple.com/search?term=podcast&entity=podcast&limit=${limit}`;
+            const body = await fetchWithRedirects(fallbackUrl, 3, 5000, ['itunes.apple.com']);
+            const data = JSON.parse(body);
+            return (data.results || []).map((item) => {
+                const pid = `pod_${item.collectionId}`;
+                const podObj = {
+                    id: pid,
+                    name: decodeXmlEntities(item.collectionName || 'Podcast Show'),
+                    publisher: decodeXmlEntities(item.artistName || 'Host'),
+                    avatar: item.artworkUrl600 || item.artworkUrl100 || 'assets/foryou_radar.jpg',
+                    badge: decodeXmlEntities(item.primaryGenreName || 'Podcast'),
+                    description: decodeXmlEntities(`${item.collectionName || 'Podcast Show'} by ${item.artistName || 'Host'}`),
+                    category: decodeXmlEntities(item.primaryGenreName || 'Talk Show'),
+                    feedUrl: item.feedUrl || '',
+                    genres: (item.genres || [item.primaryGenreName || 'Podcast']).map(g => decodeXmlEntities(g))
+                };
+                PODCAST_CACHE[pid] = podObj;
+                return podObj;
+            });
+        } catch (err) {
+            return [];
+        }
     }
 
     const cleanQ = query.trim();

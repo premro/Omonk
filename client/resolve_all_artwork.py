@@ -1,8 +1,9 @@
 import sys, os, json, concurrent.futures
-sys.path.insert(0, '/Users/prem-19467/Documents/LosslessMusicApp')
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, BASE_DIR)
 import charts_data, spotiflac
 
-ART_CACHE_FILE = '/Users/prem-19467/Documents/LosslessMusicApp/artwork_cache.json'
+ART_CACHE_FILE = os.path.join(BASE_DIR, 'artwork_cache.json')
 
 art_cache = {}
 if os.path.exists(ART_CACHE_FILE):
