@@ -135,12 +135,16 @@ async function runAllFeatureTests() {
     const radioJson = await resRadio.json();
     assertTest('FEAT-RAD-01: Dynamic radio queue generation', (radioJson.songs || radioJson.tracks || []).length > 0, `Queued: ${(radioJson.songs || radioJson.tracks || []).length} tracks`);
 
-    const [munbeRadio, kuthuRadio, blindingRadio, tumHiHoRadio] = await Promise.all([
-        fetch(`http://127.0.0.1:${port}/api/radio?title=${encodeURIComponent('Munbe Vaa')}&artist=${encodeURIComponent('A.R. Rahman, Shreya Ghoshal')}&lang=tamil`).then(r => r.json()),
-        fetch(`http://127.0.0.1:${port}/api/radio?title=${encodeURIComponent('Arabic Kuthu')}&artist=${encodeURIComponent('Anirudh Ravichander')}&lang=tamil`).then(r => r.json()),
-        fetch(`http://127.0.0.1:${port}/api/radio?title=${encodeURIComponent('Blinding Lights')}&artist=${encodeURIComponent('The Weeknd')}&lang=english`).then(r => r.json()),
-        fetch(`http://127.0.0.1:${port}/api/radio?title=${encodeURIComponent('Tum Hi Ho')}&artist=${encodeURIComponent('Arijit Singh')}&lang=hindi`).then(r => r.json())
-    ]);
+    // Keep live provider requests sequential to avoid burst rate limits and
+    // make this integration check reflect normal user traffic.
+    const fetchRadioFixture = async (title, artist, lang) => {
+        const response = await fetch(`http://127.0.0.1:${port}/api/radio?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}&lang=${encodeURIComponent(lang)}`);
+        return response.json();
+    };
+    const munbeRadio = await fetchRadioFixture('Munbe Vaa', 'A.R. Rahman, Shreya Ghoshal', 'tamil');
+    const kuthuRadio = await fetchRadioFixture('Arabic Kuthu', 'Anirudh Ravichander', 'tamil');
+    const blindingRadio = await fetchRadioFixture('Blinding Lights', 'The Weeknd', 'english');
+    const tumHiHoRadio = await fetchRadioFixture('Tum Hi Ho', 'Arijit Singh', 'hindi');
     assertTest(
         'FEAT-RAD-02: Tamil Romantic radio keeps romantic/chill Tamil mood without party leaks',
         Array.isArray(munbeRadio.tracks) && munbeRadio.tracks.length > 0 &&
