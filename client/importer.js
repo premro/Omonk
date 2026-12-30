@@ -589,7 +589,10 @@ class PlaylistImporter {
             throw new Error(data.error || 'Failed to import YouTube audio/playlist');
         }
 
-        const rawTracks = data.tracks || [];
+        const rawTracks = Array.isArray(data.tracks) ? data.tracks : [];
+        if (rawTracks.length === 0) {
+            throw new Error('No tracks were found in this YouTube video or playlist. Check that the link is public and try again.');
+        }
         const ytCover = data.artwork || '';
         const tracks = rawTracks.map((t, idx) => {
             const trackArt = t.artwork || t.image || '';
