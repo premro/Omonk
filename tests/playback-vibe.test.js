@@ -317,7 +317,7 @@ async function runPlaybackVibeTests() {
         assert.strictEqual(flacFmt.codec, 'FLAC');
     });
 
-    await test('Service Worker uses v9.3.6 cache name and bypasses cross-origin & /api/ fetches', () => {
+    await test('Service Worker uses v9.3.7 cache name and bypasses cross-origin & /api/ fetches', () => {
         const swCode = fs.readFileSync(path.join(__dirname, '..', 'client', 'sw.js'), 'utf8');
         const listeners = {};
         const swSandbox = {
@@ -343,7 +343,7 @@ async function runPlaybackVibeTests() {
         vm.createContext(swSandbox);
         vm.runInContext(swCode + '\n__cacheName = CACHE_NAME;', swSandbox, { filename: 'sw.js' });
 
-        assert.strictEqual(swSandbox.__cacheName, 'lossless-studio-v9.3.6');
+        assert.strictEqual(swSandbox.__cacheName, 'lossless-studio-v9.3.7');
 
         let respondedApi = false;
         listeners.fetch({
