@@ -154,6 +154,34 @@ async function runImporterSearchTests() {
         assert.strictEqual(sandbox.Importer.getPlaylistById(pl.id).tracks.length, 3);
     });
 
+    await test('PlaylistImporter reports failed local persistence and queues IndexedDB fallback', () => {
+        const { sandbox } = createImporterSandbox();
+        sandbox.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+        sandbox.window.OfflineEngine = {
+            savePlaylistsToDB: async () => true
+        };
+        sandbox.Importer.playlists = [{
+            id: 'pl_persist_test',
+            name: 'Persistence test',
+            tracks: [{ id: 'track_persist_test', title: 'Test', artist: 'Test Artist', streamUrl: 'https://cdn.example/audio.mp3' }]
+        }];
+        const result = sandbox.Importer.savePlaylists();
+        assert.strictEqual(result.localSaved, false);
+        assert.strictEqual(result.indexedDbQueued, true);
+    });
+
+    await test('Browse category failures and empty results render retryable states', () => {
+        const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
+        const start = appJs.indexOf('async function renderBrowseView()');
+        const end = appJs.indexOf('// --- Device Profile Manager', start);
+        assert(start >= 0 && end > start, 'Expected Browse view implementation');
+        const browseSource = appJs.slice(start, end);
+        assert(browseSource.includes('[Browse] Failed to load category:'));
+        assert(browseSource.includes('data-category-retry'));
+        assert(browseSource.includes('No tracks found'));
+        assert(browseSource.includes('if (!res.ok) throw new Error'));
+    });
+
     await test('Frontend index.html & app.js preserve v9.3.3, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
         const html = fs.readFileSync(path.join(__dirname, '..', 'client', 'index.html'), 'utf8');
         const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
