@@ -3189,6 +3189,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         return renderTrackRowsHtml(tracks);
     }
 
+    // ProfileManager stores blocked IDs in localStorage as an array.
+    // Normalize both array and Set callers before track-row rendering.
+    function normalizeBlockedTrackIds(value) {
+        const ids = Array.isArray(value)
+            ? value
+            : (value instanceof Set ? Array.from(value) : []);
+        return new Set(ids
+            .filter(id => id !== null && id !== undefined)
+            .map(id => String(id).trim())
+            .filter(Boolean));
+    }
+
     // Helper: HTML Generator for Track Rows
     function renderTrackRowsHtml(tracks, isOfflineView = false) {
         currentViewRenderedTracks = Array.isArray(tracks) ? tracks : [];
@@ -3201,9 +3213,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         const fallbackArt = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Crect width='50' height='50' rx='6' fill='%231e1e28'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='22' fill='%2371717a'%3E🎵%3C/text%3E%3C/svg%3E";
 
         const isAudioPlaying = !AudioPlayer.audio.paused && !AudioPlayer.audio.ended && AudioPlayer.audio.currentTime > 0;
-        const blockedIds = (window.ProfileManager && typeof window.ProfileManager.getBlockedTrackIds === 'function')
-            ? window.ProfileManager.getBlockedTrackIds()
-            : new Set();
+        const blockedIds = normalizeBlockedTrackIds(
+            window.ProfileManager && typeof window.ProfileManager.getBlockedTrackIds === 'function'
+                ? window.ProfileManager.getBlockedTrackIds()
+                : []
+        );
 
         const rowsHtml = tracks.map((t, idx) => {
             const tid = String(t.id || '');
@@ -8312,7 +8326,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateSidePanel(AudioPlayer.getCurrentTrack() || AudioPlayer.queue?.[AudioPlayer.currentIndex || 0]);
 
     // ================= MULTI-DEVICE AUTO-REFRESH & LIVE UPDATE SYNC =================
-    const CURRENT_APP_VERSION = "9.3.4";
+    const CURRENT_APP_VERSION = "9.3.5";
     let latestServerTimestamp = 0;
     let latestRemoteVersion = null;
     let userDismissedUpdateVersion = null;
