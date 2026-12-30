@@ -52,14 +52,14 @@ if (pkg.version !== clientVersion.version) {
 
 const html = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
 const clientRoot = path.join(root, 'client');
-const scriptSources = [...html.matchAll(/<script\\b[^>]*\\bsrc=["']([^"']+)["'][^>]*>/g)]
+const scriptSources = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/g)]
     .map(match => match[1])
-    .filter(src => !/^(?:https?:)?\\/\\//i.test(src) && !src.startsWith('/_vercel/'));
+    .filter(src => !/^(?:https?:)?\/\//i.test(src) && !src.startsWith('/_vercel/'));
 if (scriptSources.length === 0) {
     throw new Error('No local application scripts were found in client/index.html');
 }
 for (const src of scriptSources) {
-    const relative = decodeURIComponent(src.split('?')[0]).replace(/^\\//, '');
+    const relative = decodeURIComponent(src.split('?')[0]).replace(/^\//, '');
     const target = path.resolve(clientRoot, relative);
     if (!target.startsWith(clientRoot + path.sep) || !fs.existsSync(target) || !fs.statSync(target).isFile()) {
         throw new Error('Missing or invalid application script: ' + src);
@@ -75,11 +75,11 @@ const cacheMatch = serviceWorker.match(/const CACHE_NAME = ['"]lossless-studio-v
 if (!cacheMatch || cacheMatch[1] !== pkg.version) {
     throw new Error(`Service Worker cache version mismatch: expected ${pkg.version}, found ${cacheMatch ? cacheMatch[1] : 'missing'}`);
 }
-const assetsMatch = serviceWorker.match(/const ASSETS\\s*=\\s*\\[([\\s\\S]*?)\\];/);
+const assetsMatch = serviceWorker.match(/const ASSETS\s*=\s*\[([\s\S]*?)\];/);
 if (!assetsMatch) throw new Error('Service Worker ASSETS list is missing');
 const precacheAssets = [...assetsMatch[1].matchAll(/['"]([^'"]+)['"]/g)].map(match => match[1]);
 for (const asset of precacheAssets) {
-    const relative = decodeURIComponent(asset.split('?')[0]).replace(/^\\.\\//, '');
+    const relative = decodeURIComponent(asset.split('?')[0]).replace(/^\.\//, '');
     const target = path.resolve(clientRoot, relative || '.');
     if (target !== clientRoot && !target.startsWith(clientRoot + path.sep)) {
         throw new Error('Service Worker asset escapes the client directory: ' + asset);
