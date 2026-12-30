@@ -4412,6 +4412,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         const titleCompact = title.replace(/\s+/g, '');
         const artist = normalizeSearchText(track.artist || track.primaryArtist || '');
         const album = normalizeSearchText(track.album || '');
+        const titleArtist = normalizeSearchText(`${title} ${artist}`);
+        const titleHits = qTokens.filter(token => title.includes(token)).length;
+        const artistHits = qTokens.filter(token => artist.includes(token)).length;
+        const combinedHits = qTokens.filter(token => title.includes(token) || artist.includes(token)).length;
 
         let score = 0;
         if (title === nq) score += 1200;
@@ -4420,6 +4424,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         else if (titleCompact && nqCompact && titleCompact.startsWith(nqCompact)) score += 680;
         else if (qTokens.length > 0 && qTokens.every(tok => title.includes(tok))) score += 450;
         else if (nq && title.includes(nq)) score += 280;
+
+        // Preserve the backend's title + artist relevance when the browser merges
+        // live results with local results and applies its own deterministic sort.
+        // Users commonly search as either "song artist" or "artist song".
+        if (nq && titleArtist === nq) score += 1350;
+        else if (nq && titleArtist.includes(nq)) score += 950;
+        if (qTokens.length > 1 && combinedHits === qTokens.length) {
+            score += 520 + Math.min(160, titleHits * 35 + artistHits * 55);
+        } else if (qTokens.length > 1 && combinedHits > 0) {
+            score += Math.round((combinedHits / qTokens.length) * 100);
+        }
 
         if (artist === nq) score += 320;
         else if (nq && artist.includes(nq)) score += 160;
