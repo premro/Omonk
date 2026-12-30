@@ -8126,6 +8126,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             await renderView('home');
         } catch (err) {
             console.error('[Render Home Error]', err);
+            throw err;
+        }
+
+        if (typeof window.__omonkBootReady === 'function') {
+            window.__omonkBootReady();
         }
 
         try {
