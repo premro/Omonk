@@ -1,8 +1,12 @@
-# Omonk — 320 kbps AAC & Studio DSP Music Streaming Platform (`v9.3.2`)
+# Omonk — 320 kbps AAC & Studio DSP Music Streaming Platform (`v9.3.3`)
 
 Omonk is a multi-lingual music streaming web app, Progressive Web App (PWA), and Android Capacitor wrapper built for **Vercel** and local Node.js runtimes with zero paid API keys and local-first device storage.
 
 ---
+
+## Vercel Cron Security
+
+The scheduled chart refresh explicitly requests a forced sync and is protected by the `CRON_SECRET` environment variable. Configure a strong secret in the Vercel project environment for deployments that execute the cron job. Vercel sends this as an `Authorization: Bearer <CRON_SECRET>` header. Missing or invalid credentials are rejected. Manual non forced chart refresh remains rate limited.
 
 ## Highlights
 
