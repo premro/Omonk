@@ -280,6 +280,35 @@ async function runImporterSearchTests() {
         assert(renderer.includes('blockedIds.has(tid)'));
     });
 
+    await test('Typeahead returns up to eight relevant unique song suggestions', () => {
+        const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
+        const start = appJs.indexOf('    function collectTypeaheadTrackSuggestions(pool, rawQuery, maxResults = 8) {');
+        const end = appJs.indexOf('    function generateTypeaheadSuggestions(rawQuery) {', start);
+        assert(start >= 0 && end > start, 'Expected typeahead track collector');
+        const sandbox = { Array, String, Number, Set, Math };
+        vm.createContext(sandbox);
+        vm.runInContext(appJs.slice(start, end) + '\nthis.collect = collectTypeaheadTrackSuggestions;', sandbox);
+        const pool = Array.from({ length: 12 }, (_, i) => ({ id: 'song-' + i, title: 'Kanmani Song ' + i, artist: 'Artist ' + i }));
+        pool.splice(4, 0, { id: 'song-0', title: 'Kanmani Song Duplicate', artist: 'Artist' });
+        const results = sandbox.collect(pool, 'kanmani', 8);
+        assert.strictEqual(results.length, 8);
+        assert.strictEqual(new Set(results.map(track => track.id)).size, 8);
+        assert.strictEqual(results[0].title, 'Kanmani Song 0');
+        assert.strictEqual(sandbox.collect(pool, '   ', 8).length, 0);
+    });
+
+    await test('Selected tracks reveal the create playlist toolbar and fit responsive list widths', () => {
+        const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
+        const css = fs.readFileSync(path.join(__dirname, '..', 'client', 'styles.css'), 'utf8');
+        assert(appJs.includes("bar.classList.toggle('active', count > 0)"));
+        assert(appJs.includes("bar.querySelector('#bulkCreatePlaylistBtn')"));
+        assert(appJs.includes('openCreatePlaylistModal(items)'));
+        assert(css.includes('.bulk-playlist-bar.active { display: flex; }'));
+        assert(css.includes('@container content-pane (max-width: 880px)'));
+        assert(css.includes('@container content-pane (max-width: 620px)'));
+        assert(css.includes('.track-row .track-album { display: none !important; }'));
+    });
+
     await test('Browse category failures and empty results render retryable states', () => {
         const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
         const start = appJs.indexOf('async function renderBrowseView()');
@@ -292,14 +321,14 @@ async function runImporterSearchTests() {
         assert(browseSource.includes('if (!res.ok) throw new Error'));
     });
 
-    await test('Frontend index.html & app.js preserve v9.3.5, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
+    await test('Frontend index.html & app.js preserve v9.3.6, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
         const html = fs.readFileSync(path.join(__dirname, '..', 'client', 'index.html'), 'utf8');
         const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
 
         assert(html.includes('https://buymeacoffee.com/premro'), 'Buy Me a Coffee URL must match verbatim');
         assert(html.includes('id="playerDislikeBtn"'), 'Dislike button must exist in player bar');
         assert(!/\bonerror\s*=\s*['"]/i.test(appJs), 'client/app.js must not contain inline onerror HTML sinks');
-        assert(appJs.includes('CURRENT_APP_VERSION = "9.3.5"'), 'app.js CURRENT_APP_VERSION must be 9.3.5');
+        assert(appJs.includes('CURRENT_APP_VERSION = "9.3.6"'), 'app.js CURRENT_APP_VERSION must be 9.3.6');
         assert(appJs.includes('function escapeHtml(') && appJs.includes('function sanitizeUrl('));
         assert(appJs.includes('dislikeTrack'));
         assert(appJs.includes("const list = document.createElement('div')") && appJs.includes("title.textContent = String(track?.title || track?.name || 'Unknown track')"), 'search fallback must render returned songs with safe DOM text');
