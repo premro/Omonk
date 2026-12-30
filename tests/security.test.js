@@ -57,6 +57,21 @@ async function runSecurityTests() {
             assert.strictEqual(security.isSafeExternalHttpUrl(url), false, `Expected unsafe URL rejected: ${url}`);
         }
         assert.strictEqual(security.isSafeExternalHttpUrl('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M'), true);
+        assert.strictEqual(security.isSafeExternalHttpUrl('http://[::ffff:127.0.0.1]/'), false);
+        assert.strictEqual(security.isSafeExternalHttpUrl('http://[::ffff:169.254.169.254]/'), false);
+        assert.strictEqual(security.isSafeExternalHttpUrl('http://localhost./'), false);
+        assert.strictEqual(security.isSafeExternalHttpUrl('https://127.0.0.1.nip.io/'), true);
+        assert.strictEqual(security.isSafeExternalHttpUrl('https://redirect.example/path', { allowedHosts: ['open.spotify.com'] }), false);
+        assert.strictEqual(security.isSafeExternalHttpUrl('https://open.spotify.com/path', { allowedHosts: ['open.spotify.com'] }), true);
+    });
+
+    await test('audio proxy rejects missing and executable upstream content types', () => {
+        assert.strictEqual(security.isAudioContentTypeAllowed('audio/mpeg'), true);
+        assert.strictEqual(security.isAudioContentTypeAllowed('video/mp4'), true);
+        assert.strictEqual(security.isAudioContentTypeAllowed('text/html'), false);
+        assert.strictEqual(security.isAudioContentTypeAllowed('application/javascript'), false);
+        assert.strictEqual(security.isAudioContentTypeAllowed(''), false);
+        assert.strictEqual(security.isAudioContentTypeAllowed(undefined), false);
     });
 
     await test('isAllowedAudioStreamUrl enforces host allowlist and supports dynamic registration', () => {
@@ -124,7 +139,7 @@ async function runSecurityTests() {
             const verResp = await fetch(`http://127.0.0.1:${port}/api/version`);
             assert.strictEqual(verResp.status, 200);
             const verJson = await verResp.json();
-            assert.strictEqual(verJson.version, '9.3.1');
+            assert.strictEqual(verJson.version, '9.3.2');
         } finally {
             server.close();
             if (prevCron === undefined) delete process.env.CRON_SECRET;

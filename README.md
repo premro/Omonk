@@ -1,4 +1,4 @@
-# Omonk — 320 kbps AAC & Studio DSP Music Streaming Platform (`v9.3.1`)
+# Omonk — 320 kbps AAC & Studio DSP Music Streaming Platform (`v9.3.2`)
 
 Omonk is a multi-lingual music streaming web app, Progressive Web App (PWA), and Android Capacitor wrapper built for **Vercel** and local Node.js runtimes with zero paid API keys and local-first device storage.
 
@@ -69,7 +69,7 @@ npm run test:features
 
 ## Android Capacitor Build
 
-Android native configuration (`android/app/src/main/AndroidManifest.xml` & `android/app/build.gradle`, `versionCode 3`, `versionName "9.3.1"`) includes `INTERNET`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `POST_NOTIFICATIONS`.
+Android native configuration (`android/app/src/main/AndroidManifest.xml` & `android/app/build.gradle`, `versionCode 3`, `versionName "9.3.2"`) includes `INTERNET`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `POST_NOTIFICATIONS`.
 
 ```bash
 npm run sync:android
@@ -109,8 +109,8 @@ Omonk/
 │   ├── profile.js               # Device profile storage & disliked/blocked track lists
 │   ├── importer.js              # Client playlist CRUD, batch add & retry failed tracks
 │   ├── offline.js               # IndexedDB (LosslessAudioDB v2) offline cache
-│   ├── sw.js                    # Service Worker (lossless-studio-v9.3.1)
-│   ├── version.json             # App version metadata (9.3.1)
+│   ├── sw.js                    # Service Worker (lossless-studio-v9.3.2)
+│   ├── version.json             # App version metadata (9.3.2)
 │   └── manifest.json            # PWA manifest
 ├── tests/                       # Modular test suites
 │   ├── run.js                   # Test runner executing all *.test.js modules
@@ -124,5 +124,5 @@ Omonk/
 │   └── security.yml             # NPM audit + security test suite
 ├── server.js                    # Zero-dependency local dev server + /api router
 ├── vercel.json                  # Vercel routing, rewrites & security headers
-└── package.json                 # Version 9.3.1 scripts & Capacitor dependencies
+└── package.json                 # Version 9.3.2 scripts & Capacitor dependencies
 ```
