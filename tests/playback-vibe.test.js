@@ -239,6 +239,12 @@ async function runPlaybackVibeTests() {
         assert(!ids.includes('hin_cross'), 'Expected cross-language track to be excluded when seed language is Tamil');
     });
 
+    await test('mobile ended fallback is not discarded by the duplicate ended guard', () => {
+        const playerSource = fs.readFileSync(path.join(__dirname, '..', 'client', 'player.js'), 'utf8');
+        assert(playerSource.includes('if (this._endAdvanceTriggered && this._isTrackSwitching) return;'));
+        assert(!playerSource.includes('if (this._endAdvanceTriggered && el.ended) return;'));
+    });
+
     await test('MediaSessionService syncs metadata, playbackState, position bounds, and dedupes nexttrack', async () => {
         const { sandbox, msMock, registeredHandlers } = createClientSandbox();
         let nextCalls = 0;
