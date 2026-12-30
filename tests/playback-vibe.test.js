@@ -92,9 +92,17 @@ function createClientSandbox({ fetchImpl } = {}) {
         AbortController,
         RegExp,
         Error,
-        setTimeout,
+        setTimeout: (fn, ms, ...args) => {
+            const h = setTimeout(fn, ms, ...args);
+            if (h && typeof h.unref === 'function') h.unref();
+            return h;
+        },
         clearTimeout,
-        setInterval,
+        setInterval: (fn, ms, ...args) => {
+            const h = setInterval(fn, ms, ...args);
+            if (h && typeof h.unref === 'function') h.unref();
+            return h;
+        },
         clearInterval,
         queueMicrotask: (fn) => Promise.resolve().then(fn),
         requestAnimationFrame: (fn) => setTimeout(fn, 0),
