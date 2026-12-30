@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "lint:syntax": "node -c server.js && node -c api/index.js && node -c client/app.js && node -c client/player.js && node -c client/importer.js && node -c client/vibeEngine.js && node -c client/recommender.js",
-    "test": "node tests/run.js && node test-piano-suite.js",
+    "test": "node tests/run.js && node test-piano-suite.js && node test_all_features.js",
     "test:features": "node test_all_features.js",
     "build": "node scripts/verify-web-build.js",
     "vercel-build": "npm run build",
