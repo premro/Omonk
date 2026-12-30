@@ -263,14 +263,14 @@ async function runImporterSearchTests() {
         assert(browseSource.includes('if (!res.ok) throw new Error'));
     });
 
-    await test('Frontend index.html & app.js preserve v9.3.3, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
+    await test('Frontend index.html & app.js preserve v9.3.4, Buy Me a Coffee URL, dislike UI, and XSS-safe rendering', () => {
         const html = fs.readFileSync(path.join(__dirname, '..', 'client', 'index.html'), 'utf8');
         const appJs = fs.readFileSync(path.join(__dirname, '..', 'client', 'app.js'), 'utf8');
 
         assert(html.includes('https://buymeacoffee.com/premro'), 'Buy Me a Coffee URL must match verbatim');
         assert(html.includes('id="playerDislikeBtn"'), 'Dislike button must exist in player bar');
         assert(!/\bonerror\s*=\s*['"]/i.test(appJs), 'client/app.js must not contain inline onerror HTML sinks');
-        assert(appJs.includes('CURRENT_APP_VERSION = "9.3.3"'), 'app.js CURRENT_APP_VERSION must be 9.3.3');
+        assert(appJs.includes('CURRENT_APP_VERSION = "9.3.4"'), 'app.js CURRENT_APP_VERSION must be 9.3.4');
         assert(appJs.includes('function escapeHtml(') && appJs.includes('function sanitizeUrl('));
         assert(appJs.includes('dislikeTrack'));
         assert(appJs.includes("const list = document.createElement('div')") && appJs.includes("title.textContent = String(track?.title || track?.name || 'Unknown track')"), 'search fallback must render returned songs with safe DOM text');
